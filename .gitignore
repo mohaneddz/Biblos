@@ -42,6 +42,8 @@ src-tauri/target/
 *.sqlite3-wal
 src-tauri/*.sqlite3*
 src-tauri/src-tauri/
+scripts/cache/
+dataset_export/
 
 # Logs
 logs/

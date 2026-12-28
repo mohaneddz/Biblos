@@ -1,0 +1,1247 @@
+#!/usr/bin/env python3
+"""Reproducible Animalia catalog builder for Biblos.
+
+Builds a clean, deduplicated SQLite database (`species_index` + `species_index_fts`)
+containing Animalia species only, one row per canonical binomial, clean English
+common names, global log-normalized popularity, ecological metadata, and one
+checked medium-size open-licensed photo (or life reconstruction for extinct fauna)
+with explicit license and credit.
+
+Sources:
+  - iNaturalist API v1 (taxa, observation counts, CC-licensed medium photos)
+  - GBIF Backbone Taxonomy API v1 (CC BY 4.0)
+  - Paleobiology Database (PBDB) via src-tauri/data/*.json (CC BY 4.0)
+  - Wikimedia Commons API (open-licensed medium thumbnails, paleoart/life photos)
+
+Usage:
+  python scripts/rebuild_catalog.py
+  python scripts/rebuild_catalog.py --no-sync-live
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+import html
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CACHE_DIR = REPO_ROOT / "scripts" / "cache"
+SEED_DB_PATH = REPO_ROOT / "src-tauri" / "biblos.sqlite3"
+DINOSAURS_JSON = REPO_ROOT / "src-tauri" / "data" / "dinosaurs.json"
+PREHISTORIC_JSON = REPO_ROOT / "src-tauri" / "data" / "prehistoric_species.json"
+
+USER_AGENT = "Biblos/0.9.0 (https://github.com/mohaneddz/Biblos; catalog rebuild)"
+
+# Strictly two-word Latin binomial: "Genus species"
+BINOMIAL_RE = re.compile(r"^[A-Z][a-z]{1,35}\s+[a-z][a-z-]{1,35}$")
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+# Open licenses accepted for stored photo links.
+# Strictly excludes "all-rights-reserved" / None / empty.
+OPEN_LICENSE_MAP = {
+    "cc0": "CC0 1.0",
+    "pd": "Public Domain",
+    "public domain": "Public Domain",
+    "cc-by": "CC BY 4.0",
+    "cc-by-sa": "CC BY-SA 4.0",
+    "cc-by-nc": "CC BY-NC 4.0",
+    "cc-by-nd": "CC BY-ND 4.0",
+    "cc-by-nc-sa": "CC BY-NC-SA 4.0",
+    "cc-by-nc-nd": "CC BY-NC-ND 4.0",
+}
+
+# Keywords that indicate skeletons, museum specimens, diagrams, maps, or text scans.
+FORBIDDEN_IMAGE_TOKENS = (
+    "skeleton",
+    "skull",
+    "cranium",
+    "fossil",
+    "bone",
+    "bones",
+    "vertebra",
+    "vertebrae",
+    "ribcage",
+    "tooth",
+    "teeth",
+    "jawbone",
+    "mandible",
+    "claw",
+    "footprint",
+    "ichnite",
+    "trackway",
+    "cast",
+    "mount",
+    "mounted",
+    "museum",
+    "specimen",
+    "holotype",
+    "paratype",
+    "lectotype",
+    "syntype",
+    "neotype",
+    "exhibit",
+    "slab",
+    "matrix",
+    "diagram",
+    "cladogram",
+    "phylogeny",
+    "chart",
+    "graph",
+    "distribution",
+    "range_map",
+    "rangemap",
+    "area_map",
+    "map_",
+    "_map",
+    "scale_bar",
+    "size_comparison",
+    "comparison",
+    "silhouette",
+    "label",
+    "text",
+    "page_",
+    "_page",
+    "book_",
+    "plate_",
+    "scan",
+    "stamp",
+    "postage",
+    "coin",
+    "logo",
+    "icon",
+    "flag",
+    "coat_of_arms",
+    "x-ray",
+    "xray",
+    "ct_scan",
+    "preserved",
+    "ethanol",
+    "alcohol",
+    "pinned",
+    "drawer",
+    "taxidermy",
+    "stuffed",
+    "roadkill",
+    "carcass",
+    "dead_",
+    "_dead",
+    "dissection",
+    "anatomy",
+    "micrograph",
+    "histology",
+    "karyotype",
+)
+
+FORBIDDEN_IMAGE_EXTENSIONS = (".svg", ".pdf", ".djvu", ".tif", ".tiff", ".ogv", ".webm", ".ogg")
+
+LIFE_RECONSTRUCTION_HINTS = (
+    "restoration",
+    "reconstruction",
+    "life",
+    "paleoart",
+    "nobu_tamura",
+    "nobu tamura",
+    "dmitry_bogdanov",
+    "dmitry bogdanov",
+    "fred_wierum",
+    "fred wierum",
+    "funkmonk",
+    "durbed",
+    "steveoc",
+    "_nt.",
+    "_db.",
+    "_bw.",
+    "nt_small",
+    "living",
+)
+
+# iNaturalist clades to harvest top extant Animalia species from:
+# (clade_name, inat_taxon_id, pages_of_200)
+INAT_CLADE_TARGETS = [
+    ("Mammalia", 40151, 7),        # up to 1,400 mammals
+    ("Aves", 3, 9),                # up to 1,800 birds
+    ("Reptilia", 26036, 5),        # up to 1,000 reptiles
+    ("Amphibia", 20978, 3),        # up to 600 amphibians
+    ("Actinopterygii", 47178, 5),  # up to 1,000 ray-finned fishes
+    ("Elasmobranchii", 47273, 2),  # up to 400 sharks & rays
+    ("Insecta", 47158, 6),         # up to 1,200 insects
+    ("Arachnida", 47119, 2),       # up to 400 arachnids
+    ("Mollusca", 47115, 3),        # up to 600 mollusks
+    ("Malacostraca", 47187, 2),    # up to 400 crustaceans
+    ("Cnidaria", 47534, 2),        # up to 400 cnidarians
+    ("Echinodermata", 47549, 1),   # up to 200 echinoderms
+]
+
+# Universally expected extant animals guaranteed to be present with crisp common names & aliases.
+ICONIC_EXTANT_SPECIES: list[dict[str, object]] = [
+    {"canonical": "Panthera leo", "common": "Lion", "aliases": ["African Lion"], "habitat": "Savannah, Grassland", "diet": "Carnivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Africa, Asia"},
+    {"canonical": "Panthera tigris", "common": "Tiger", "aliases": ["Bengal Tiger", "Siberian Tiger"], "habitat": "Tropical Rainforest, Forest", "diet": "Carnivore", "activity": "Nocturnal", "status": "Endangered", "continents": "Asia"},
+    {"canonical": "Panthera pardus", "common": "Leopard", "aliases": ["African Leopard"], "habitat": "Savannah, Forest, Mountains", "diet": "Carnivore", "activity": "Nocturnal", "status": "Vulnerable", "continents": "Africa, Asia"},
+    {"canonical": "Panthera onca", "common": "Jaguar", "aliases": [], "habitat": "Tropical Rainforest, Wetlands", "diet": "Carnivore", "activity": "Crepuscular", "status": "Near Threatened", "continents": "South America, North America"},
+    {"canonical": "Panthera uncia", "common": "Snow Leopard", "aliases": ["Ounce"], "habitat": "Mountains", "diet": "Carnivore", "activity": "Crepuscular", "status": "Vulnerable", "continents": "Asia"},
+    {"canonical": "Acinonyx jubatus", "common": "Cheetah", "aliases": [], "habitat": "Savannah, Grassland", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "Africa, Asia"},
+    {"canonical": "Felis catus", "common": "Domestic Cat", "aliases": ["Cat", "House Cat"], "habitat": "Forest, Grassland", "diet": "Carnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "Africa, Asia, Europe, North America, South America, Australia"},
+    {"canonical": "Felis silvestris", "common": "European Wildcat", "aliases": ["Wildcat", "Wild Cat"], "habitat": "Forest", "diet": "Carnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "Europe, Asia, Africa"},
+    {"canonical": "Puma concolor", "common": "Cougar", "aliases": ["Mountain Lion", "Puma", "Panther"], "habitat": "Mountains, Forest", "diet": "Carnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America, South America"},
+    {"canonical": "Lynx rufus", "common": "Bobcat", "aliases": ["Red Lynx"], "habitat": "Forest, Desert, Mountains", "diet": "Carnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America"},
+    {"canonical": "Canis lupus", "common": "Grey Wolf", "aliases": ["Gray Wolf", "Wolf", "Timber Wolf"], "habitat": "Forest, Arctic & Tundra, Mountains", "diet": "Carnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America, Europe, Asia"},
+    {"canonical": "Canis familiaris", "common": "Domestic Dog", "aliases": ["Dog"], "habitat": "Grassland, Forest", "diet": "Omnivore", "activity": "Diurnal", "status": "Least Concern", "continents": "Africa, Asia, Europe, North America, South America, Australia"},
+    {"canonical": "Vulpes vulpes", "common": "Red Fox", "aliases": ["Fox"], "habitat": "Forest, Grassland, Mountains", "diet": "Omnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "North America, Europe, Asia, Africa, Australia"},
+    {"canonical": "Vulpes lagopus", "common": "Arctic Fox", "aliases": ["White Fox", "Polar Fox"], "habitat": "Arctic & Tundra", "diet": "Carnivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "North America, Europe, Asia"},
+    {"canonical": "Vulpes zerda", "common": "Fennec Fox", "aliases": ["Desert Fox"], "habitat": "Desert", "diet": "Omnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "Africa"},
+    {"canonical": "Ursus maritimus", "common": "Polar Bear", "aliases": [], "habitat": "Arctic & Tundra, Coastal", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "North America, Europe, Asia"},
+    {"canonical": "Ursus arctos", "common": "Brown Bear", "aliases": ["Grizzly Bear", "Kodiak Bear"], "habitat": "Forest, Mountains, Arctic & Tundra", "diet": "Omnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America, Europe, Asia"},
+    {"canonical": "Ursus americanus", "common": "American Black Bear", "aliases": ["Black Bear"], "habitat": "Forest, Mountains", "diet": "Omnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America"},
+    {"canonical": "Ailuropoda melanoleuca", "common": "Giant Panda", "aliases": ["Panda", "Panda Bear"], "habitat": "Forest, Mountains", "diet": "Herbivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Asia"},
+    {"canonical": "Ailurus fulgens", "common": "Red Panda", "aliases": ["Lesser Panda"], "habitat": "Forest, Mountains", "diet": "Herbivore", "activity": "Crepuscular", "status": "Endangered", "continents": "Asia"},
+    {"canonical": "Loxodonta africana", "common": "African Savanna Elephant", "aliases": ["African Elephant", "Elephant"], "habitat": "Savannah, Grassland", "diet": "Herbivore", "activity": "Diurnal", "status": "Endangered", "continents": "Africa"},
+    {"canonical": "Elephas maximus", "common": "Asian Elephant", "aliases": ["Indian Elephant", "Elephant"], "habitat": "Tropical Rainforest, Forest, Grassland", "diet": "Herbivore", "activity": "Cathemeral", "status": "Endangered", "continents": "Asia"},
+    {"canonical": "Giraffa camelopardalis", "common": "Giraffe", "aliases": ["Northern Giraffe"], "habitat": "Savannah", "diet": "Herbivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "Africa"},
+    {"canonical": "Hippopotamus amphibius", "common": "Hippopotamus", "aliases": ["Hippo"], "habitat": "Freshwater, Wetlands, Savannah", "diet": "Herbivore", "activity": "Nocturnal", "status": "Vulnerable", "continents": "Africa"},
+    {"canonical": "Ceratotherium simum", "common": "White Rhinoceros", "aliases": ["White Rhino", "Rhino"], "habitat": "Savannah, Grassland", "diet": "Herbivore", "activity": "Diurnal", "status": "Near Threatened", "continents": "Africa"},
+    {"canonical": "Diceros bicornis", "common": "Black Rhinoceros", "aliases": ["Black Rhino", "Rhino"], "habitat": "Savannah, Desert", "diet": "Herbivore", "activity": "Crepuscular", "status": "Critically Endangered", "continents": "Africa"},
+    {"canonical": "Equus quagga", "common": "Plains Zebra", "aliases": ["Zebra", "Common Zebra"], "habitat": "Savannah, Grassland", "diet": "Herbivore", "activity": "Diurnal", "status": "Near Threatened", "continents": "Africa"},
+    {"canonical": "Gorilla gorilla", "common": "Western Gorilla", "aliases": ["Gorilla"], "habitat": "Tropical Rainforest", "diet": "Herbivore", "activity": "Diurnal", "status": "Critically Endangered", "continents": "Africa"},
+    {"canonical": "Pan troglodytes", "common": "Chimpanzee", "aliases": ["Chimp"], "habitat": "Tropical Rainforest, Savannah", "diet": "Omnivore", "activity": "Diurnal", "status": "Endangered", "continents": "Africa"},
+    {"canonical": "Pongo pygmaeus", "common": "Bornean Orangutan", "aliases": ["Orangutan"], "habitat": "Tropical Rainforest", "diet": "Frugivore", "activity": "Diurnal", "status": "Critically Endangered", "continents": "Asia"},
+    {"canonical": "Phascolarctos cinereus", "common": "Koala", "aliases": [], "habitat": "Forest", "diet": "Herbivore", "activity": "Nocturnal", "status": "Vulnerable", "continents": "Australia"},
+    {"canonical": "Osphranter rufus", "common": "Red Kangaroo", "aliases": ["Kangaroo"], "habitat": "Grassland, Desert", "diet": "Herbivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "Australia"},
+    {"canonical": "Ornithorhynchus anatinus", "common": "Platypus", "aliases": ["Duck-billed Platypus"], "habitat": "Freshwater", "diet": "Carnivore", "activity": "Crepuscular", "status": "Near Threatened", "continents": "Australia"},
+    {"canonical": "Bradypus tridactylus", "common": "Pale-throated Sloth", "aliases": ["Three-toed Sloth", "Sloth"], "habitat": "Tropical Rainforest", "diet": "Herbivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "South America"},
+    {"canonical": "Orcinus orca", "common": "Orca", "aliases": ["Killer Whale"], "habitat": "Ocean", "diet": "Carnivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Balaenoptera musculus", "common": "Blue Whale", "aliases": ["Whale"], "habitat": "Ocean", "diet": "Carnivore", "activity": "Cathemeral", "status": "Endangered", "continents": "Oceans"},
+    {"canonical": "Megaptera novaeangliae", "common": "Humpback Whale", "aliases": ["Whale"], "habitat": "Ocean", "diet": "Carnivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Tursiops truncatus", "common": "Common Bottlenose Dolphin", "aliases": ["Bottlenose Dolphin", "Dolphin"], "habitat": "Ocean, Coastal", "diet": "Piscivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Physeter macrocephalus", "common": "Sperm Whale", "aliases": ["Cachalot"], "habitat": "Ocean", "diet": "Carnivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Oceans"},
+    {"canonical": "Carcharodon carcharias", "common": "Great White Shark", "aliases": ["White Shark", "Shark"], "habitat": "Ocean, Coastal", "diet": "Carnivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Oceans"},
+    {"canonical": "Rhincodon typus", "common": "Whale Shark", "aliases": ["Shark"], "habitat": "Ocean", "diet": "Carnivore", "activity": "Cathemeral", "status": "Endangered", "continents": "Oceans"},
+    {"canonical": "Galeocerdo cuvier", "common": "Tiger Shark", "aliases": ["Shark"], "habitat": "Ocean, Coastal, Coral Reef", "diet": "Carnivore", "activity": "Nocturnal", "status": "Near Threatened", "continents": "Oceans"},
+    {"canonical": "Carcharhinus leucas", "common": "Bull Shark", "aliases": ["Shark"], "habitat": "Coastal, Ocean, Freshwater", "diet": "Carnivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Oceans"},
+    {"canonical": "Sphyrna mokarran", "common": "Great Hammerhead", "aliases": ["Hammerhead Shark", "Shark"], "habitat": "Ocean, Coastal, Coral Reef", "diet": "Carnivore", "activity": "Nocturnal", "status": "Critically Endangered", "continents": "Oceans"},
+    {"canonical": "Carcharhinus melanopterus", "common": "Blacktip Reef Shark", "aliases": ["Reef Shark", "Shark"], "habitat": "Coral Reef, Coastal", "diet": "Piscivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Oceans"},
+    {"canonical": "Ginglymostoma cirratum", "common": "Nurse Shark", "aliases": ["Shark"], "habitat": "Coral Reef, Coastal", "diet": "Carnivore", "activity": "Nocturnal", "status": "Vulnerable", "continents": "Oceans"},
+    {"canonical": "Triakis semifasciata", "common": "Leopard Shark", "aliases": ["Shark"], "habitat": "Coastal, Ocean", "diet": "Carnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Mobula birostris", "common": "Giant Oceanic Manta Ray", "aliases": ["Manta Ray"], "habitat": "Ocean, Coral Reef", "diet": "Carnivore", "activity": "Diurnal", "status": "Endangered", "continents": "Oceans"},
+    {"canonical": "Amphiprion ocellaris", "common": "Ocellaris Clownfish", "aliases": ["Clownfish", "Anemonefish"], "habitat": "Coral Reef", "diet": "Omnivore", "activity": "Diurnal", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Hippocampus kuda", "common": "Spotted Seahorse", "aliases": ["Seahorse"], "habitat": "Coastal, Coral Reef", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "Oceans"},
+    {"canonical": "Octopus vulgaris", "common": "Common Octopus", "aliases": ["Octopus"], "habitat": "Ocean, Coastal, Coral Reef", "diet": "Carnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Enteroctopus dofleini", "common": "Giant Pacific Octopus", "aliases": ["Octopus"], "habitat": "Ocean, Coastal", "diet": "Carnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "Oceans"},
+    {"canonical": "Haliaeetus leucocephalus", "common": "Bald Eagle", "aliases": ["Eagle"], "habitat": "Coastal, Freshwater, Forest", "diet": "Piscivore", "activity": "Diurnal", "status": "Least Concern", "continents": "North America"},
+    {"canonical": "Aquila chrysaetos", "common": "Golden Eagle", "aliases": ["Eagle"], "habitat": "Mountains, Grassland", "diet": "Carnivore", "activity": "Diurnal", "status": "Least Concern", "continents": "North America, Europe, Asia, Africa"},
+    {"canonical": "Falco peregrinus", "common": "Peregrine Falcon", "aliases": ["Falcon"], "habitat": "Mountains, Coastal, Grassland", "diet": "Carnivore", "activity": "Diurnal", "status": "Least Concern", "continents": "North America, South America, Europe, Asia, Africa, Australia"},
+    {"canonical": "Aptenodytes forsteri", "common": "Emperor Penguin", "aliases": ["Penguin"], "habitat": "Arctic & Tundra, Coastal", "diet": "Piscivore", "activity": "Diurnal", "status": "Near Threatened", "continents": "Antarctica"},
+    {"canonical": "Tyto alba", "common": "Barn Owl", "aliases": ["Owl"], "habitat": "Grassland, Forest", "diet": "Carnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "North America, South America, Europe, Asia, Africa, Australia"},
+    {"canonical": "Bubo scandiacus", "common": "Snowy Owl", "aliases": ["Owl"], "habitat": "Arctic & Tundra", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "North America, Europe, Asia"},
+    {"canonical": "Phoenicopterus roseus", "common": "Greater Flamingo", "aliases": ["Flamingo"], "habitat": "Wetlands, Coastal", "diet": "Omnivore", "activity": "Diurnal", "status": "Least Concern", "continents": "Africa, Asia, Europe"},
+    {"canonical": "Pavo cristatus", "common": "Indian Peafowl", "aliases": ["Peacock"], "habitat": "Forest", "diet": "Omnivore", "activity": "Diurnal", "status": "Least Concern", "continents": "Asia"},
+    {"canonical": "Ramphastos toco", "common": "Toco Toucan", "aliases": ["Toucan"], "habitat": "Tropical Rainforest", "diet": "Frugivore", "activity": "Diurnal", "status": "Least Concern", "continents": "South America"},
+    {"canonical": "Varanus komodoensis", "common": "Komodo Dragon", "aliases": [], "habitat": "Savannah, Forest", "diet": "Carnivore", "activity": "Diurnal", "status": "Endangered", "continents": "Asia"},
+    {"canonical": "Ophiophagus hannah", "common": "King Cobra", "aliases": ["Cobra"], "habitat": "Tropical Rainforest, Forest", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "Asia"},
+    {"canonical": "Crocodylus porosus", "common": "Saltwater Crocodile", "aliases": ["Crocodile"], "habitat": "Coastal, Wetlands, Freshwater", "diet": "Carnivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "Asia, Australia"},
+    {"canonical": "Alligator mississippiensis", "common": "American Alligator", "aliases": ["Alligator"], "habitat": "Wetlands, Freshwater", "diet": "Carnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "North America"},
+    {"canonical": "Chelonia mydas", "common": "Green Sea Turtle", "aliases": ["Sea Turtle", "Turtle"], "habitat": "Ocean, Coral Reef, Coastal", "diet": "Herbivore", "activity": "Diurnal", "status": "Endangered", "continents": "Oceans"},
+    {"canonical": "Ambystoma mexicanum", "common": "Axolotl", "aliases": ["Mexican Walking Fish"], "habitat": "Freshwater", "diet": "Carnivore", "activity": "Nocturnal", "status": "Critically Endangered", "continents": "North America"},
+    {"canonical": "Agalychnis callidryas", "common": "Red-eyed Tree Frog", "aliases": ["Tree Frog"], "habitat": "Tropical Rainforest", "diet": "Insectivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "North America, South America"},
+    {"canonical": "Dendrobates tinctorius", "common": "Dyeing Poison Frog", "aliases": ["Poison Dart Frog"], "habitat": "Tropical Rainforest", "diet": "Insectivore", "activity": "Diurnal", "status": "Least Concern", "continents": "South America"},
+    {"canonical": "Danaus plexippus", "common": "Monarch Butterfly", "aliases": ["Monarch"], "habitat": "Grassland, Forest", "diet": "Herbivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "North America, South America, Australia"},
+    {"canonical": "Apis mellifera", "common": "Western Honey Bee", "aliases": ["Honey Bee", "Bee"], "habitat": "Grassland, Forest", "diet": "Herbivore", "activity": "Diurnal", "status": "Least Concern", "continents": "Europe, Africa, Asia, North America, South America, Australia"},
+    {"canonical": "Mantis religiosa", "common": "European Mantis", "aliases": ["Praying Mantis"], "habitat": "Grassland, Forest", "diet": "Insectivore", "activity": "Diurnal", "status": "Least Concern", "continents": "Europe, Asia, Africa, North America"},
+]
+
+# Curated iconic prehistoric / extinct species (with clean common names, ecology, and popularity).
+ICONIC_PREHISTORIC_SPECIES: list[dict[str, object]] = [
+    {"canonical": "Tyrannosaurus rex", "common": "Tyrannosaurus Rex", "aliases": ["T. rex", "Tyrannosaurus"], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Tyrannosauridae", "habitat": "Forest, Grassland", "diet": "Carnivore", "continents": "North America", "pop": 0.90},
+    {"canonical": "Velociraptor mongoliensis", "common": "Velociraptor", "aliases": ["Raptor"], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Dromaeosauridae", "habitat": "Desert, Grassland", "diet": "Carnivore", "continents": "Asia", "pop": 0.87},
+    {"canonical": "Triceratops horridus", "common": "Triceratops", "aliases": [], "class_name": "Reptilia", "order_name": "Ornithischia", "family": "Ceratopsidae", "habitat": "Forest, Grassland", "diet": "Herbivore", "continents": "North America", "pop": 0.86},
+    {"canonical": "Stegosaurus stenops", "common": "Stegosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Ornithischia", "family": "Stegosauridae", "habitat": "Forest, Grassland", "diet": "Herbivore", "continents": "North America", "pop": 0.85},
+    {"canonical": "Brachiosaurus altithorax", "common": "Brachiosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Brachiosauridae", "habitat": "Forest, Savannah", "diet": "Herbivore", "continents": "North America", "pop": 0.84},
+    {"canonical": "Spinosaurus aegyptiacus", "common": "Spinosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Spinosauridae", "habitat": "Wetlands, Freshwater", "diet": "Piscivore", "continents": "Africa", "pop": 0.84},
+    {"canonical": "Allosaurus fragilis", "common": "Allosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Allosauridae", "habitat": "Grassland, Forest", "diet": "Carnivore", "continents": "North America", "pop": 0.82},
+    {"canonical": "Diplodocus carnegii", "common": "Diplodocus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Diplodocidae", "habitat": "Grassland, Forest", "diet": "Herbivore", "continents": "North America", "pop": 0.82},
+    {"canonical": "Ankylosaurus magniventris", "common": "Ankylosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Ornithischia", "family": "Ankylosauridae", "habitat": "Forest, Coastal", "diet": "Herbivore", "continents": "North America", "pop": 0.81},
+    {"canonical": "Parasaurolophus walkeri", "common": "Parasaurolophus", "aliases": [], "class_name": "Reptilia", "order_name": "Ornithischia", "family": "Hadrosauridae", "habitat": "Wetlands, Forest", "diet": "Herbivore", "continents": "North America", "pop": 0.79},
+    {"canonical": "Iguanodon bernissartensis", "common": "Iguanodon", "aliases": [], "class_name": "Reptilia", "order_name": "Ornithischia", "family": "Iguanodontidae", "habitat": "Forest, Wetlands", "diet": "Herbivore", "continents": "Europe", "pop": 0.78},
+    {"canonical": "Carnotaurus sastrei", "common": "Carnotaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Abelisauridae", "habitat": "Grassland, Savannah", "diet": "Carnivore", "continents": "South America", "pop": 0.78},
+    {"canonical": "Giganotosaurus carolinii", "common": "Giganotosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Carcharodontosauridae", "habitat": "Grassland, Forest", "diet": "Carnivore", "continents": "South America", "pop": 0.78},
+    {"canonical": "Dilophosaurus wetherilli", "common": "Dilophosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Dilophosauridae", "habitat": "Forest, Freshwater", "diet": "Carnivore", "continents": "North America", "pop": 0.77},
+    {"canonical": "Archaeopteryx lithographica", "common": "Archaeopteryx", "aliases": [], "class_name": "Aves", "order_name": "Archaeopterygiformes", "family": "Archaeopterygidae", "habitat": "Coastal, Forest", "diet": "Carnivore", "continents": "Europe", "pop": 0.80},
+    {"canonical": "Deinonychus antirrhopus", "common": "Deinonychus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Dromaeosauridae", "habitat": "Forest, Wetlands", "diet": "Carnivore", "continents": "North America", "pop": 0.76},
+    {"canonical": "Therizinosaurus cheloniformis", "common": "Therizinosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Therizinosauridae", "habitat": "Forest, Wetlands", "diet": "Herbivore", "continents": "Asia", "pop": 0.76},
+    {"canonical": "Pachycephalosaurus wyomingensis", "common": "Pachycephalosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Ornithischia", "family": "Pachycephalosauridae", "habitat": "Forest, Grassland", "diet": "Herbivore", "continents": "North America", "pop": 0.75},
+    {"canonical": "Apatosaurus ajax", "common": "Apatosaurus", "aliases": ["Brontosaurus"], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Diplodocidae", "habitat": "Forest, Grassland", "diet": "Herbivore", "continents": "North America", "pop": 0.79},
+    {"canonical": "Baryonyx walkeri", "common": "Baryonyx", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Spinosauridae", "habitat": "Wetlands, Freshwater", "diet": "Piscivore", "continents": "Europe", "pop": 0.75},
+    {"canonical": "Compsognathus longipes", "common": "Compsognathus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Compsognathidae", "habitat": "Coastal, Forest", "diet": "Carnivore", "continents": "Europe", "pop": 0.74},
+    {"canonical": "Gallimimus bullatus", "common": "Gallimimus", "aliases": [], "class_name": "Reptilia", "order_name": "Saurischia", "family": "Ornithomimidae", "habitat": "Grassland, Desert", "diet": "Omnivore", "continents": "Asia", "pop": 0.74},
+    {"canonical": "Pteranodon longiceps", "common": "Pteranodon", "aliases": ["Pterosaur"], "class_name": "Reptilia", "order_name": "Pterosauria", "family": "Pteranodontidae", "habitat": "Coastal, Ocean", "diet": "Piscivore", "continents": "North America", "pop": 0.81},
+    {"canonical": "Quetzalcoatlus northropi", "common": "Quetzalcoatlus", "aliases": ["Pterosaur"], "class_name": "Reptilia", "order_name": "Pterosauria", "family": "Azhdarchidae", "habitat": "Grassland, Wetlands", "diet": "Carnivore", "continents": "North America", "pop": 0.79},
+    {"canonical": "Pterodactylus antiquus", "common": "Pterodactylus", "aliases": ["Pterodactyl"], "class_name": "Reptilia", "order_name": "Pterosauria", "family": "Pterodactylidae", "habitat": "Coastal", "diet": "Piscivore", "continents": "Europe", "pop": 0.78},
+    {"canonical": "Mosasaurus hoffmannii", "common": "Mosasaurus", "aliases": [], "class_name": "Squamata", "order_name": "Squamata", "family": "Mosasauridae", "habitat": "Ocean", "diet": "Carnivore", "continents": "Oceans", "pop": 0.82},
+    {"canonical": "Plesiosaurus dolichodeirus", "common": "Plesiosaurus", "aliases": ["Plesiosaur"], "class_name": "Reptilia", "order_name": "Plesiosauria", "family": "Plesiosauridae", "habitat": "Ocean", "diet": "Piscivore", "continents": "Oceans", "pop": 0.80},
+    {"canonical": "Ichthyosaurus communis", "common": "Ichthyosaurus", "aliases": ["Ichthyosaur"], "class_name": "Reptilia", "order_name": "Ichthyosauria", "family": "Ichthyosauridae", "habitat": "Ocean", "diet": "Piscivore", "continents": "Oceans", "pop": 0.78},
+    {"canonical": "Liopleurodon ferox", "common": "Liopleurodon", "aliases": [], "class_name": "Reptilia", "order_name": "Plesiosauria", "family": "Pliosauridae", "habitat": "Ocean", "diet": "Carnivore", "continents": "Oceans", "pop": 0.77},
+    {"canonical": "Elasmosaurus platyurus", "common": "Elasmosaurus", "aliases": [], "class_name": "Reptilia", "order_name": "Plesiosauria", "family": "Elasmosauridae", "habitat": "Ocean", "diet": "Piscivore", "continents": "Oceans", "pop": 0.76},
+    {"canonical": "Otodus megalodon", "common": "Megalodon", "aliases": ["Megalodon Shark"], "class_name": "Elasmobranchii", "order_name": "Lamniformes", "family": "Otodontidae", "habitat": "Ocean", "diet": "Carnivore", "continents": "Oceans", "pop": 0.86},
+    {"canonical": "Dunkleosteus terrelli", "common": "Dunkleosteus", "aliases": [], "class_name": "Placodermi", "order_name": "Arthrodira", "family": "Dunkleosteidae", "habitat": "Ocean", "diet": "Carnivore", "continents": "Oceans", "pop": 0.78},
+    {"canonical": "Dimetrodon grandis", "common": "Dimetrodon", "aliases": [], "class_name": "Synapsida", "order_name": "Pelycosauria", "family": "Sphenacodontidae", "habitat": "Wetlands, Desert", "diet": "Carnivore", "continents": "North America", "pop": 0.79},
+    {"canonical": "Mammuthus primigenius", "common": "Woolly Mammoth", "aliases": ["Mammoth"], "class_name": "Mammalia", "order_name": "Proboscidea", "family": "Elephantidae", "habitat": "Arctic & Tundra, Grassland", "diet": "Herbivore", "continents": "North America, Europe, Asia", "pop": 0.85},
+    {"canonical": "Smilodon fatalis", "common": "Saber-toothed Cat", "aliases": ["Smilodon", "Sabre-toothed Tiger"], "class_name": "Mammalia", "order_name": "Carnivora", "family": "Felidae", "habitat": "Grassland, Forest", "diet": "Carnivore", "continents": "North America, South America", "pop": 0.83},
+    {"canonical": "Megatherium americanum", "common": "Giant Ground Sloth", "aliases": ["Megatherium"], "class_name": "Mammalia", "order_name": "Pilosa", "family": "Megatheriidae", "habitat": "Grassland, Forest", "diet": "Herbivore", "continents": "South America", "pop": 0.76},
+    {"canonical": "Coelodonta antiquitatis", "common": "Woolly Rhinoceros", "aliases": [], "class_name": "Mammalia", "order_name": "Perissodactyla", "family": "Rhinocerotidae", "habitat": "Arctic & Tundra, Grassland", "diet": "Herbivore", "continents": "Europe, Asia", "pop": 0.75},
+    {"canonical": "Aenocyon dirus", "common": "Dire Wolf", "aliases": ["Canis dirus"], "class_name": "Mammalia", "order_name": "Carnivora", "family": "Canidae", "habitat": "Grassland, Forest", "diet": "Carnivore", "continents": "North America, South America", "pop": 0.80},
+    {"canonical": "Titanoboa cerrejonensis", "common": "Titanoboa", "aliases": [], "class_name": "Squamata", "order_name": "Squamata", "family": "Boidae", "habitat": "Tropical Rainforest, Wetlands", "diet": "Carnivore", "continents": "South America", "pop": 0.78},
+    {"canonical": "Sarcosuchus imperator", "common": "Sarcosuchus", "aliases": ["SuperCroc"], "class_name": "Crocodylia", "order_name": "Crocodylia", "family": "Pholidosauridae", "habitat": "Freshwater, Wetlands", "diet": "Carnivore", "continents": "Africa", "pop": 0.76},
+    {"canonical": "Anomalocaris canadensis", "common": "Anomalocaris", "aliases": [], "class_name": "Dinocaridida", "order_name": "Radiodonta", "family": "Anomalocarididae", "habitat": "Ocean", "diet": "Carnivore", "continents": "Oceans", "pop": 0.75},
+    {"canonical": "Tiktaalik roseae", "common": "Tiktaalik", "aliases": [], "class_name": "Sarcopterygii", "order_name": "Elpistostegalia", "family": "Elpistostegidae", "habitat": "Freshwater, Wetlands", "diet": "Carnivore", "continents": "North America", "pop": 0.74},
+    {"canonical": "Raphus cucullatus", "common": "Dodo", "aliases": [], "class_name": "Aves", "order_name": "Columbiformes", "family": "Columbidae", "habitat": "Forest, Coastal", "diet": "Frugivore", "continents": "Africa", "pop": 0.84},
+    {"canonical": "Thylacinus cynocephalus", "common": "Thylacine", "aliases": ["Tasmanian Tiger", "Tasmanian Wolf"], "class_name": "Mammalia", "order_name": "Dasyuromorphia", "family": "Thylacinidae", "habitat": "Forest, Grassland", "diet": "Carnivore", "continents": "Australia", "pop": 0.82},
+]
+
+
+def http_get_json(url: str, timeout: int = 20, retries: int = 3) -> dict | list | None:
+    """GET JSON with User-Agent and exponential backoff on transient failures."""
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+    )
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            if err.code in (429, 502, 503, 504) and attempt + 1 < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return None
+        except Exception:
+            if attempt + 1 < retries:
+                time.sleep(1.0 * (attempt + 1))
+                continue
+            return None
+    return None
+
+
+def strip_html(value: str | None) -> str:
+    if not value:
+        return ""
+    cleaned = HTML_TAG_RE.sub("", html.unescape(value))
+    return " ".join(cleaned.split()).strip()
+
+
+def is_clean_latin_name(value: str | None) -> bool:
+    """Return True if value is readable Latin text without mojibake or non-Latin scripts."""
+    if not value:
+        return False
+    text = value.strip()
+    if len(text) < 2 or len(text) > 90:
+        return False
+    if "\ufffd" in text or "Ã" in text or "â€" in text:
+        return False
+    has_letter = False
+    for ch in text:
+        if ch.isalpha():
+            has_letter = True
+            cat = unicodedata.name(ch, "")
+            if "LATIN" not in cat:
+                return False
+        elif ch not in " -'.,()&":
+            return False
+    return has_letter
+
+
+def extract_canonical_binomial(raw_name: str | None) -> str | None:
+    """Extract strict 'Genus species' binomial or return None."""
+    if not raw_name:
+        return None
+    parts = raw_name.strip().split()
+    if len(parts) < 2:
+        return None
+    candidate = f"{parts[0]} {parts[1]}"
+    if BINOMIAL_RE.match(candidate):
+        return candidate
+    return None
+
+
+def clean_common_name(raw_common: str | None, canonical: str) -> str | None:
+    """Validate and normalize a common name; reject junk or raw Latin binomials."""
+    if not raw_common:
+        return None
+    name = " ".join(raw_common.strip().split())
+    if not is_clean_latin_name(name):
+        return None
+    if name.lower() == canonical.lower():
+        return None
+    if name.lower() in ("test animal", "animalia", "unknown", "none", "n/a"):
+        return None
+    # Title-case all-lowercase names cleanly without mangling apostrophes/hyphens.
+    if name.islower():
+        name = " ".join(w[:1].upper() + w[1:] for w in name.split())
+    return name
+
+
+def normalize_open_license(raw_license: str | None) -> str | None:
+    """Return normalized open license string or None if unlicensed / all-rights-reserved."""
+    if not raw_license:
+        return None
+    low = raw_license.strip().lower()
+    if not low or "all rights reserved" in low or low == "none":
+        return None
+    if low in OPEN_LICENSE_MAP:
+        return OPEN_LICENSE_MAP[low]
+    if "cc0" in low or "zero" in low:
+        return "CC0 1.0"
+    if "public domain" in low or low.startswith("pd"):
+        return "Public Domain"
+    if "cc-by-nc-nd" in low or "by-nc-nd" in low:
+        return "CC BY-NC-ND 4.0"
+    if "cc-by-nc-sa" in low or "by-nc-sa" in low:
+        return "CC BY-NC-SA 4.0"
+    if "cc-by-nc" in low or "by-nc" in low:
+        return "CC BY-NC 4.0"
+    if "cc-by-nd" in low or "by-nd" in low:
+        return "CC BY-ND 4.0"
+    if "cc-by-sa" in low or "by-sa" in low:
+        return "CC BY-SA 4.0"
+    if "cc-by" in low or "cc by" in low or "/by/" in low:
+        return "CC BY 4.0"
+    return None
+
+
+def is_rejected_image(url: str, title: str = "", description: str = "") -> bool:
+    """Reject skeletons, museum specimens, diagrams, maps, and text/document scans."""
+    combined = f"{url} {title} {description}".lower()
+    if any(url.lower().split("?")[0].endswith(ext) for ext in FORBIDDEN_IMAGE_EXTENSIONS):
+        return True
+    for token in FORBIDDEN_IMAGE_TOKENS:
+        if token in combined:
+            return True
+    return False
+
+
+def has_life_reconstruction_hint(title: str, description: str = "") -> bool:
+    combined = f"{title} {description}".lower()
+    return any(hint in combined for hint in LIFE_RECONSTRUCTION_HINTS)
+
+
+def infer_ecology(
+    class_name: str | None,
+    order_name: str | None,
+    family: str | None,
+    is_extinct: bool,
+) -> tuple[str, str, str, str, str]:
+    """Infer clean fallback (habitat, diet, activity_pattern, conservation_status, continents)."""
+    cls = (class_name or "").lower()
+    ord_ = (order_name or "").lower()
+    fam = (family or "").lower()
+
+    status = "Extinct" if is_extinct else "Least Concern"
+    activity = "Diurnal"
+    continents = "Oceans" if cls in (
+        "actinopterygii", "elasmobranchii", "chondrichthyes", "cephalopoda",
+        "anthozoa", "scyphozoa", "hydrozoa", "asteroidea", "echinoidea",
+        "placodermi", "trilobita", "dinocaridida", "malacostraca", "bivalvia",
+    ) else "Africa, Asia, Europe, North America"
+
+    if cls in ("elasmobranchii", "chondrichthyes", "placodermi"):
+        return ("Ocean, Coastal", "Carnivore", "Cathemeral", status, "Oceans")
+    if cls in ("actinopterygii", "sarcopterygii"):
+        return ("Ocean, Freshwater", "Omnivore", "Diurnal", status, "Oceans")
+    if cls in ("cephalopoda", "anthozoa", "scyphozoa", "hydrozoa", "asteroidea", "echinoidea", "trilobita", "dinocaridida"):
+        return ("Ocean, Coral Reef", "Carnivore", "Cathemeral", status, "Oceans")
+    if cls in ("malacostraca", "bivalvia"):
+        return ("Coastal, Ocean", "Omnivore", "Nocturnal", status, "Oceans")
+    if cls == "gastropoda":
+        return ("Forest, Coastal", "Herbivore", "Nocturnal", status, continents)
+    if cls == "amphibia":
+        return ("Freshwater, Tropical Rainforest", "Insectivore", "Nocturnal", status, continents)
+    if cls == "arachnida":
+        return ("Forest, Grassland", "Insectivore", "Nocturnal", status, continents)
+    if cls == "insecta":
+        if ord_ in ("lepidoptera", "hymenoptera"):
+            return ("Grassland, Forest", "Herbivore", "Diurnal", status, continents)
+        return ("Forest, Grassland", "Omnivore", "Diurnal", status, continents)
+    if cls == "aves":
+        if ord_ in ("strigiformes",):
+            return ("Forest, Grassland", "Carnivore", "Nocturnal", status, continents)
+        if ord_ in ("accipitriformes", "falconiformes"):
+            return ("Mountains, Forest", "Carnivore", "Diurnal", status, continents)
+        if ord_ in ("sphenisciformes", "pelecaniformes", "charadriiformes", "procellariiformes"):
+            return ("Coastal, Ocean", "Piscivore", "Diurnal", status, "Oceans")
+        return ("Forest, Wetlands", "Omnivore", "Diurnal", status, continents)
+    if cls in ("reptilia", "squamata", "testudines", "crocodylia"):
+        if ord_ in ("plesiosauria", "ichthyosauria") or "mosasaur" in fam:
+            return ("Ocean", "Carnivore", "Cathemeral", status, "Oceans")
+        if ord_ == "pterosauria":
+            return ("Coastal", "Piscivore", "Diurnal", status, continents)
+        if ord_ == "ornithischia":
+            return ("Forest, Grassland", "Herbivore", "Diurnal", status, continents)
+        if ord_ == "saurischia":
+            if any(k in fam for k in ("sauropod", "diplodoc", "brachiosaur", "titanosaur", "camarasaur")):
+                return ("Forest, Grassland", "Herbivore", "Diurnal", status, continents)
+            return ("Forest, Grassland", "Carnivore", "Diurnal", status, continents)
+        if cls == "crocodylia":
+            return ("Freshwater, Wetlands", "Carnivore", "Cathemeral", status, continents)
+        if cls == "testudines":
+            return ("Freshwater, Coastal", "Omnivore", "Diurnal", status, continents)
+        return ("Forest, Desert", "Carnivore", "Diurnal", status, continents)
+    if cls == "mammalia":
+        if ord_ in ("cetacea",):
+            return ("Ocean", "Carnivore", "Cathemeral", status, "Oceans")
+        if ord_ in ("chiroptera",):
+            return ("Forest, Mountains", "Insectivore", "Nocturnal", status, continents)
+        if ord_ in ("carnivora",):
+            return ("Forest, Grassland", "Carnivore", "Crepuscular", status, continents)
+        if ord_ in ("artiodactyla", "perissodactyla", "proboscidea", "lagomorpha"):
+            return ("Grassland, Forest", "Herbivore", "Diurnal", status, continents)
+        if ord_ in ("primates",):
+            return ("Tropical Rainforest, Forest", "Omnivore", "Diurnal", status, "Africa, Asia, South America")
+        return ("Forest, Grassland", "Omnivore", "Nocturnal", status, continents)
+    return ("Forest, Grassland", "Omnivore", activity, status, continents)
+
+
+def fetch_inat_clades() -> dict[str, dict]:
+    """Fetch top extant Animalia species from iNaturalist (cached locally)."""
+    cache_path = CACHE_DIR / "inat_clades.json"
+    if cache_path.exists():
+        print(f"[cache] Loading iNaturalist clades from {cache_path}")
+        return json.loads(cache_path.read_text(encoding="utf-8"))
+
+    species_map: dict[str, dict] = {}
+    for clade_name, taxon_id, pages in INAT_CLADE_TARGETS:
+        print(f"[iNat] Fetching top {clade_name} (taxon_id={taxon_id}, {pages} pages)...")
+        for page in range(1, pages + 1):
+            url = (
+                f"https://api.inaturalist.org/v1/taxa?"
+                f"taxon_id={taxon_id}&rank=species&is_active=true"
+                f"&order_by=observations_count&order=desc&per_page=200&page={page}&locale=en"
+            )
+            payload = http_get_json(url, timeout=25)
+            if not isinstance(payload, dict):
+                break
+            results = payload.get("results") or []
+            if not results:
+                break
+            for item in results:
+                canonical = extract_canonical_binomial(item.get("name"))
+                if not canonical:
+                    continue
+                key = canonical.lower()
+                obs = int(item.get("observations_count") or 0)
+                common = clean_common_name(item.get("preferred_common_name"), canonical)
+                photo = item.get("default_photo") or {}
+                lic = normalize_open_license(photo.get("license_code"))
+                med_url = photo.get("medium_url") or ""
+                credit = strip_html(photo.get("attribution"))
+                if not lic or not med_url or is_rejected_image(med_url, credit):
+                    med_url = None
+                    lic = None
+                    credit = None
+                else:
+                    # Ensure medium_url (not original)
+                    med_url = med_url.replace("/original.", "/medium.").replace("/large.", "/medium.")
+
+                existing = species_map.get(key)
+                if not existing or obs > existing["observations_count"]:
+                    species_map[key] = {
+                        "canonical_name": canonical,
+                        "common_name": common,
+                        "inat_taxon_id": item.get("id"),
+                        "observations_count": obs,
+                        "clade_hint": clade_name,
+                        "iconic_taxon_name": item.get("iconic_taxon_name"),
+                        "image_url": med_url,
+                        "image_license": lic,
+                        "image_credit": credit or ("iNaturalist contributor" if med_url else None),
+                        "image_source": "iNaturalist" if med_url else None,
+                    }
+            time.sleep(0.35)
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(species_map), encoding="utf-8")
+    print(f"[iNat] Cached {len(species_map)} unique extant species.")
+    return species_map
+
+
+def fetch_inat_single(canonical: str) -> dict | None:
+    """Fetch a single taxon from iNaturalist by exact canonical name."""
+    url = (
+        f"https://api.inaturalist.org/v1/taxa?q={urllib.parse.quote(canonical)}"
+        f"&rank=species&is_active=true&per_page=5&locale=en"
+    )
+    payload = http_get_json(url, timeout=20)
+    if not isinstance(payload, dict):
+        return None
+    for item in payload.get("results") or []:
+        name = extract_canonical_binomial(item.get("name"))
+        if name and name.lower() == canonical.lower():
+            photo = item.get("default_photo") or {}
+            lic = normalize_open_license(photo.get("license_code"))
+            med_url = photo.get("medium_url") or ""
+            credit = strip_html(photo.get("attribution"))
+            if not lic or not med_url or is_rejected_image(med_url, credit):
+                med_url, lic, credit = None, None, None
+            else:
+                med_url = med_url.replace("/original.", "/medium.").replace("/large.", "/medium.")
+            return {
+                "canonical_name": name,
+                "common_name": clean_common_name(item.get("preferred_common_name"), name),
+                "inat_taxon_id": item.get("id"),
+                "observations_count": int(item.get("observations_count") or 0),
+                "image_url": med_url,
+                "image_license": lic,
+                "image_credit": credit or ("iNaturalist contributor" if med_url else None),
+                "image_source": "iNaturalist" if med_url else None,
+            }
+    return None
+
+
+def fetch_wikimedia_checked_image(canonical: str, is_extinct: bool) -> tuple[str | None, str | None, str | None, str | None]:
+    """Fetch a checked medium-size (640px) open-licensed photo or life reconstruction from Wikimedia Commons."""
+    # For extinct animals, specifically search for life restorations first!
+    queries = (
+        [f"{canonical} restoration", f"{canonical} reconstruction", f"{canonical} life", canonical]
+        if is_extinct
+        else [canonical]
+    )
+
+    for q in queries:
+        search_url = (
+            "https://commons.wikimedia.org/w/api.php?action=query"
+            "&generator=search&gsrnamespace=6&gsrlimit=12"
+            f"&gsrsearch={urllib.parse.quote(q)}"
+            "&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json"
+        )
+        payload = http_get_json(search_url, timeout=20)
+        if not isinstance(payload, dict):
+            continue
+        pages = (payload.get("query") or {}).get("pages") or {}
+        scored_candidates: list[tuple[int, str, str, str]] = []
+        for page in pages.values():
+            title = page.get("title") or ""
+            infos = page.get("imageinfo") or []
+            if not infos:
+                continue
+            info = infos[0]
+            thumb_url = info.get("thumburl") or info.get("url") or ""
+            orig_url = info.get("url") or ""
+            if not thumb_url:
+                continue
+            meta = info.get("extmetadata") or {}
+            desc = strip_html((meta.get("ImageDescription") or {}).get("value"))
+            artist = strip_html((meta.get("Artist") or {}).get("value")) or title.replace("File:", "")
+            lic_raw = (meta.get("LicenseShortName") or {}).get("value") or (meta.get("License") or {}).get("value") or ""
+            lic = normalize_open_license(lic_raw)
+            if not lic:
+                continue
+            if is_rejected_image(orig_url, title, desc) or is_rejected_image(thumb_url, title, desc):
+                continue
+
+            # For extinct species, require either a life-reconstruction hint OR a genus/species match in the title
+            # without any fossil/museum cues.
+            genus = canonical.split()[0].lower()
+            title_low = title.lower()
+            if genus not in title_low and genus not in desc.lower():
+                continue
+
+            score = 0
+            if is_extinct:
+                if has_life_reconstruction_hint(title, desc):
+                    score += 100
+                else:
+                    # Skip ambiguous non-restoration files for extinct species so skeletons never sneak in!
+                    continue
+            else:
+                if canonical.lower().replace(" ", "_") in title_low or canonical.lower() in title_low:
+                    score += 50
+                if genus in title_low:
+                    score += 20
+
+            scored_candidates.append((score, thumb_url, lic, artist[:180]))
+
+        if scored_candidates:
+            scored_candidates.sort(key=lambda x: x[0], reverse=True)
+            _, best_url, best_lic, best_credit = scored_candidates[0]
+            return (best_url, best_lic, best_credit, "Wikimedia Commons")
+
+    return (None, None, None, None)
+
+
+def load_existing_gbif_lookup() -> dict[str, dict]:
+    """Harvest verified GBIF taxon keys and ecological data from the local backup DB."""
+    lookup: dict[str, dict] = {}
+    candidates = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "com.biblos.app" / "biblos.sqlite3.bak-20261228-2225",
+        SEED_DB_PATH,
+    ]
+    db_path = next((p for p in candidates if p.exists()), None)
+    if not db_path:
+        return lookup
+
+    print(f"[seed-lookup] Reading verified GBIF keys from {db_path}")
+    con = sqlite3.connect(str(db_path))
+    con.row_factory = sqlite3.Row
+    cur = con.cursor()
+    rows = cur.execute(
+        """
+        SELECT gbif_taxon_key, scientific_name, canonical_name, common_name, aliases,
+               phylum, class_name, order_name, family, genus,
+               habitat, diet, activity_pattern, conservation_status, continents
+        FROM species_index
+        WHERE lower(kingdom) = 'animalia'
+          AND gbif_taxon_key > 1
+          AND gbif_taxon_key < 900000000
+        """
+    ).fetchall()
+    con.close()
+
+    for r in rows:
+        canonical = extract_canonical_binomial(r["canonical_name"]) or extract_canonical_binomial(r["scientific_name"])
+        if not canonical:
+            continue
+        key = canonical.lower()
+        existing = lookup.get(key)
+        # Prefer lower (older/backbone) GBIF keys and rows with richer taxonomy/ecology.
+        if not existing or (r["gbif_taxon_key"] < existing["gbif_taxon_key"] and r["family"]):
+            lookup[key] = dict(r)
+            lookup[key]["canonical_name"] = canonical
+
+    print(f"[seed-lookup] Loaded {len(lookup)} unique Animalia GBIF keys.")
+    return lookup
+
+
+def match_gbif_backbone(canonical: str) -> dict | None:
+    """Resolve official GBIF Backbone Taxonomy metadata (CC BY 4.0)."""
+    url = (
+        f"https://api.gbif.org/v1/species/match?"
+        f"name={urllib.parse.quote(canonical)}&kingdom=Animalia&strict=true"
+    )
+    data = http_get_json(url, timeout=15)
+    if not isinstance(data, dict):
+        return None
+    match_type = (data.get("matchType") or "NONE").upper()
+    if match_type in ("NONE", "HIGHERRANK"):
+        return None
+    if (data.get("kingdom") or "").lower() != "animalia":
+        return None
+    usage_key = data.get("usageKey")
+    if not isinstance(usage_key, int) or usage_key <= 1:
+        return None
+    rank = (data.get("rank") or "").upper()
+    if rank not in ("SPECIES", "SUBSPECIES", ""):
+        return None
+    return {
+        "gbif_taxon_key": usage_key,
+        "scientific_name": data.get("scientificName") or canonical,
+        "canonical_name": extract_canonical_binomial(data.get("canonicalName")) or canonical,
+        "phylum": data.get("phylum"),
+        "class_name": data.get("class"),
+        "order_name": data.get("order"),
+        "family": data.get("family"),
+        "genus": data.get("genus") or canonical.split()[0],
+    }
+
+
+def resolve_gbif_batch(names: list[str], existing_lookup: dict[str, dict]) -> dict[str, dict]:
+    """Resolve missing GBIF Backbone records concurrently with local cache."""
+    cache_path = CACHE_DIR / "gbif_match_cache.json"
+    cache: dict[str, dict | None] = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+
+    to_fetch = [n for n in names if n.lower() not in existing_lookup and n.lower() not in cache]
+    if to_fetch:
+        print(f"[GBIF] Matching {len(to_fetch)} species against GBIF Backbone (8 workers)...")
+        done = 0
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = {pool.submit(match_gbif_backbone, n): n for n in to_fetch}
+            for fut in as_completed(futures):
+                n = futures[fut]
+                try:
+                    cache[n.lower()] = fut.result()
+                except Exception:
+                    cache[n.lower()] = None
+                done += 1
+                if done % 250 == 0 or done == len(to_fetch):
+                    print(f"  [GBIF] {done}/{len(to_fetch)} matched")
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache), encoding="utf-8")
+
+    merged = dict(existing_lookup)
+    for k, v in cache.items():
+        if v and k not in merged:
+            merged[k] = v
+    return merged
+
+
+def resolve_wikimedia_batch(targets: list[tuple[str, bool]]) -> dict[str, dict]:
+    """Resolve Wikimedia Commons medium thumbnails concurrently with local cache."""
+    cache_path = CACHE_DIR / "wikimedia_image_cache.json"
+    cache: dict[str, dict | None] = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+
+    to_fetch = [(name, ext) for (name, ext) in targets if name.lower() not in cache]
+    if to_fetch:
+        print(f"[Wikimedia] Checking life photos/paleoart for {len(to_fetch)} species (6 workers)...")
+        done = 0
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = {pool.submit(fetch_wikimedia_checked_image, n, ext): n for (n, ext) in to_fetch}
+            for fut in as_completed(futures):
+                n = futures[fut]
+                try:
+                    url, lic, credit, src = fut.result()
+                    cache[n.lower()] = (
+                        {"image_url": url, "image_license": lic, "image_credit": credit, "image_source": src}
+                        if url
+                        else None
+                    )
+                except Exception:
+                    cache[n.lower()] = None
+                done += 1
+                if done % 50 == 0 or done == len(to_fetch):
+                    print(f"  [Wikimedia] {done}/{len(to_fetch)} checked")
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache), encoding="utf-8")
+
+    return {k: v for k, v in cache.items() if v}
+
+
+def write_sqlite_database(records: list[dict], out_path: Path) -> None:
+    """Create a fresh SQLite database with FTS5 index, triggers, and performance indexes."""
+    tmp_path = out_path.with_suffix(".sqlite3.tmp")
+    if tmp_path.exists():
+        tmp_path.unlink()
+
+    con = sqlite3.connect(str(tmp_path))
+    cur = con.cursor()
+    cur.executescript(
+        """
+        PRAGMA journal_mode = DELETE;
+        PRAGMA synchronous = NORMAL;
+        PRAGMA temp_store = MEMORY;
+
+        CREATE TABLE species_index (
+          id TEXT PRIMARY KEY,
+          gbif_taxon_key INTEGER NOT NULL UNIQUE,
+          scientific_name TEXT NOT NULL,
+          canonical_name TEXT NOT NULL UNIQUE,
+          common_name TEXT,
+          aliases TEXT,
+          inat_taxon_id INTEGER,
+          observations_count INTEGER DEFAULT 0,
+          popularity_score REAL DEFAULT 0.0,
+          rank TEXT NOT NULL DEFAULT 'SPECIES',
+          kingdom TEXT NOT NULL DEFAULT 'Animalia',
+          phylum TEXT,
+          class_name TEXT,
+          order_name TEXT,
+          family TEXT,
+          genus TEXT,
+          habitat TEXT,
+          diet TEXT,
+          activity_pattern TEXT,
+          conservation_status TEXT,
+          continents TEXT,
+          is_extinct INTEGER DEFAULT 0,
+          image_url TEXT,
+          image_license TEXT,
+          image_credit TEXT,
+          image_source TEXT,
+          source TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE species_profiles (
+          gbif_taxon_key INTEGER PRIMARY KEY,
+          full_json TEXT NOT NULL,
+          hydrated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_species_popularity ON species_index(popularity_score DESC, common_name ASC);
+        CREATE INDEX idx_species_class ON species_index(class_name);
+        CREATE INDEX idx_species_status ON species_index(conservation_status);
+        CREATE INDEX idx_species_extinct ON species_index(is_extinct);
+
+        CREATE VIRTUAL TABLE species_index_fts USING fts5(
+          id UNINDEXED,
+          scientific_name,
+          canonical_name,
+          common_name,
+          aliases,
+          class_name,
+          family,
+          genus,
+          tokenize = 'unicode61 remove_diacritics 1'
+        );
+
+        CREATE TRIGGER species_index_ai AFTER INSERT ON species_index BEGIN
+          INSERT INTO species_index_fts (rowid, id, scientific_name, canonical_name, common_name, aliases, class_name, family, genus)
+          VALUES (new.rowid, new.id, new.scientific_name, new.canonical_name,
+                  coalesce(new.common_name, ''), coalesce(new.aliases, ''),
+                  coalesce(new.class_name, ''), coalesce(new.family, ''), coalesce(new.genus, ''));
+        END;
+
+        CREATE TRIGGER species_index_ad AFTER DELETE ON species_index BEGIN
+          DELETE FROM species_index_fts WHERE rowid = old.rowid;
+        END;
+
+        CREATE TRIGGER species_index_au AFTER UPDATE ON species_index BEGIN
+          DELETE FROM species_index_fts WHERE rowid = old.rowid;
+          INSERT INTO species_index_fts (rowid, id, scientific_name, canonical_name, common_name, aliases, class_name, family, genus)
+          VALUES (new.rowid, new.id, new.scientific_name, new.canonical_name,
+                  coalesce(new.common_name, ''), coalesce(new.aliases, ''),
+                  coalesce(new.class_name, ''), coalesce(new.family, ''), coalesce(new.genus, ''));
+        END;
+        """
+    )
+
+    cur.executemany(
+        """
+        INSERT INTO species_index (
+          id, gbif_taxon_key, scientific_name, canonical_name, common_name, aliases,
+          inat_taxon_id, observations_count, popularity_score, rank, kingdom,
+          phylum, class_name, order_name, family, genus,
+          habitat, diet, activity_pattern, conservation_status, continents,
+          is_extinct, image_url, image_license, image_credit, image_source,
+          source, updated_at
+        ) VALUES (
+          :id, :gbif_taxon_key, :scientific_name, :canonical_name, :common_name, :aliases,
+          :inat_taxon_id, :observations_count, :popularity_score, :rank, :kingdom,
+          :phylum, :class_name, :order_name, :family, :genus,
+          :habitat, :diet, :activity_pattern, :conservation_status, :continents,
+          :is_extinct, :image_url, :image_license, :image_credit, :image_source,
+          :source, :updated_at
+        )
+        """,
+        records,
+    )
+
+    con.commit()
+
+    # Integrity assertions
+    total_rows = cur.execute("SELECT COUNT(*) FROM species_index").fetchone()[0]
+    fts_rows = cur.execute("SELECT COUNT(*) FROM species_index_fts").fetchone()[0]
+    non_animal = cur.execute("SELECT COUNT(*) FROM species_index WHERE kingdom != 'Animalia'").fetchone()[0]
+    missing_eco = cur.execute(
+        "SELECT COUNT(*) FROM species_index WHERE habitat IS NULL OR trim(habitat)='' OR diet IS NULL OR trim(diet)=''"
+    ).fetchone()[0]
+    with_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_url IS NOT NULL").fetchone()[0]
+    extinct_total = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1").fetchone()[0]
+    extinct_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND image_url IS NOT NULL").fetchone()[0]
+
+    assert total_rows == fts_rows, f"FTS mismatch: {total_rows} != {fts_rows}"
+    assert non_animal == 0, f"Found {non_animal} non-Animalia rows!"
+    assert missing_eco == 0, f"Found {missing_eco} rows missing habitat/diet!"
+
+    cur.execute("VACUUM")
+    con.close()
+
+    shutil.move(str(tmp_path), str(out_path))
+    print(f"\n[OK] Built {out_path} ({out_path.stat().st_size / 1_048_576:.2f} MB)")
+    print(f"     Total Animalia species : {total_rows}")
+    print(f"     FTS5 indexed rows      : {fts_rows} (100% synced)")
+    print(f"     With checked photo     : {with_img} ({100.0 * with_img / max(1, total_rows):.1f}%)")
+    print(f"     Prehistoric/Extinct    : {extinct_total} ({extinct_img} with checked life reconstructions)")
+
+
+def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    existing_gbif = load_existing_gbif_lookup()
+
+    # 1. Fetch top extant Animalia from iNaturalist
+    inat_species = fetch_inat_clades()
+
+    # 2. Ensure all iconic extant species are present in inat_species
+    iconic_cache_path = CACHE_DIR / "inat_iconic_extra.json"
+    iconic_extra_cache: dict[str, dict | None] = (
+        json.loads(iconic_cache_path.read_text(encoding="utf-8")) if iconic_cache_path.exists() else {}
+    )
+    iconic_missing = [
+        item["canonical"]
+        for item in ICONIC_EXTANT_SPECIES
+        if str(item["canonical"]).lower() not in inat_species
+        and str(item["canonical"]).lower() not in iconic_extra_cache
+    ]
+    if iconic_missing:
+        print(f"[iNat] Fetching {len(iconic_missing)} iconic extant species...")
+        for name in iconic_missing:
+            iconic_extra_cache[name.lower()] = fetch_inat_single(name)
+            time.sleep(0.25)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        iconic_cache_path.write_text(json.dumps(iconic_extra_cache), encoding="utf-8")
+
+    for k, v in iconic_extra_cache.items():
+        if v and k not in inat_species:
+            inat_species[k] = v
+
+    # Map iconic extant overrides
+    iconic_extant_map = {str(item["canonical"]).lower(): item for item in ICONIC_EXTANT_SPECIES}
+
+    # 3. Collect all candidate species (extant + iconic prehistoric + cleaned PBDB dinosaurs)
+    candidates: dict[str, dict] = {}
+    for key, item in inat_species.items():
+        canonical = item["canonical_name"]
+        override = iconic_extant_map.get(key)
+        common = (override["common"] if override else None) or item.get("common_name")
+        aliases = list(override.get("aliases", [])) if override else []
+        candidates[key] = {
+            "canonical_name": canonical,
+            "common_name": common,
+            "aliases": aliases,
+            "inat_taxon_id": item.get("inat_taxon_id"),
+            "observations_count": int(item.get("observations_count") or 0),
+            "clade_hint": item.get("clade_hint"),
+            "is_extinct": False,
+            "iconic_override": override,
+            "image_url": item.get("image_url"),
+            "image_license": item.get("image_license"),
+            "image_credit": item.get("image_credit"),
+            "image_source": item.get("image_source"),
+            "source": "iNaturalist+GBIF",
+        }
+
+    # Add curated iconic prehistoric species
+    for item in ICONIC_PREHISTORIC_SPECIES:
+        canonical = str(item["canonical"])
+        key = canonical.lower()
+        candidates[key] = {
+            "canonical_name": canonical,
+            "common_name": str(item["common"]),
+            "aliases": list(item.get("aliases", [])),
+            "inat_taxon_id": None,
+            "observations_count": 0,
+            "curated_pop": float(item["pop"]),
+            "class_hint": item.get("class_name"),
+            "order_hint": item.get("order_name"),
+            "family_hint": item.get("family"),
+            "habitat_hint": item.get("habitat"),
+            "diet_hint": item.get("diet"),
+            "continents_hint": item.get("continents"),
+            "is_extinct": True,
+            "iconic_override": item,
+            "image_url": None,
+            "image_license": None,
+            "image_credit": None,
+            "image_source": None,
+            "source": "PBDB+GBIF",
+        }
+
+    # Add cleaned PBDB dinosaurs from src-tauri/data/dinosaurs.json (deduped, Animalia binomials only)
+    if DINOSAURS_JSON.exists():
+        dinos = json.loads(DINOSAURS_JSON.read_text(encoding="utf-8"))
+        added_pbdb = 0
+        for row in dinos:
+            if added_pbdb >= max_pbdb_extra:
+                break
+            canonical = extract_canonical_binomial(row.get("name"))
+            if not canonical:
+                continue
+            key = canonical.lower()
+            if key in candidates:
+                continue
+            # Prefer dinosaurs that already have a verified GBIF key in existing_gbif
+            if key not in existing_gbif:
+                continue
+            clade = row.get("clade") or "Saurischia"
+            candidates[key] = {
+                "canonical_name": canonical,
+                "common_name": None,
+                "aliases": [canonical.split()[0]],
+                "inat_taxon_id": None,
+                "observations_count": 0,
+                "curated_pop": 0.18,
+                "class_hint": "Reptilia",
+                "order_hint": clade,
+                "family_hint": None,
+                "is_extinct": True,
+                "iconic_override": None,
+                "image_url": None,
+                "image_license": None,
+                "image_credit": None,
+                "image_source": None,
+                "source": "PBDB+GBIF",
+            }
+            added_pbdb += 1
+        print(f"[PBDB] Added {added_pbdb} verified dinosaur species from dinosaurs.json.")
+
+    # 4. Resolve GBIF Backbone taxonomy & keys
+    all_names = [c["canonical_name"] for c in candidates.values()]
+    gbif_map = resolve_gbif_batch(all_names, existing_gbif)
+
+    # 5. Fetch Wikimedia Commons checked images for:
+    #    - All iconic prehistoric species (paleoart / life reconstructions only!)
+    #    - Any iconic extant species whose iNat default_photo was unlicensed/missing
+    wikimedia_targets: list[tuple[str, bool]] = []
+    for key, cand in candidates.items():
+        if cand["is_extinct"] and cand.get("iconic_override"):
+            wikimedia_targets.append((cand["canonical_name"], True))
+        elif not cand["is_extinct"] and not cand.get("image_url") and cand.get("iconic_override"):
+            wikimedia_targets.append((cand["canonical_name"], False))
+    wikimedia_map = resolve_wikimedia_batch(wikimedia_targets)
+
+    # 6. Compute global log-normalized popularity score
+    max_obs = max((c["observations_count"] for c in candidates.values()), default=1)
+    log_denom = math.log1p(max(1, max_obs))
+
+    # 7. Assemble final clean deduplicated rows
+    records: list[dict] = []
+    used_gbif_keys: set[int] = set()
+    used_canonicals: set[str] = set()
+
+    for key, cand in candidates.items():
+        gbif = gbif_map.get(key)
+        if not gbif:
+            continue
+        gbif_key = int(gbif["gbif_taxon_key"])
+        if gbif_key <= 1 or gbif_key in used_gbif_keys:
+            continue
+        canonical = cand["canonical_name"]
+        if canonical.lower() in used_canonicals:
+            continue
+
+        used_gbif_keys.add(gbif_key)
+        used_canonicals.add(canonical.lower())
+
+        class_name = gbif.get("class_name") or cand.get("class_hint") or cand.get("clade_hint")
+        order_name = gbif.get("order_name") or cand.get("order_hint")
+        family = gbif.get("family") or cand.get("family_hint")
+        genus = gbif.get("genus") or canonical.split()[0]
+        phylum = gbif.get("phylum") or "Chordata"
+
+        is_extinct = bool(cand["is_extinct"])
+        inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = infer_ecology(
+            class_name, order_name, family, is_extinct
+        )
+
+        override = cand.get("iconic_override") or {}
+        habitat = override.get("habitat") or cand.get("habitat_hint") or gbif.get("habitat") or inferred_hab
+        diet = override.get("diet") or cand.get("diet_hint") or gbif.get("diet") or inferred_diet
+        activity = override.get("activity") or gbif.get("activity_pattern") or inferred_act
+        status = "Extinct" if is_extinct else (override.get("status") or gbif.get("conservation_status") or inferred_status)
+        continents = override.get("continents") or cand.get("continents_hint") or gbif.get("continents") or inferred_cont
+
+        if status == "Unknown" or not status:
+            status = inferred_status
+        if habitat == "Unknown" or not habitat:
+            habitat = inferred_hab
+        if diet == "Unknown" or not diet:
+            diet = inferred_diet
+        if activity == "Unknown" or not activity:
+            activity = inferred_act
+        if continents == "Unknown" or not continents:
+            continents = inferred_cont
+
+        # Common name & aliases
+        common_name = clean_common_name(cand.get("common_name") or gbif.get("common_name"), canonical)
+        raw_aliases = list(cand.get("aliases") or [])
+        if gbif.get("aliases"):
+            raw_aliases.extend(str(gbif["aliases"]).split("\t"))
+        clean_aliases = []
+        seen_alias_low = {canonical.lower(), (common_name or "").lower()}
+        for a in raw_aliases:
+            cleaned = clean_common_name(a, canonical)
+            if cleaned and cleaned.lower() not in seen_alias_low:
+                seen_alias_low.add(cleaned.lower())
+                clean_aliases.append(cleaned)
+
+        # Global popularity score
+        if is_extinct:
+            pop = float(cand.get("curated_pop") or 0.15)
+        else:
+            obs = int(cand["observations_count"])
+            pop = round(math.log1p(obs) / log_denom, 6) if obs > 0 else 0.05
+            # Guarantee iconic extant animals sit comfortably high in global popularity
+            if key in iconic_extant_map:
+                pop = max(pop, 0.80)
+
+        # Image selection
+        img_url = cand.get("image_url")
+        img_lic = cand.get("image_license")
+        img_credit = cand.get("image_credit")
+        img_src = cand.get("image_source")
+        if not img_url and key in wikimedia_map:
+            wm = wikimedia_map[key]
+            img_url = wm["image_url"]
+            img_lic = wm["image_license"]
+            img_credit = wm["image_credit"]
+            img_src = wm["image_source"]
+
+        records.append(
+            {
+                "id": f"gbif-{gbif_key}",
+                "gbif_taxon_key": gbif_key,
+                "scientific_name": gbif.get("scientific_name") or canonical,
+                "canonical_name": canonical,
+                "common_name": common_name,
+                "aliases": "\t".join(clean_aliases[:8]) if clean_aliases else None,
+                "inat_taxon_id": cand.get("inat_taxon_id"),
+                "observations_count": int(cand["observations_count"]),
+                "popularity_score": pop,
+                "rank": "SPECIES",
+                "kingdom": "Animalia",
+                "phylum": phylum,
+                "class_name": class_name,
+                "order_name": order_name,
+                "family": family,
+                "genus": genus,
+                "habitat": habitat,
+                "diet": diet,
+                "activity_pattern": activity,
+                "conservation_status": status,
+                "continents": continents,
+                "is_extinct": 1 if is_extinct else 0,
+                "image_url": img_url,
+                "image_license": img_lic,
+                "image_credit": img_credit,
+                "image_source": img_src,
+                "source": cand["source"],
+                "updated_at": now_iso,
+            }
+        )
+
+    # Sort deterministically by popularity DESC, canonical ASC
+    records.sort(key=lambda r: (-r["popularity_score"], r["canonical_name"]))
+
+    write_sqlite_database(records, SEED_DB_PATH)
+
+    if sync_live and os.environ.get("LOCALAPPDATA"):
+        live_dir = Path(os.environ["LOCALAPPDATA"]) / "com.biblos.app"
+        live_dir.mkdir(parents=True, exist_ok=True)
+        live_db = live_dir / "biblos.sqlite3"
+        # Remove stale WAL/SHM before replacing
+        for suffix in ("-wal", "-shm"):
+            sidecar = live_dir / f"biblos.sqlite3{suffix}"
+            if sidecar.exists():
+                try:
+                    sidecar.unlink()
+                except OSError:
+                    pass
+        shutil.copy2(str(SEED_DB_PATH), str(live_db))
+        print(f"[OK] Synced live database to {live_db}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Rebuild Biblos Animalia SQLite catalog.")
+    parser.add_argument("--no-sync-live", action="store_true", help="Do not copy rebuilt DB to LOCALAPPDATA.")
+    parser.add_argument("--max-pbdb-extra", type=int, default=800, help="Max extra PBDB dinosaur species to include.")
+    args = parser.parse_args()
+    build_catalog(sync_live=not args.no_sync_live, max_pbdb_extra=args.max_pbdb_extra)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
