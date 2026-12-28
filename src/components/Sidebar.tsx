@@ -61,7 +61,7 @@ export function Sidebar({
                 ].join(" ")
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className={collapsed ? "h-5.5 w-5.5 shrink-0" : "h-4.5 w-4.5 shrink-0"} />
               {!collapsed && <span>{label}</span>}
             </NavLink>
           ))}
@@ -85,7 +85,7 @@ export function Sidebar({
                 strokeWidth="1.75"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className={`h-4 w-4 shrink-0 transition-transform duration-100 ${collapsed ? "rotate-180" : ""}`}
+                className={`${collapsed ? "h-5 w-5" : "h-4 w-4"} shrink-0 transition-transform duration-100 ${collapsed ? "rotate-180" : ""}`}
                 aria-hidden="true"
               >
                 <rect x="3" y="4" width="18" height="16" rx="2" />
