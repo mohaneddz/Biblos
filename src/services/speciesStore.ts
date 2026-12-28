@@ -2,7 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { animalMap, animals } from "../data/animals";
 import { getCachedSpecies, getSettings, setCachedSpecies } from "./cache";
 import type { ActivityPattern, Animal, ConservationStatus, Continent } from "../types/animal";
-import type { SpeciesSearchHit, SearchResponse, HydratedProfileResponse } from "../types/speciesStore";
+import type {
+  SpeciesSearchHit,
+  SearchResponse,
+  HydratedProfileResponse,
+  LocalSearchFilters,
+} from "../types/speciesStore";
 import { hydrateSpeciesWithAI } from "./aiSpeciesService";
 import {
   fetchGbifSearch,
@@ -182,7 +187,12 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     conservationStatus: inferredStatus,
     size: {},
     weightKg: null,
-    images: [],
+    images: hit.image_url ? [hit.image_url] : [],
+    heroImage: hit.image_url ?? null,
+    imageLicense: hit.image_license ?? null,
+    imageCredit: hit.image_credit ?? null,
+    imageSource: hit.image_source ?? null,
+    isExtinct: Boolean(hit.is_extinct),
     has3DModel: false,
     sourceUrls: [],
     lastFetchedAt: hit.updated_at,
@@ -200,15 +210,30 @@ export async function initializeSpeciesStore() {
   return initialization;
 }
 
-export async function searchSpeciesLocal(query: string, limit = 36, offset = 0) {
+export async function searchSpeciesLocal(
+  query: string,
+  limit = 36,
+  offset = 0,
+  filters?: LocalSearchFilters,
+) {
   await initializeSpeciesStore();
 
+  const cleanFilters = filters
+    ? Object.fromEntries(
+        Object.entries(filters).filter(([, v]) => typeof v === "string" && v.trim().length > 0),
+      )
+    : undefined;
+  const hasFilters = cleanFilters && Object.keys(cleanFilters).length > 0;
+
   try {
-    const response = await invoke<SearchResponse>("search_species_local", { query, limit, offset });
-    return {
-      ...response,
-      hits: dedupeSearchHits(response.hits, query).slice(0, limit),
-    };
+    const response = await invoke<SearchResponse>("search_species_local", {
+      query,
+      limit,
+      offset,
+      filters: hasFilters ? cleanFilters : null,
+    });
+    // Preserve exact backend ranking order (match tier + global popularity)
+    return response;
   } catch (err) {
     reportError(`Local species search failed for query "${query}"`, err);
     return mockSearch(query);

@@ -22,8 +22,20 @@ export type SpeciesSearchHit = {
   aliases?: string[];
   /** iNaturalist taxon ID — set when the hit was resolved via iNaturalist */
   inat_taxon_id?: number;
-  /** Normalised observation popularity score (0–1), derived from iNat observations count */
+  /** Global iNaturalist observation count */
+  observations_count?: number;
+  /** Normalised global observation popularity score (0–1) */
   popularity_score?: number;
+  /** True for extinct / prehistoric fauna */
+  is_extinct?: boolean;
+  /** Checked medium-size image URL stored in SQLite */
+  image_url?: string | null;
+  /** Explicit open license string for image_url */
+  image_license?: string | null;
+  /** Attribution credit for image_url */
+  image_credit?: string | null;
+  /** Image source name (iNaturalist, Wikimedia Commons, etc.) */
+  image_source?: string | null;
   source: string;
   updated_at: string;
   score: number;
@@ -44,6 +56,22 @@ export type StructuredFilters = {
   continent?: string;
   className?: string;
   textRemainder?: string;
+};
+
+export type LocalSearchFilters = {
+  kingdom?: string;
+  phylum?: string;
+  className?: string;
+  order?: string;
+  family?: string;
+  genus?: string;
+  species?: string;
+  taxon?: string;
+  habitat?: string;
+  diet?: string;
+  activityPattern?: string;
+  conservationStatus?: string;
+  continent?: string;
 };
 
 export type SearchResponse = {

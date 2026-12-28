@@ -61,6 +61,10 @@ export type Animal = {
   weightKg?: number | null;
   images: string[];
   heroImage?: string | null;
+  imageLicense?: string | null;
+  imageCredit?: string | null;
+  imageSource?: string | null;
+  isExtinct?: boolean;
   has3DModel: boolean;
   sourceUrls?: string[];
   lastFetchedAt?: string;
