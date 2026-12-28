@@ -28,6 +28,12 @@ export type SpeciesSearchHit = {
   popularity_score?: number;
   /** True for extinct / prehistoric fauna */
   is_extinct?: boolean;
+  /** Geological era for extinct / prehistoric fauna */
+  geological_era?: string | null;
+  /** Concise 1-2 sentence species description */
+  summary?: string | null;
+  /** Verified English Wikipedia article URL */
+  wikipedia_url?: string | null;
   /** Checked medium-size image URL stored in SQLite */
   image_url?: string | null;
   /** Explicit open license string for image_url */
@@ -36,6 +42,8 @@ export type SpeciesSearchHit = {
   image_credit?: string | null;
   /** Image source name (iNaturalist, Wikimedia Commons, etc.) */
   image_source?: string | null;
+  /** True when image_license permits commercial use */
+  image_commercial_ok?: boolean;
   source: string;
   updated_at: string;
   score: number;

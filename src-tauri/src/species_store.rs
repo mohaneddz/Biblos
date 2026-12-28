@@ -57,6 +57,15 @@ pub struct SpeciesSearchHit {
     /// Whether the species is extinct / prehistoric
     #[serde(default)]
     pub is_extinct: bool,
+    /// Geological era for extinct/prehistoric species (e.g. Late Cretaceous)
+    #[serde(default)]
+    pub geological_era: Option<String>,
+    /// Concise 1-2 sentence species description
+    #[serde(default)]
+    pub summary: Option<String>,
+    /// Verified English Wikipedia article URL
+    #[serde(default)]
+    pub wikipedia_url: Option<String>,
     /// Checked medium-size image URL (life photo or paleoart reconstruction)
     #[serde(default)]
     pub image_url: Option<String>,
@@ -69,6 +78,9 @@ pub struct SpeciesSearchHit {
     /// Source of image_url (e.g. iNaturalist, Wikimedia Commons)
     #[serde(default)]
     pub image_source: Option<String>,
+    /// True if image_license permits commercial use (CC0, PD, CC BY, CC BY-SA, CC BY-ND)
+    #[serde(default)]
+    pub image_commercial_ok: bool,
     pub source: String,
     pub updated_at: String,
     pub score: f64,
@@ -302,10 +314,14 @@ struct IndexRecord {
     conservation_status: Option<String>,
     continents: Option<String>,
     is_extinct: bool,
+    geological_era: Option<String>,
+    summary: Option<String>,
+    wikipedia_url: Option<String>,
     image_url: Option<String>,
     image_license: Option<String>,
     image_credit: Option<String>,
     image_source: Option<String>,
+    image_commercial_ok: bool,
     source: String,
     updated_at: String,
 }
@@ -401,10 +417,14 @@ fn open_connection(path: &Path) -> Result<Connection> {
         "ALTER TABLE species_index ADD COLUMN conservation_status TEXT",
         "ALTER TABLE species_index ADD COLUMN continents TEXT",
         "ALTER TABLE species_index ADD COLUMN is_extinct INTEGER DEFAULT 0",
+        "ALTER TABLE species_index ADD COLUMN geological_era TEXT",
+        "ALTER TABLE species_index ADD COLUMN summary TEXT",
+        "ALTER TABLE species_index ADD COLUMN wikipedia_url TEXT",
         "ALTER TABLE species_index ADD COLUMN image_url TEXT",
         "ALTER TABLE species_index ADD COLUMN image_license TEXT",
         "ALTER TABLE species_index ADD COLUMN image_credit TEXT",
         "ALTER TABLE species_index ADD COLUMN image_source TEXT",
+        "ALTER TABLE species_index ADD COLUMN image_commercial_ok INTEGER DEFAULT 0",
     ] {
         let _ = connection.execute(sql, []);
     }
@@ -800,10 +820,19 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRecord> {
             .flatten()
             .unwrap_or(0)
             != 0,
+        geological_era: row.get("geological_era").ok().flatten(),
+        summary: row.get("summary").ok().flatten(),
+        wikipedia_url: row.get("wikipedia_url").ok().flatten(),
         image_url: row.get("image_url").ok().flatten(),
         image_license: row.get("image_license").ok().flatten(),
         image_credit: row.get("image_credit").ok().flatten(),
         image_source: row.get("image_source").ok().flatten(),
+        image_commercial_ok: row
+            .get::<_, Option<i64>>("image_commercial_ok")
+            .ok()
+            .flatten()
+            .unwrap_or(0)
+            != 0,
         source: row.get("source")?,
         updated_at: row.get("updated_at")?,
     })
@@ -826,10 +855,14 @@ fn to_search_hit(
         observations_count: record.observations_count,
         popularity_score: record.popularity_score,
         is_extinct: record.is_extinct,
+        geological_era: record.geological_era,
+        summary: record.summary,
+        wikipedia_url: record.wikipedia_url,
         image_url: record.image_url,
         image_license: record.image_license,
         image_credit: record.image_credit,
         image_source: record.image_source,
+        image_commercial_ok: record.image_commercial_ok,
         rank: record.rank,
         kingdom: record.kingdom,
         phylum: record.phylum,
@@ -1048,10 +1081,14 @@ fn gbif_item_to_record(
         conservation_status: None,
         continents: None,
         is_extinct: false,
+        geological_era: None,
+        summary: None,
+        wikipedia_url: None,
         image_url: None,
         image_license: None,
         image_credit: None,
         image_source: None,
+        image_commercial_ok: false,
         source: "GBIF".into(),
         updated_at: Utc::now().to_rfc3339(),
     })
@@ -1392,10 +1429,14 @@ async fn seed_fossils(
             conservation_status: Some("Extinct".into()),
             continents: None,
             is_extinct: true,
+            geological_era: None,
+            summary: None,
+            wikipedia_url: None,
             image_url: None,
             image_license: None,
             image_credit: None,
             image_source: None,
+            image_commercial_ok: false,
             source: config.source.into(),
             updated_at: Utc::now().to_rfc3339(),
         };
@@ -1739,10 +1780,14 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 conservation_status: None,
                 continents: None,
                 is_extinct: false,
+                geological_era: None,
+                summary: None,
+                wikipedia_url: None,
                 image_url: None,
                 image_license: None,
                 image_credit: None,
                 image_source: None,
+                image_commercial_ok: false,
                 source: "iNaturalist".into(),
                 updated_at: Utc::now().to_rfc3339(),
             };
@@ -1851,10 +1896,10 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
 }
 
 const SELECT_SPECIES_COLUMNS: &str =
-    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, image_url, image_license, image_credit, image_source, source, updated_at";
+    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, geological_era, summary, wikipedia_url, image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at";
 
 const SELECT_SPECIES_COLUMNS_ALIASED: &str =
-    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.image_url, si.image_license, si.image_credit, si.image_source, si.source, si.updated_at";
+    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.geological_era, si.summary, si.wikipedia_url, si.image_url, si.image_license, si.image_credit, si.image_source, si.image_commercial_ok, si.source, si.updated_at";
 
 fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>) -> bool {
     let Some(f) = filters else {
@@ -3127,10 +3172,14 @@ pub async fn search_inat_autocomplete(
             conservation_status: None,
             continents: None,
             is_extinct: false,
+            geological_era: None,
+            summary: None,
+            wikipedia_url: None,
             image_url: None,
             image_license: None,
             image_credit: None,
             image_source: None,
+            image_commercial_ok: false,
             source: "iNaturalist".into(),
             updated_at: Utc::now().to_rfc3339(),
         };
@@ -3152,10 +3201,14 @@ pub async fn search_inat_autocomplete(
             observations_count: record.observations_count,
             popularity_score: popularity,
             is_extinct: false,
+            geological_era: None,
+            summary: None,
+            wikipedia_url: None,
             image_url: None,
             image_license: None,
             image_credit: None,
             image_source: None,
+            image_commercial_ok: false,
             rank: "SPECIES".into(),
             kingdom: record.kingdom,
             phylum: record.phylum,
@@ -3516,10 +3569,14 @@ mod tests {
                 conservation_status: Some("Vulnerable".into()),
                 continents: Some("Africa".into()),
                 is_extinct: false,
+                geological_era: None,
+                summary: Some("Large social felid of African savannahs.".into()),
+                wikipedia_url: Some("https://en.wikipedia.org/wiki/Lion".into()),
                 image_url: Some("https://example.org/lion_medium.jpg".into()),
                 image_license: Some("CC BY 4.0".into()),
                 image_credit: Some("Test Photographer".into()),
                 image_source: Some("iNaturalist".into()),
+                image_commercial_ok: true,
                 source: "GBIF".into(),
                 updated_at: Utc::now().to_rfc3339(),
             };
@@ -3594,10 +3651,14 @@ mod tests {
             conservation_status: Some("Least Concern".into()),
             continents: Some("Oceans".into()),
             is_extinct: false,
+            geological_era: None,
+            summary: None,
+            wikipedia_url: None,
             image_url: None,
             image_license: None,
             image_credit: None,
             image_source: None,
+            image_commercial_ok: false,
             source: "iNaturalist+GBIF".into(),
             updated_at: Utc::now().to_rfc3339(),
         };

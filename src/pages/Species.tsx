@@ -417,7 +417,7 @@ export default function Species() {
                 <select
                   value={current}
                   onChange={(event) => setFilter(key, event.target.value)}
-                  className={`w-full min-w-0 rounded-[1rem] border px-3 py-2.5 text-sm truncate focus:outline-none cursor-pointer transition-all duration-200 ${
+                  className={`appearance-none w-full min-w-0 rounded-[1rem] border px-3 py-2.5 text-sm truncate focus:outline-none cursor-pointer transition-all duration-200 ${
                     isActive
                       ? "border-app-accent/70 bg-app-accent/10 text-app-accent font-medium shadow-[0_0_12px_rgba(221,191,135,0.18)] focus:border-app-accent ring-1 ring-app-accent/30"
                       : "border-white/8 bg-black/30 text-app-text focus:border-app-accent/40"

@@ -169,8 +169,12 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     commonName: validCommonName,
     scientificName: hit.scientific_name,
     averageLifespanYears: null,
-    shortDescription: [hit.rank, inferredClass, inferredFamily].filter(Boolean).join(" | ") || "Indexed species entry ready for hydration.",
-    detailedDescription: "Open this entry to hydrate its full profile from biodiversity sources.",
+    shortDescription:
+      hit.summary?.trim() ||
+      [hit.rank, inferredClass, inferredFamily].filter(Boolean).join(" | ") ||
+      "Indexed species entry ready for hydration.",
+    detailedDescription:
+      hit.summary?.trim() || "Open this entry to hydrate its full profile from biodiversity sources.",
     coolFacts: [],
     classification: {
       kingdom: inferredKingdom,
@@ -193,9 +197,11 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     imageLicense: hit.image_license ?? null,
     imageCredit: hit.image_credit ?? null,
     imageSource: hit.image_source ?? null,
+    imageCommercialOk: Boolean(hit.image_commercial_ok),
     isExtinct: Boolean(hit.is_extinct),
+    geologicalEra: hit.geological_era ?? null,
     has3DModel: false,
-    sourceUrls: [],
+    sourceUrls: hit.wikipedia_url ? [hit.wikipedia_url] : [],
     lastFetchedAt: hit.updated_at,
     partial: true,
   };

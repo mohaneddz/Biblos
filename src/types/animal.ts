@@ -64,7 +64,9 @@ export type Animal = {
   imageLicense?: string | null;
   imageCredit?: string | null;
   imageSource?: string | null;
+  imageCommercialOk?: boolean;
   isExtinct?: boolean;
+  geologicalEra?: string | null;
   has3DModel: boolean;
   sourceUrls?: string[];
   lastFetchedAt?: string;

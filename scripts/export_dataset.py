@@ -44,10 +44,14 @@ EXPORT_COLUMNS = [
     "conservation_status",
     "continents",
     "is_extinct",
+    "geological_era",
+    "summary",
+    "wikipedia_url",
     "image_url",
     "image_license",
     "image_credit",
     "image_source",
+    "image_commercial_ok",
     "source",
 ]
 
@@ -68,7 +72,11 @@ def export_dataset() -> None:
 
     total = len(rows)
     with_img = sum(1 for r in rows if r["image_url"])
+    comm_img = sum(1 for r in rows if r["image_commercial_ok"])
+    with_wiki = sum(1 for r in rows if r["wikipedia_url"])
     extinct = sum(1 for r in rows if r["is_extinct"])
+    extinct_img = sum(1 for r in rows if r["is_extinct"] and r["image_url"])
+    extinct_era = sum(1 for r in rows if r["is_extinct"] and r["geological_era"])
 
     license_counts: dict[str, int] = {}
     class_counts: dict[str, int] = {}
@@ -88,6 +96,7 @@ def export_dataset() -> None:
             if d["aliases"]:
                 d["aliases"] = " | ".join(d["aliases"].split("\t"))
             d["is_extinct"] = bool(d["is_extinct"])
+            d["image_commercial_ok"] = bool(d["image_commercial_ok"])
             writer.writerow(d)
 
     # 2. Write JSONL
@@ -97,6 +106,7 @@ def export_dataset() -> None:
             d = dict(r)
             d["aliases"] = d["aliases"].split("\t") if d["aliases"] else []
             d["is_extinct"] = bool(d["is_extinct"])
+            d["image_commercial_ok"] = bool(d["image_commercial_ok"])
             f.write(json.dumps(d, ensure_ascii=False) + "\n")
 
     # 3. Write Dataset Card README.md
@@ -134,8 +144,9 @@ A clean, deduplicated, animals-only (`kingdom = Animalia`) species dataset built
 
 - **Total unique species:** {total:,} (strictly one row per canonical Latin binomial)
 - **Extant species:** {total - extinct:,}
-- **Extinct / prehistoric species:** {extinct:,}
-- **Rows with checked medium-size photo links:** {with_img:,} ({100.0 * with_img / max(1, total):.1f}%)
+- **Extinct / prehistoric species:** {extinct:,} ({extinct_img:,} with checked life reconstructions, {extinct_era:,} with geological era)
+- **Rows with Wikipedia articles & summaries:** {with_wiki:,} ({100.0 * with_wiki / max(1, total):.1f}%)
+- **Rows with checked medium-size photo links:** {with_img:,} ({100.0 * with_img / max(1, total):.1f}%) — **{comm_img:,}** commercial-safe (`image_commercial_ok = true`)
 - **Photo policy:** Links only (no image binaries redistributed). Every linked photo has an explicit open license (`CC0`, `CC BY`, `CC BY-SA`, `CC BY-NC`, or `Public Domain`), attribution credit, and is filtered to exclude skeletons, museum specimen scans, diagrams, range maps, and text documents.
 
 ## Sources & Licensing
@@ -144,8 +155,9 @@ A clean, deduplicated, animals-only (`kingdom = Animalia`) species dataset built
 | --- | --- | --- |
 | Backbone taxonomy & keys | [GBIF Backbone Taxonomy](https://www.gbif.org/dataset/d7dddbf4-2cf0-4f39-9b2a-bb099caae36c) | **CC BY 4.0** |
 | Prehistoric / fossil taxa | [Paleobiology Database (PBDB)](https://paleobiodb.org/) | **CC BY 4.0** |
+| Species summaries & URLs | [English Wikipedia](https://en.wikipedia.org/) | **CC BY-SA 4.0** |
 | Extant species names & observation counts | [iNaturalist API](https://api.inaturalist.org/v1/docs/) | Taxonomic names & counts are factual data; attributed to iNaturalist |
-| Linked photo URLs (metadata only) | iNaturalist & Wikimedia Commons | Individual open licenses recorded per row in `image_license` and `image_credit`. Note: rows with `CC BY-NC` photo links are non-commercial if you download those linked images. |
+| Linked photo URLs (metadata only) | iNaturalist & Wikimedia Commons | Individual open licenses recorded per row in `image_license`, `image_credit`, and `image_commercial_ok`. |
 
 ## Image License Breakdown
 

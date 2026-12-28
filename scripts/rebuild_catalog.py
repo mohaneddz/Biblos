@@ -65,6 +65,23 @@ OPEN_LICENSE_MAP = {
     "cc-by-nc-nd": "CC BY-NC-ND 4.0",
 }
 
+COMMERCIAL_OK_LICENSES = {
+    "CC0 1.0",
+    "Public Domain",
+    "CC BY 4.0",
+    "CC BY-SA 4.0",
+    "CC BY-ND 4.0",
+}
+
+NOISY_ALIAS_TOKENS = {
+    "animalia", "chordata", "arthropoda", "mollusca", "cnidaria", "echinodermata",
+    "mammalia", "aves", "reptilia", "amphibia", "actinopterygii", "elasmobranchii",
+    "insecta", "arachnida", "malacostraca", "gastropoda", "bivalvia", "cephalopoda",
+    "squamata", "testudines", "crocodylia", "anthozoa", "hydrozoa", "scyphozoa",
+    "asteroidea", "echinoidea", "placodermi", "synapsida", "trilobita",
+    "birds", "mammals", "insects", "reptiles", "amphibians", "fishes", "mollusks", "arachnids",
+}
+
 # Keywords that indicate skeletons, museum specimens, diagrams, maps, or text scans.
 FORBIDDEN_IMAGE_TOKENS = (
     "skeleton",
@@ -609,14 +626,29 @@ def fetch_inat_single(canonical: str) -> dict | None:
     return None
 
 
-def fetch_wikimedia_checked_image(canonical: str, is_extinct: bool) -> tuple[str | None, str | None, str | None, str | None]:
+def fetch_wikimedia_checked_image(
+    canonical: str,
+    is_extinct: bool,
+    common_name: str | None = None,
+) -> tuple[str | None, str | None, str | None, str | None]:
     """Fetch a checked medium-size (640px) open-licensed photo or life reconstruction from Wikimedia Commons."""
-    # For extinct animals, specifically search for life restorations first!
-    queries = (
-        [f"{canonical} restoration", f"{canonical} reconstruction", f"{canonical} life", canonical]
-        if is_extinct
-        else [canonical]
-    )
+    genus = canonical.split()[0]
+    if is_extinct:
+        queries = [
+            f"{canonical} restoration",
+            f"{genus} life restoration",
+            f"{genus} paleoart",
+            f"{genus} reconstruction",
+            f"{genus} NT",
+            f"{genus} DB",
+            f"{genus} BW",
+        ]
+        if common_name and common_name.lower() != genus.lower():
+            queries.append(f"{common_name} restoration")
+    else:
+        queries = [canonical]
+        if common_name:
+            queries.append(common_name)
 
     for q in queries:
         search_url = (
@@ -650,24 +682,29 @@ def fetch_wikimedia_checked_image(canonical: str, is_extinct: bool) -> tuple[str
             if is_rejected_image(orig_url, title, desc) or is_rejected_image(thumb_url, title, desc):
                 continue
 
-            # For extinct species, require either a life-reconstruction hint OR a genus/species match in the title
-            # without any fossil/museum cues.
-            genus = canonical.split()[0].lower()
+            genus_low = genus.lower()
             title_low = title.lower()
-            if genus not in title_low and genus not in desc.lower():
+            common_low = (common_name or "").lower()
+            if (
+                genus_low not in title_low
+                and genus_low not in desc.lower()
+                and (not common_low or common_low not in title_low)
+            ):
                 continue
 
             score = 0
             if is_extinct:
                 if has_life_reconstruction_hint(title, desc):
                     score += 100
+                elif any(k in title_low for k in ("model", "sculpture", "painting", "drawing", "artist", "sergiodlarosa", "knight", "zdenek", "burian")):
+                    score += 75
                 else:
-                    # Skip ambiguous non-restoration files for extinct species so skeletons never sneak in!
+                    # Skip ambiguous non-restoration files for extinct species so skeletons never sneak in
                     continue
             else:
                 if canonical.lower().replace(" ", "_") in title_low or canonical.lower() in title_low:
                     score += 50
-                if genus in title_low:
+                if genus_low in title_low:
                     score += 20
 
             scored_candidates.append((score, thumb_url, lic, artist[:180]))
@@ -678,6 +715,268 @@ def fetch_wikimedia_checked_image(canonical: str, is_extinct: bool) -> tuple[str
             return (best_url, best_lic, best_credit, "Wikimedia Commons")
 
     return (None, None, None, None)
+
+
+def fetch_wikipedia_batch(names: list[str]) -> dict[str, dict]:
+    """Fetch 2-sentence summaries, URLs, and 640px pageimages from Wikipedia in batches of 50."""
+    cache_path = CACHE_DIR / "wikipedia_batch_cache.json"
+    cache: dict[str, dict | None] = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+
+    missing = [n for n in names if n.lower() not in cache]
+    if missing:
+        batches = [missing[i : i + 50] for i in range(0, len(missing), 50)]
+        print(f"[Wikipedia] Fetching summaries + thumbnails for {len(missing)} species ({len(batches)} batches, 6 workers)...")
+
+        def fetch_one_batch(batch: list[str]) -> dict[str, dict | None]:
+            titles_param = "|".join(batch)
+            url = (
+                "https://en.wikipedia.org/w/api.php?action=query"
+                "&prop=extracts|pageimages|info&exintro=1&explaintext=1&exsentences=2"
+                "&pithumbsize=640&inprop=url&redirects=1&format=json"
+                f"&titles={urllib.parse.quote(titles_param)}"
+            )
+            payload = http_get_json(url, timeout=25)
+            out: dict[str, dict | None] = {n.lower(): None for n in batch}
+            if not isinstance(payload, dict):
+                return out
+            query = payload.get("query") or {}
+
+            # Follow normalized + redirect chains back to original requested names
+            norm_map: dict[str, str] = {}
+            for item in query.get("normalized") or []:
+                norm_map[item.get("from", "")] = item.get("to", "")
+            redir_map: dict[str, str] = {}
+            for item in query.get("redirects") or []:
+                redir_map[item.get("from", "")] = item.get("to", "")
+
+            pages_by_title: dict[str, dict] = {}
+            for page in (query.get("pages") or {}).values():
+                if page.get("missing") is not None or not page.get("title"):
+                    continue
+                pages_by_title[page["title"]] = page
+
+            for req_name in batch:
+                cur = norm_map.get(req_name, req_name)
+                cur = redir_map.get(cur, cur)
+                page = pages_by_title.get(cur)
+                if not page:
+                    continue
+                extract = " ".join((page.get("extract") or "").split()).strip()
+                if len(extract) > 480:
+                    extract = extract[:477].rsplit(" ", 1)[0] + "..."
+                thumb = (page.get("thumbnail") or {}).get("source")
+                pageimage = page.get("pageimage")
+                fullurl = page.get("fullurl")
+                out[req_name.lower()] = {
+                    "summary": extract or None,
+                    "wikipedia_url": fullurl,
+                    "thumb_url": thumb,
+                    "pageimage": pageimage,
+                }
+            return out
+
+        done_batches = 0
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = [pool.submit(fetch_one_batch, b) for b in batches]
+            for fut in as_completed(futures):
+                try:
+                    batch_res = fut.result()
+                    cache.update(batch_res)
+                except Exception:
+                    pass
+                done_batches += 1
+                if done_batches % 25 == 0 or done_batches == len(batches):
+                    print(f"  [Wikipedia] {done_batches}/{len(batches)} batches complete")
+
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache), encoding="utf-8")
+
+    return {k: v for k, v in cache.items() if v}
+
+
+def fetch_commons_file_licenses(filenames: list[str]) -> dict[str, dict]:
+    """Resolve exact Wikimedia Commons license and artist credit in batches of 50 filenames."""
+    cache_path = CACHE_DIR / "commons_license_cache.json"
+    cache: dict[str, dict | None] = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+
+    unique_files = sorted({f for f in filenames if f and f not in cache})
+    if unique_files:
+        batches = [unique_files[i : i + 50] for i in range(0, len(unique_files), 50)]
+        print(f"[Commons] Resolving licenses & credits for {len(unique_files)} Wikipedia thumbnails ({len(batches)} batches)...")
+
+        def fetch_one_batch(batch: list[str]) -> dict[str, dict | None]:
+            titles = "|".join(f"File:{name}" for name in batch)
+            url = (
+                "https://commons.wikimedia.org/w/api.php?action=query"
+                "&prop=imageinfo&iiprop=url|extmetadata&format=json"
+                f"&titles={urllib.parse.quote(titles)}"
+            )
+            payload = http_get_json(url, timeout=25)
+            out: dict[str, dict | None] = {name: None for name in batch}
+            if not isinstance(payload, dict):
+                return out
+            query = payload.get("query") or {}
+            norm_map = {item.get("from", ""): item.get("to", "") for item in (query.get("normalized") or [])}
+            pages_by_title = {
+                page.get("title", ""): page
+                for page in (query.get("pages") or {}).values()
+                if page.get("imageinfo")
+            }
+            for fname in batch:
+                title_key = norm_map.get(f"File:{fname}", f"File:{fname}")
+                page = pages_by_title.get(title_key) or pages_by_title.get(f"File:{fname.replace('_', ' ')}")
+                if not page:
+                    continue
+                info = (page.get("imageinfo") or [{}])[0]
+                meta = info.get("extmetadata") or {}
+                lic_raw = (meta.get("LicenseShortName") or {}).get("value") or (meta.get("License") or {}).get("value") or ""
+                lic = normalize_open_license(lic_raw)
+                desc = strip_html((meta.get("ImageDescription") or {}).get("value"))
+                artist = strip_html((meta.get("Artist") or {}).get("value")) or fname.replace("_", " ")
+                if lic:
+                    out[fname] = {
+                        "image_license": lic,
+                        "image_credit": artist[:180],
+                        "description": desc[:240],
+                    }
+            return out
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = [pool.submit(fetch_one_batch, b) for b in batches]
+            for fut in as_completed(futures):
+                try:
+                    cache.update(fut.result())
+                except Exception:
+                    pass
+
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache), encoding="utf-8")
+
+    return {k: v for k, v in cache.items() if v}
+
+
+def extract_ecology_from_summary(summary: str | None, is_extinct: bool) -> dict[str, str | None]:
+    """Extract grounded habitat, diet, activity, continents, status, and geological_era from Wikipedia text."""
+    if not summary:
+        return {}
+    low = summary.lower()
+    out: dict[str, str | None] = {}
+
+    # Continents
+    found_continents: list[str] = []
+    continent_patterns = [
+        ("Africa", ("africa", "madagascar", "sahara", "serengeti", "congo", "kenya", "tanzania", "south africa")),
+        ("Asia", ("asia", "india", "china", "japan", "indonesia", "borneo", "sumatra", "siberia", "himalaya", "thailand", "vietnam", "malaysia", "mongolia")),
+        ("Europe", ("europe", "eurasia", "mediterranean", "britain", "scandinavia", "alps", "france", "germany", "spain", "italy")),
+        ("North America", ("north america", "united states", "canada", "mexico", "alaska", "california", "florida", "caribbean", "central america")),
+        ("South America", ("south america", "amazon", "brazil", "andes", "patagonia", "argentina", "peru", "colombia", "ecuador", "galapagos", "galápagos")),
+        ("Australia", ("australia", "tasmania", "new zealand", "oceania", "new guinea", "papua")),
+        ("Antarctica", ("antarctic", "antarctica", "southern ocean")),
+        ("Oceans", ("pacific ocean", "atlantic ocean", "indian ocean", "arctic ocean", "marine", "pelagic", "coral reef", "open ocean", "deep sea")),
+    ]
+    for label, keywords in continent_patterns:
+        if any(k in low for k in keywords):
+            found_continents.append(label)
+    if found_continents:
+        out["continents"] = ", ".join(found_continents[:4])
+
+    # Habitats
+    found_habitats: list[str] = []
+    habitat_patterns = [
+        ("Coral Reef", ("coral reef", "reefs")),
+        ("Ocean", ("marine", "ocean", "pelagic", "deep sea", "sea floor", "saltwater")),
+        ("Coastal", ("coastal", "estuar", "intertidal", "mangrove", "shoreline", "beaches")),
+        ("Freshwater", ("freshwater", "river", "lake", "stream", "pond", "creek")),
+        ("Wetlands", ("wetland", "marsh", "swamp", "bog", "fen", "floodplain")),
+        ("Tropical Rainforest", ("rainforest", "tropical forest", "jungle")),
+        ("Forest", ("forest", "woodland", "taiga", "coniferous", "deciduous")),
+        ("Savannah", ("savanna", "savannah")),
+        ("Grassland", ("grassland", "prairie", "steppe", "meadow", "plains", "pampas")),
+        ("Desert", ("desert", "arid", "semi-arid", "dunes", "xeric")),
+        ("Mountains", ("mountain", "alpine", "montane", "highland", "cliff")),
+        ("Arctic & Tundra", ("arctic", "tundra", "polar", "ice sheet", "subarctic")),
+    ]
+    for label, keywords in habitat_patterns:
+        if any(k in low for k in keywords):
+            found_habitats.append(label)
+    if found_habitats:
+        out["habitat"] = ", ".join(found_habitats[:3])
+
+    # Diet
+    if any(k in low for k in ("frugivor", "fruit-eating", "feeds primarily on fruit")):
+        out["diet"] = "Frugivore"
+    elif any(k in low for k in ("piscivor", "fish-eating", "feeds primarily on fish")):
+        out["diet"] = "Piscivore"
+    elif any(k in low for k in ("insectivor", "feeds on insects", "preys on insects")):
+        out["diet"] = "Insectivore"
+    elif any(k in low for k in ("filter feeder", "filter-feeding", "plankton")):
+        out["diet"] = "Filter Feeder"
+    elif any(k in low for k in ("herbivor", "plant-eating", "grazer", "browser", "feeds on plants", "folivor")):
+        out["diet"] = "Herbivore"
+    elif any(k in low for k in ("carnivor", "predator", "preys on", "apex predator", "flesh-eating", "theropod")):
+        out["diet"] = "Carnivore"
+    elif any(k in low for k in ("omnivor",)):
+        out["diet"] = "Omnivore"
+
+    # Activity pattern
+    if "nocturnal" in low:
+        out["activity_pattern"] = "Nocturnal"
+    elif "crepuscular" in low or "dawn and dusk" in low:
+        out["activity_pattern"] = "Crepuscular"
+    elif "diurnal" in low:
+        out["activity_pattern"] = "Diurnal"
+    elif "cathemeral" in low:
+        out["activity_pattern"] = "Cathemeral"
+
+    # Conservation status
+    if is_extinct or "extinct" in low:
+        if is_extinct:
+            out["conservation_status"] = "Extinct"
+    elif "critically endangered" in low:
+        out["conservation_status"] = "Critically Endangered"
+    elif "endangered" in low:
+        out["conservation_status"] = "Endangered"
+    elif "vulnerable" in low:
+        out["conservation_status"] = "Vulnerable"
+    elif "near threatened" in low:
+        out["conservation_status"] = "Near Threatened"
+
+    # Geological era (for extinct / prehistoric taxa)
+    if is_extinct:
+        era_patterns = [
+            ("Late Cretaceous", ("late cretaceous", "maastrichtian", "campanian")),
+            ("Early Cretaceous", ("early cretaceous", "albian", "aptian", "barremian")),
+            ("Cretaceous", ("cretaceous",)),
+            ("Late Jurassic", ("late jurassic", "kimmeridgian", "tithonian", "oxfordian")),
+            ("Middle Jurassic", ("middle jurassic",)),
+            ("Early Jurassic", ("early jurassic",)),
+            ("Jurassic", ("jurassic",)),
+            ("Late Triassic", ("late triassic",)),
+            ("Triassic", ("triassic",)),
+            ("Permian", ("permian",)),
+            ("Carboniferous", ("carboniferous",)),
+            ("Devonian", ("devonian",)),
+            ("Silurian", ("silurian",)),
+            ("Ordovician", ("ordovician",)),
+            ("Cambrian", ("cambrian",)),
+            ("Pleistocene", ("pleistocene", "ice age")),
+            ("Pliocene", ("pliocene",)),
+            ("Miocene", ("miocene",)),
+            ("Oligocene", ("oligocene",)),
+            ("Eocene", ("eocene",)),
+            ("Paleocene", ("paleocene",)),
+            ("Holocene", ("holocene", "17th century", "19th century", "20th century")),
+        ]
+        for era_label, kws in era_patterns:
+            if any(k in low for k in kws):
+                out["geological_era"] = era_label
+                break
+
+    return out
 
 
 def load_existing_gbif_lookup() -> dict[str, dict]:
@@ -787,19 +1086,22 @@ def resolve_gbif_batch(names: list[str], existing_lookup: dict[str, dict]) -> di
     return merged
 
 
-def resolve_wikimedia_batch(targets: list[tuple[str, bool]]) -> dict[str, dict]:
+def resolve_wikimedia_batch(targets: list[tuple[str, bool, str | None]]) -> dict[str, dict]:
     """Resolve Wikimedia Commons medium thumbnails concurrently with local cache."""
-    cache_path = CACHE_DIR / "wikimedia_image_cache.json"
+    cache_path = CACHE_DIR / "wikimedia_image_cache_v2.json"
     cache: dict[str, dict | None] = {}
     if cache_path.exists():
         cache = json.loads(cache_path.read_text(encoding="utf-8"))
 
-    to_fetch = [(name, ext) for (name, ext) in targets if name.lower() not in cache]
+    to_fetch = [(name, ext, common) for (name, ext, common) in targets if name.lower() not in cache]
     if to_fetch:
         print(f"[Wikimedia] Checking life photos/paleoart for {len(to_fetch)} species (6 workers)...")
         done = 0
         with ThreadPoolExecutor(max_workers=6) as pool:
-            futures = {pool.submit(fetch_wikimedia_checked_image, n, ext): n for (n, ext) in to_fetch}
+            futures = {
+                pool.submit(fetch_wikimedia_checked_image, n, ext, common): n
+                for (n, ext, common) in to_fetch
+            }
             for fut in as_completed(futures):
                 n = futures[fut]
                 try:
@@ -812,7 +1114,7 @@ def resolve_wikimedia_batch(targets: list[tuple[str, bool]]) -> dict[str, dict]:
                 except Exception:
                     cache[n.lower()] = None
                 done += 1
-                if done % 50 == 0 or done == len(to_fetch):
+                if done % 25 == 0 or done == len(to_fetch):
                     print(f"  [Wikimedia] {done}/{len(to_fetch)} checked")
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(cache), encoding="utf-8")
@@ -857,10 +1159,14 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           conservation_status TEXT,
           continents TEXT,
           is_extinct INTEGER DEFAULT 0,
+          geological_era TEXT,
+          summary TEXT,
+          wikipedia_url TEXT,
           image_url TEXT,
           image_license TEXT,
           image_credit TEXT,
           image_source TEXT,
+          image_commercial_ok INTEGER DEFAULT 0,
           source TEXT NOT NULL,
           updated_at TEXT NOT NULL
         );
@@ -916,14 +1222,16 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           inat_taxon_id, observations_count, popularity_score, rank, kingdom,
           phylum, class_name, order_name, family, genus,
           habitat, diet, activity_pattern, conservation_status, continents,
-          is_extinct, image_url, image_license, image_credit, image_source,
+          is_extinct, geological_era, summary, wikipedia_url,
+          image_url, image_license, image_credit, image_source, image_commercial_ok,
           source, updated_at
         ) VALUES (
           :id, :gbif_taxon_key, :scientific_name, :canonical_name, :common_name, :aliases,
           :inat_taxon_id, :observations_count, :popularity_score, :rank, :kingdom,
           :phylum, :class_name, :order_name, :family, :genus,
           :habitat, :diet, :activity_pattern, :conservation_status, :continents,
-          :is_extinct, :image_url, :image_license, :image_credit, :image_source,
+          :is_extinct, :geological_era, :summary, :wikipedia_url,
+          :image_url, :image_license, :image_credit, :image_source, :image_commercial_ok,
           :source, :updated_at
         )
         """,
@@ -940,8 +1248,12 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
         "SELECT COUNT(*) FROM species_index WHERE habitat IS NULL OR trim(habitat)='' OR diet IS NULL OR trim(diet)=''"
     ).fetchone()[0]
     with_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_url IS NOT NULL").fetchone()[0]
+    comm_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_commercial_ok = 1").fetchone()[0]
+    with_sum = cur.execute("SELECT COUNT(*) FROM species_index WHERE summary IS NOT NULL AND trim(summary) != ''").fetchone()[0]
+    with_wiki = cur.execute("SELECT COUNT(*) FROM species_index WHERE wikipedia_url IS NOT NULL").fetchone()[0]
     extinct_total = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1").fetchone()[0]
     extinct_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND image_url IS NOT NULL").fetchone()[0]
+    extinct_era = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND geological_era IS NOT NULL").fetchone()[0]
 
     assert total_rows == fts_rows, f"FTS mismatch: {total_rows} != {fts_rows}"
     assert non_animal == 0, f"Found {non_animal} non-Animalia rows!"
@@ -954,8 +1266,10 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     print(f"\n[OK] Built {out_path} ({out_path.stat().st_size / 1_048_576:.2f} MB)")
     print(f"     Total Animalia species : {total_rows}")
     print(f"     FTS5 indexed rows      : {fts_rows} (100% synced)")
-    print(f"     With checked photo     : {with_img} ({100.0 * with_img / max(1, total_rows):.1f}%)")
-    print(f"     Prehistoric/Extinct    : {extinct_total} ({extinct_img} with checked life reconstructions)")
+    print(f"     With summary           : {with_sum} ({100.0 * with_sum / max(1, total_rows):.1f}%)")
+    print(f"     With Wikipedia URL     : {with_wiki} ({100.0 * with_wiki / max(1, total_rows):.1f}%)")
+    print(f"     With checked photo     : {with_img} ({100.0 * with_img / max(1, total_rows):.1f}%, {comm_img} commercial-safe)")
+    print(f"     Prehistoric/Extinct    : {extinct_total} ({extinct_img} life reconstructions, {extinct_era} with geological era)")
 
 
 def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
@@ -1082,22 +1396,36 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
     all_names = [c["canonical_name"] for c in candidates.values()]
     gbif_map = resolve_gbif_batch(all_names, existing_gbif)
 
-    # 5. Fetch Wikimedia Commons checked images for:
+    # 5. Batched Wikipedia enrichment (2-sentence summaries, URLs, 640px thumbnails)
+    wiki_map = fetch_wikipedia_batch(all_names)
+
+    # Resolve exact Commons licenses/credits for Wikipedia fallback thumbnails on extant species
+    wiki_fallback_files: list[str] = []
+    for key, cand in candidates.items():
+        if cand["is_extinct"] or cand.get("image_url"):
+            continue
+        w = wiki_map.get(key)
+        if w and w.get("pageimage") and w.get("thumb_url"):
+            if not is_rejected_image(w["thumb_url"], w["pageimage"]):
+                wiki_fallback_files.append(w["pageimage"])
+    commons_lic_map = fetch_commons_file_licenses(wiki_fallback_files)
+
+    # 6. Fetch Wikimedia Commons checked images for:
     #    - All iconic prehistoric species (paleoart / life reconstructions only!)
-    #    - Any iconic extant species whose iNat default_photo was unlicensed/missing
-    wikimedia_targets: list[tuple[str, bool]] = []
+    #    - Any iconic extant species still missing a checked image
+    wikimedia_targets: list[tuple[str, bool, str | None]] = []
     for key, cand in candidates.items():
         if cand["is_extinct"] and cand.get("iconic_override"):
-            wikimedia_targets.append((cand["canonical_name"], True))
+            wikimedia_targets.append((cand["canonical_name"], True, cand.get("common_name")))
         elif not cand["is_extinct"] and not cand.get("image_url") and cand.get("iconic_override"):
-            wikimedia_targets.append((cand["canonical_name"], False))
+            wikimedia_targets.append((cand["canonical_name"], False, cand.get("common_name")))
     wikimedia_map = resolve_wikimedia_batch(wikimedia_targets)
 
-    # 6. Compute global log-normalized popularity score
+    # 7. Compute global log-normalized popularity score
     max_obs = max((c["observations_count"] for c in candidates.values()), default=1)
     log_denom = math.log1p(max(1, max_obs))
 
-    # 7. Assemble final clean deduplicated rows
+    # 8. Assemble final clean deduplicated rows
     records: list[dict] = []
     used_gbif_keys: set[int] = set()
     used_canonicals: set[str] = set()
@@ -1123,16 +1451,54 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         phylum = gbif.get("phylum") or "Chordata"
 
         is_extinct = bool(cand["is_extinct"])
+        wiki = wiki_map.get(key) or {}
+        summary = wiki.get("summary")
+        wikipedia_url = wiki.get("wikipedia_url")
+        wiki_eco = extract_ecology_from_summary(summary, is_extinct)
+
         inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = infer_ecology(
             class_name, order_name, family, is_extinct
         )
 
         override = cand.get("iconic_override") or {}
-        habitat = override.get("habitat") or cand.get("habitat_hint") or gbif.get("habitat") or inferred_hab
-        diet = override.get("diet") or cand.get("diet_hint") or gbif.get("diet") or inferred_diet
-        activity = override.get("activity") or gbif.get("activity_pattern") or inferred_act
-        status = "Extinct" if is_extinct else (override.get("status") or gbif.get("conservation_status") or inferred_status)
-        continents = override.get("continents") or cand.get("continents_hint") or gbif.get("continents") or inferred_cont
+        habitat = (
+            override.get("habitat")
+            or cand.get("habitat_hint")
+            or wiki_eco.get("habitat")
+            or gbif.get("habitat")
+            or inferred_hab
+        )
+        diet = (
+            override.get("diet")
+            or cand.get("diet_hint")
+            or wiki_eco.get("diet")
+            or gbif.get("diet")
+            or inferred_diet
+        )
+        activity = (
+            override.get("activity")
+            or wiki_eco.get("activity_pattern")
+            or gbif.get("activity_pattern")
+            or inferred_act
+        )
+        status = (
+            "Extinct"
+            if is_extinct
+            else (
+                override.get("status")
+                or wiki_eco.get("conservation_status")
+                or gbif.get("conservation_status")
+                or inferred_status
+            )
+        )
+        continents = (
+            override.get("continents")
+            or cand.get("continents_hint")
+            or wiki_eco.get("continents")
+            or gbif.get("continents")
+            or inferred_cont
+        )
+        geological_era = wiki_eco.get("geological_era") if is_extinct else None
 
         if status == "Unknown" or not status:
             status = inferred_status
@@ -1145,7 +1511,7 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         if continents == "Unknown" or not continents:
             continents = inferred_cont
 
-        # Common name & aliases
+        # Common name & clean aliases (strip raw class/kingdom tokens like "Aves" or "Insecta")
         if override and override.get("common"):
             common_name = str(override["common"]).strip()
         else:
@@ -1157,9 +1523,25 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         seen_alias_low = {canonical.lower(), (common_name or "").lower()}
         for a in raw_aliases:
             cleaned = clean_common_name(a, canonical)
-            if cleaned and cleaned.lower() not in seen_alias_low:
+            if (
+                cleaned
+                and cleaned.lower() not in seen_alias_low
+                and cleaned.lower() not in NOISY_ALIAS_TOKENS
+            ):
                 seen_alias_low.add(cleaned.lower())
                 clean_aliases.append(cleaned)
+
+        # Clean fallback summary if Wikipedia had no article
+        if not summary:
+            display = common_name or canonical
+            era_part = f" from the {geological_era}" if geological_era else ""
+            extinct_part = "extinct " if is_extinct else ""
+            fam_part = f" in the family {family}" if family else ""
+            cls_part = f" ({class_name})" if class_name else ""
+            summary = (
+                f"{display} ({canonical}) is an {extinct_part}animal species{fam_part}{cls_part}{era_part}, "
+                f"associated with {habitat.lower()} habitats."
+            )
 
         # Global popularity score
         if is_extinct:
@@ -1167,11 +1549,13 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         else:
             obs = int(cand["observations_count"])
             pop = round(math.log1p(obs) / log_denom, 6) if obs > 0 else 0.05
-            # Guarantee iconic extant animals sit comfortably high in global popularity
             if key in iconic_extant_map:
                 pop = max(pop, 0.80)
 
-        # Image selection
+        # Image selection priority:
+        # 1. Checked open-licensed iNaturalist medium_url
+        # 2. Checked Wikimedia Commons paleoart / life photo (for iconic extinct & extant)
+        # 3. Checked Wikipedia pageimage thumbnail with verified Commons open license (extant only)
         img_url = cand.get("image_url")
         img_lic = cand.get("image_license")
         img_credit = cand.get("image_credit")
@@ -1182,6 +1566,17 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             img_lic = wm["image_license"]
             img_credit = wm["image_credit"]
             img_src = wm["image_source"]
+        if not img_url and not is_extinct and wiki.get("pageimage") and wiki.get("thumb_url"):
+            cinfo = commons_lic_map.get(wiki["pageimage"])
+            if cinfo and not is_rejected_image(
+                wiki["thumb_url"], wiki["pageimage"], cinfo.get("description", "")
+            ):
+                img_url = wiki["thumb_url"]
+                img_lic = cinfo["image_license"]
+                img_credit = cinfo["image_credit"]
+                img_src = "Wikimedia Commons"
+
+        img_commercial_ok = 1 if (img_url and img_lic in COMMERCIAL_OK_LICENSES) else 0
 
         records.append(
             {
@@ -1207,10 +1602,14 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
                 "conservation_status": status,
                 "continents": continents,
                 "is_extinct": 1 if is_extinct else 0,
+                "geological_era": geological_era,
+                "summary": summary,
+                "wikipedia_url": wikipedia_url,
                 "image_url": img_url,
                 "image_license": img_lic,
                 "image_credit": img_credit,
                 "image_source": img_src,
+                "image_commercial_ok": img_commercial_ok,
                 "source": cand["source"],
                 "updated_at": now_iso,
             }
