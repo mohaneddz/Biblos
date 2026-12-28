@@ -85,7 +85,7 @@ export function Sidebar({
                 strokeWidth="1.75"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className={`h-4 w-4 shrink-0 transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
+                className={`h-4 w-4 shrink-0 transition-transform duration-100 ${collapsed ? "rotate-180" : ""}`}
                 aria-hidden="true"
               >
                 <rect x="3" y="4" width="18" height="16" rx="2" />
