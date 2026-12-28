@@ -67,8 +67,10 @@ export type GbifVernacularName = {
 
 export type GbifSearchItem = {
   key?: number;
+  nubKey?: number;
   taxonKey?: number;
   acceptedTaxonKey?: number;
+  acceptedKey?: number;
   scientificName?: string;
   canonicalName?: string;
   vernacularName?: string;
@@ -87,6 +89,8 @@ export type GbifSearchPayload = {
 };
 
 export type GbifSpeciesDetails = {
+  key?: number;
+  nubKey?: number;
   taxonKey?: number;
   scientificName?: string;
   canonicalName?: string;

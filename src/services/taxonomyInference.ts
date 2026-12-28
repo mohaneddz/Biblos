@@ -1,6 +1,16 @@
 import type { ActivityPattern, ConservationStatus, Continent } from "../types/animal";
 import type { SpeciesSearchHit } from "../types/speciesStore";
 
+/** Whole-word match helper to avoid false positives like "ant" in "pheasant"/"giant" or "cat" in "catfish". */
+function hasWord(text: string, term: string): boolean {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(text);
+}
+
+function hasAnyWord(text: string, terms: string[]): boolean {
+  return terms.some((term) => hasWord(text, term));
+}
+
 export function inferKingdomFromHit(hit: Partial<SpeciesSearchHit>): string {
   const kingdom = hit.kingdom?.trim();
   if (kingdom && kingdom.toLowerCase() !== "unknown") {
@@ -120,7 +130,7 @@ export function inferClassFromHit(hit: Partial<SpeciesSearchHit>): string {
   if (["perciformes", "cypriniformes", "siluriformes", "salmoniformes", "scorpaeniformes", "syngnathiformes", "tetraodontiformes", "gadiformes", "anguilliformes", "clupeiformes", "pleuronectiformes"].includes(order) || text.includes("salmon") || text.includes("tuna") || text.includes("clownfish")) {
     return "Actinopterygii";
   }
-  if (["carcharhiniformes", "lamniformes", "squaliformes", "rajiformes", "myliobatiformes", "orectolobiformes"].includes(order) || text.includes("shark") || text.includes("ray")) {
+  if (["carcharhiniformes", "lamniformes", "squaliformes", "rajiformes", "myliobatiformes", "orectolobiformes"].includes(order) || hasAnyWord(text, ["shark", "ray", "rays", "stingray", "manta"])) {
     return "Chondrichthyes";
   }
 
@@ -130,7 +140,7 @@ export function inferClassFromHit(hit: Partial<SpeciesSearchHit>): string {
   }
 
   // Insects & Arachnids
-  if (["hymenoptera", "lepidoptera", "coleoptera", "diptera", "odonata", "orthoptera", "hemiptera", "mantodea"].includes(order) || text.includes("butterfly") || text.includes("bee") || text.includes("ant") || text.includes("beetle")) {
+  if (["hymenoptera", "lepidoptera", "coleoptera", "diptera", "odonata", "orthoptera", "hemiptera", "mantodea"].includes(order) || hasAnyWord(text, ["butterfly", "butterflies", "bee", "bees", "ant", "ants", "beetle", "beetles"])) {
     return "Insecta";
   }
   if (["araneae", "scorpiones", "ixodida"].includes(order) || text.includes("spider") || text.includes("scorpion")) {
@@ -154,10 +164,10 @@ export function inferOrderFromHit(hit: Partial<SpeciesSearchHit>): string {
   if (family.includes("bovidae") || family.includes("cervidae") || family.includes("giraffidae") || family.includes("delphinidae") || family.includes("balaenopteridae") || text.includes("whale") || text.includes("dolphin") || text.includes("deer") || text.includes("bison")) {
     return "Artiodactyla";
   }
-  if (family.includes("hominidae") || family.includes("cercopithecidae") || text.includes("monkey") || text.includes("ape") || text.includes("gorilla") || text.includes("chimpanzee")) {
+  if (family.includes("hominidae") || family.includes("cercopithecidae") || hasAnyWord(text, ["monkey", "ape", "apes", "gorilla", "chimpanzee"])) {
     return "Primates";
   }
-  if (family.includes("muridae") || family.includes("caviidae") || text.includes("rat") || text.includes("mouse") || text.includes("capybara") || text.includes("squirrel")) {
+  if (family.includes("muridae") || family.includes("caviidae") || hasAnyWord(text, ["rat", "rats", "mouse", "mice", "capybara", "squirrel"])) {
     return "Rodentia";
   }
   if (family.includes("elephantidae") || text.includes("elephant")) {
@@ -209,9 +219,9 @@ export function inferFamilyFromHit(hit: Partial<SpeciesSearchHit>): string {
   const order = (hit.order_name || inferOrderFromHit(hit)).toLowerCase();
   const text = `${hit.common_name || ""} ${hit.canonical_name || ""}`.toLowerCase();
 
-  if (text.includes("lion") || text.includes("tiger") || text.includes("leopard") || text.includes("cheetah") || text.includes("jaguar") || text.includes("cat")) return "Felidae";
-  if (text.includes("wolf") || text.includes("fox") || text.includes("dog") || text.includes("jackal") || text.includes("coyote")) return "Canidae";
-  if (text.includes("bear") || text.includes("grizzly") || text.includes("polar bear")) return "Ursidae";
+  if (hasAnyWord(text, ["lion", "tiger", "leopard", "cheetah", "jaguar", "cat", "cats", "wildcat", "bobcat", "lynx", "puma", "cougar"])) return "Felidae";
+  if (hasAnyWord(text, ["wolf", "fox", "dog", "dogs", "jackal", "coyote"])) return "Canidae";
+  if (hasAnyWord(text, ["bear", "bears", "grizzly", "polar bear"]) || text.includes("giant panda")) return "Ursidae";
   if (text.includes("eagle") || text.includes("hawk")) return "Accipitridae";
   if (text.includes("falcon")) return "Falconidae";
   if (text.includes("penguin")) return "Spheniscidae";
@@ -221,7 +231,7 @@ export function inferFamilyFromHit(hit: Partial<SpeciesSearchHit>): string {
   if (text.includes("elephant")) return "Elephantidae";
   if (text.includes("turtle")) return "Cheloniidae";
   if (text.includes("frog")) return "Dendrobatidae";
-  if (text.includes("panda")) return "Ailuridae";
+  if (text.includes("red panda") || text.includes("panda")) return "Ailuridae";
 
   if (order === "carnivora") return "Felidae";
   if (order === "artiodactyla") return "Bovidae";
@@ -299,14 +309,14 @@ export function inferDietFromHit(hit: Partial<SpeciesSearchHit>): string {
   if (text.includes("eagle") || text.includes("hawk") || text.includes("falcon") || text.includes("owl") || text.includes("shark") || text.includes("wolf") || text.includes("lion") || text.includes("tiger") || text.includes("leopard") || text.includes("jaguar") || text.includes("snake") || text.includes("viper") || text.includes("crocodile") || text.includes("alligator") || text.includes("whale") || text.includes("dolphin")) return "Carnivore";
 
   // Herbivores
-  if (text.includes("deer") || text.includes("cow") || text.includes("sheep") || text.includes("goat") || text.includes("giraffe") || text.includes("zebra") || text.includes("elephant") || text.includes("rhino") || text.includes("hippo") || text.includes("rabbit") || text.includes("hare") || text.includes("sloth") || text.includes("koala") || text.includes("kangaroo") || text.includes("panda")) return "Herbivore";
+  if (hasAnyWord(text, ["deer", "cow", "cows", "sheep", "goat", "giraffe", "zebra", "elephant", "rhino", "rhinoceros", "hippo", "hippopotamus", "rabbit", "hare", "sloth", "koala", "kangaroo", "panda"])) return "Herbivore";
 
   // Insectivores
-  if (text.includes("bat") || text.includes("frog") || text.includes("toad") || text.includes("chameleon") || text.includes("anteater") || text.includes("pangolin") || text.includes("spider") || text.includes("dragonfly") || text.includes("insect") || text.includes("wasp") || text.includes("bee") || text.includes("ant")) return "Insectivore";
+  if (hasAnyWord(text, ["bat", "bats", "frog", "toad", "chameleon", "anteater", "pangolin", "spider", "dragonfly", "insect", "wasp", "bee", "bees", "ant", "ants"])) return "Insectivore";
 
   // Omnivores & Frugivores
   if (text.includes("toucan") || text.includes("parrot") || text.includes("macaw") || text.includes("fruit bat")) return "Omnivore";
-  if (text.includes("bear") || text.includes("pig") || text.includes("boar") || text.includes("monkey") || text.includes("chimpanzee") || text.includes("human") || text.includes("rat") || text.includes("mouse") || text.includes("crow") || text.includes("raven")) return "Omnivore";
+  if (hasAnyWord(text, ["bear", "pig", "boar", "monkey", "chimpanzee", "human", "rat", "mouse", "crow", "raven"])) return "Omnivore";
 
   const kingdom = inferKingdomFromHit(hit);
   if (kingdom === "Plantae") return "Autotroph";
@@ -323,9 +333,9 @@ export function inferDietFromHit(hit: Partial<SpeciesSearchHit>): string {
 export function inferActivityPatternFromHit(hit: Partial<SpeciesSearchHit>): ActivityPattern {
   const text = `${hit.common_name || ""} ${hit.canonical_name || ""} ${hit.family || ""} ${hit.order_name || ""}`.toLowerCase();
 
-  if (text.includes("owl") || text.includes("bat") || text.includes("gecko") || text.includes("racoon") || text.includes("raccoon") || text.includes("moth") || text.includes("scorpion") || text.includes("panther") || text.includes("leopard") || text.includes("hyena") || text.includes("hedgehog")) return "Nocturnal";
-  if (text.includes("cat") || text.includes("lion") || text.includes("tiger") || text.includes("deer") || text.includes("rabbit") || text.includes("mosquito")) return "Crepuscular";
-  if (text.includes("lemur") || text.includes("fossa") || text.includes("camel")) return "Cathemeral";
+  if (hasAnyWord(text, ["owl", "bat", "bats", "gecko", "racoon", "raccoon", "moth", "scorpion", "panther", "leopard", "hyena", "hedgehog"])) return "Nocturnal";
+  if (hasAnyWord(text, ["cat", "cats", "lion", "tiger", "deer", "rabbit", "mosquito"])) return "Crepuscular";
+  if (hasAnyWord(text, ["lemur", "fossa", "camel"])) return "Cathemeral";
 
   return "Diurnal";
 }
@@ -334,7 +344,8 @@ export function inferContinentsFromHit(hit: Partial<SpeciesSearchHit>): Continen
   const text = `${hit.common_name || ""} ${hit.canonical_name || ""} ${hit.family || ""} ${hit.order_name || ""}`.toLowerCase();
 
   if (text.includes("whale") || text.includes("dolphin") || text.includes("shark") || text.includes("squid") || text.includes("octopus") || text.includes("tuna") || text.includes("coral") || text.includes("jellyfish")) return ["Oceans"];
-  if (text.includes("penguin") || text.includes("polar bear") || text.includes("walrus")) return ["Antarctica"];
+  if (text.includes("penguin")) return ["Antarctica"];
+  if (text.includes("polar bear") || text.includes("walrus")) return ["North America", "Europe", "Asia"];
   if (text.includes("kangaroo") || text.includes("koala") || text.includes("platypus") || text.includes("kiwi") || text.includes("wombat") || text.includes("emu") || text.includes("tasmanian devil")) return ["Australia"];
   if (text.includes("lemur") || text.includes("tenrec") || text.includes("fossa") || text.includes("lion") || text.includes("giraffe") || text.includes("zebra") || text.includes("hippo") || text.includes("gorilla") || text.includes("chimpanzee")) return ["Africa"];
   if (text.includes("panda") || text.includes("tiger") || text.includes("snow leopard") || text.includes("orangutan") || text.includes("cobra")) return ["Asia"];
