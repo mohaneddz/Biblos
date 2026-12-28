@@ -300,11 +300,10 @@ export function InteractiveTreeCanvas({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    // Ignore drags starting on interactive UI overlays
-    if ((e.target as HTMLElement).closest("[data-tree-overlay='true']")) {
+    // Ignore drags starting on interactive UI overlays or taxon nodes
+    if ((e.target as Element).closest("[data-tree-overlay='true'], [data-tree-node='true']")) {
       return;
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
     setIsAnimatingCamera(false);
     dragRef.current = {
       pointerId: e.pointerId,
@@ -325,6 +324,9 @@ export function InteractiveTreeCanvas({
     if (!drag.moved && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
       drag.moved = true;
       setIsDragging(true);
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
     }
 
     if (drag.moved) {
@@ -538,6 +540,7 @@ export function InteractiveTreeCanvas({
               return (
                 <g
                   key={item.id}
+                  data-tree-node="true"
                   transform={`translate(${item.x.toFixed(1)}, ${item.y.toFixed(1)})`}
                   opacity={isDimmed ? 0.34 : 1}
                   className="cursor-pointer"
@@ -587,7 +590,7 @@ export function InteractiveTreeCanvas({
                   )}
 
                   {/* Label + Rank */}
-                  <g transform={`translate(${labelOffsetX}, ${labelOffsetY})`} pointerEvents="none">
+                  <g transform={`translate(${labelOffsetX}, ${labelOffsetY})`}>
                     <text
                       textAnchor={textAnchor}
                       fill={isSelected || isHovered ? "#ffffff" : "#f3ebde"}
