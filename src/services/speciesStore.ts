@@ -168,7 +168,7 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     gbifTaxonKey: hit.gbif_taxon_key,
     commonName: validCommonName,
     scientificName: hit.scientific_name,
-    averageLifespanYears: null,
+    averageLifespanYears: hit.lifespan_years ?? null,
     shortDescription:
       hit.summary?.trim() ||
       [hit.rank, inferredClass, inferredFamily].filter(Boolean).join(" | ") ||
@@ -190,8 +190,13 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     activityPattern: inferredActivity,
     continents: inferredContinents,
     conservationStatus: inferredStatus,
-    size: {},
-    weightKg: null,
+    size: {
+      lengthCm: hit.length_cm ?? null,
+      wingspanCm: hit.wingspan_cm ?? null,
+    },
+    weightKg: hit.weight_kg ?? null,
+    topSpeedKmh: hit.top_speed_kmh ?? null,
+    wikidataId: hit.wikidata_id ?? null,
     images: hit.image_url ? [hit.image_url] : [],
     heroImage: hit.image_url ?? null,
     imageLicense: hit.image_license ?? null,

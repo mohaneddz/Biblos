@@ -30,6 +30,18 @@ export type SpeciesSearchHit = {
   is_extinct?: boolean;
   /** Geological era for extinct / prehistoric fauna */
   geological_era?: string | null;
+  /** Wikidata entity Q-ID */
+  wikidata_id?: string | null;
+  /** Adult mass in kilograms (Wikidata) */
+  weight_kg?: number | null;
+  /** Body length in centimeters (Wikidata) */
+  length_cm?: number | null;
+  /** Wingspan in centimeters (Wikidata) */
+  wingspan_cm?: number | null;
+  /** Lifespan in years (Wikidata) */
+  lifespan_years?: number | null;
+  /** Top speed in km/h (Wikidata) */
+  top_speed_kmh?: number | null;
   /** Concise 1-2 sentence species description */
   summary?: string | null;
   /** Verified English Wikipedia article URL */

@@ -865,6 +865,166 @@ def fetch_commons_file_licenses(filenames: list[str]) -> dict[str, dict]:
     return {k: v for k, v in cache.items() if v}
 
 
+def normalize_iucn_label(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    low = raw.strip().lower()
+    mapping = {
+        "least concern": "Least Concern",
+        "near threatened": "Near Threatened",
+        "vulnerable": "Vulnerable",
+        "endangered": "Endangered",
+        "critically endangered": "Critically Endangered",
+        "extinct": "Extinct",
+        "extinct in the wild": "Extinct",
+        "data deficient": "Data Deficient",
+    }
+    return mapping.get(low)
+
+
+def fetch_wikidata_traits_batch(names: list[str]) -> dict[str, dict]:
+    """Fetch Wikidata Q-IDs, official IUCN status, mass, length, wingspan, lifespan, and speed (CC0 1.0)."""
+    cache_path = CACHE_DIR / "wikidata_traits_cache.json"
+    cache: dict[str, dict | None] = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+
+    missing = [n for n in names if n.lower() not in cache]
+    if missing:
+        batches = [missing[i : i + 180] for i in range(0, len(missing), 180)]
+        print(f"[Wikidata] Querying SPARQL traits + official IUCN for {len(missing)} species ({len(batches)} batches, 3 workers)...")
+
+        def fetch_one_batch(batch: list[str]) -> dict[str, dict | None]:
+            values = " ".join('"' + n.replace('"', "") + '"' for n in batch)
+            sparql = (
+                "SELECT ?taxon ?item ?iucnLabel ?mass ?length ?wingspan ?lifespan ?speed WHERE { "
+                f"VALUES ?taxon {{ {values} }} "
+                "?item wdt:P225 ?taxon . "
+                "OPTIONAL { ?item wdt:P141 ?iucn . } "
+                "OPTIONAL { ?item p:P2067/psn:P2067/wikibase:quantityAmount ?mass . } "
+                "OPTIONAL { ?item p:P2043/psn:P2043/wikibase:quantityAmount ?length . } "
+                "OPTIONAL { ?item p:P2050/psn:P2050/wikibase:quantityAmount ?wingspan . } "
+                "OPTIONAL { ?item p:P2250/psn:P2250/wikibase:quantityAmount ?lifespan . } "
+                "OPTIONAL { ?item p:P2052/psn:P2052/wikibase:quantityAmount ?speed . } "
+                'SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } '
+                "}"
+            )
+            url = "https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(sparql)
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/sparql-results+json",
+                },
+            )
+            out: dict[str, dict | None] = {n.lower(): None for n in batch}
+            payload = None
+            for attempt in range(3):
+                try:
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        payload = json.loads(resp.read().decode("utf-8"))
+                    break
+                except urllib.error.HTTPError as err:
+                    if err.code in (429, 502, 503, 504) and attempt < 2:
+                        time.sleep(2.5 * (attempt + 1))
+                        continue
+                    return out
+                except Exception:
+                    if attempt < 2:
+                        time.sleep(2.0 * (attempt + 1))
+                        continue
+                    return out
+
+            if not isinstance(payload, dict):
+                return out
+
+            for b in (payload.get("results") or {}).get("bindings") or []:
+                taxon = (b.get("taxon") or {}).get("value")
+                if not taxon:
+                    continue
+                key = taxon.lower()
+                entry = out.get(key) or {
+                    "wikidata_id": None,
+                    "iucn_status": None,
+                    "weight_kg": None,
+                    "length_cm": None,
+                    "wingspan_cm": None,
+                    "lifespan_years": None,
+                    "top_speed_kmh": None,
+                }
+                item_uri = (b.get("item") or {}).get("value") or ""
+                if "/entity/Q" in item_uri and not entry["wikidata_id"]:
+                    entry["wikidata_id"] = item_uri.rsplit("/", 1)[-1]
+
+                iucn = normalize_iucn_label((b.get("iucnLabel") or {}).get("value"))
+                if iucn and not entry["iucn_status"]:
+                    entry["iucn_status"] = iucn
+
+                def parse_num(field: str) -> float | None:
+                    raw = (b.get(field) or {}).get("value")
+                    if raw is None:
+                        return None
+                    try:
+                        val = float(raw)
+                        return val if math.isfinite(val) and val > 0 else None
+                    except ValueError:
+                        return None
+
+                # Take max reasonable adult value across multiple Wikidata statements
+                mass_kg = parse_num("mass")
+                if mass_kg is not None and 0.0001 <= mass_kg <= 250_000.0:
+                    prev = entry["weight_kg"]
+                    entry["weight_kg"] = round(max(prev, mass_kg) if prev else mass_kg, 3)
+
+                len_m = parse_num("length")
+                if len_m is not None:
+                    len_cm = len_m * 100.0
+                    if 0.1 <= len_cm <= 4_000.0:
+                        prev = entry["length_cm"]
+                        entry["length_cm"] = round(max(prev, len_cm) if prev else len_cm, 1)
+
+                ws_m = parse_num("wingspan")
+                if ws_m is not None:
+                    ws_cm = ws_m * 100.0
+                    if 0.5 <= ws_cm <= 1_500.0:
+                        prev = entry["wingspan_cm"]
+                        entry["wingspan_cm"] = round(max(prev, ws_cm) if prev else ws_cm, 1)
+
+                life_s = parse_num("lifespan")
+                if life_s is not None:
+                    life_yr = life_s / 31_557_600.0
+                    if 0.1 <= life_yr <= 500.0:
+                        prev = entry["lifespan_years"]
+                        entry["lifespan_years"] = round(max(prev, life_yr) if prev else life_yr, 1)
+
+                speed_ms = parse_num("speed")
+                if speed_ms is not None:
+                    speed_kmh = speed_ms * 3.6
+                    if 0.5 <= speed_kmh <= 450.0:
+                        prev = entry["top_speed_kmh"]
+                        entry["top_speed_kmh"] = round(max(prev, speed_kmh) if prev else speed_kmh, 1)
+
+                out[key] = entry
+            return out
+
+        done = 0
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            futures = [pool.submit(fetch_one_batch, b) for b in batches]
+            for fut in as_completed(futures):
+                try:
+                    cache.update(fut.result())
+                except Exception:
+                    pass
+                done += 1
+                if done % 10 == 0 or done == len(batches):
+                    print(f"  [Wikidata] {done}/{len(batches)} batches complete")
+
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache), encoding="utf-8")
+
+    return {k: v for k, v in cache.items() if v}
+
+
 def extract_ecology_from_summary(summary: str | None, is_extinct: bool) -> dict[str, str | None]:
     """Extract grounded habitat, diet, activity, continents, status, and geological_era from Wikipedia text."""
     if not summary:
@@ -1174,6 +1334,12 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           continents TEXT,
           is_extinct INTEGER DEFAULT 0,
           geological_era TEXT,
+          wikidata_id TEXT,
+          weight_kg REAL,
+          length_cm REAL,
+          wingspan_cm REAL,
+          lifespan_years REAL,
+          top_speed_kmh REAL,
           summary TEXT,
           wikipedia_url TEXT,
           image_url TEXT,
@@ -1236,7 +1402,9 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           inat_taxon_id, observations_count, popularity_score, rank, kingdom,
           phylum, class_name, order_name, family, genus,
           habitat, diet, activity_pattern, conservation_status, continents,
-          is_extinct, geological_era, summary, wikipedia_url,
+          is_extinct, geological_era, wikidata_id,
+          weight_kg, length_cm, wingspan_cm, lifespan_years, top_speed_kmh,
+          summary, wikipedia_url,
           image_url, image_license, image_credit, image_source, image_commercial_ok,
           source, updated_at
         ) VALUES (
@@ -1244,7 +1412,9 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           :inat_taxon_id, :observations_count, :popularity_score, :rank, :kingdom,
           :phylum, :class_name, :order_name, :family, :genus,
           :habitat, :diet, :activity_pattern, :conservation_status, :continents,
-          :is_extinct, :geological_era, :summary, :wikipedia_url,
+          :is_extinct, :geological_era, :wikidata_id,
+          :weight_kg, :length_cm, :wingspan_cm, :lifespan_years, :top_speed_kmh,
+          :summary, :wikipedia_url,
           :image_url, :image_license, :image_credit, :image_source, :image_commercial_ok,
           :source, :updated_at
         )
@@ -1265,6 +1435,10 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     comm_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_commercial_ok = 1").fetchone()[0]
     with_sum = cur.execute("SELECT COUNT(*) FROM species_index WHERE summary IS NOT NULL AND trim(summary) != ''").fetchone()[0]
     with_wiki = cur.execute("SELECT COUNT(*) FROM species_index WHERE wikipedia_url IS NOT NULL").fetchone()[0]
+    with_wd = cur.execute("SELECT COUNT(*) FROM species_index WHERE wikidata_id IS NOT NULL").fetchone()[0]
+    with_traits = cur.execute(
+        "SELECT COUNT(*) FROM species_index WHERE weight_kg IS NOT NULL OR length_cm IS NOT NULL OR wingspan_cm IS NOT NULL OR lifespan_years IS NOT NULL OR top_speed_kmh IS NOT NULL"
+    ).fetchone()[0]
     extinct_total = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1").fetchone()[0]
     extinct_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND image_url IS NOT NULL").fetchone()[0]
     extinct_era = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND geological_era IS NOT NULL").fetchone()[0]
@@ -1282,6 +1456,7 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     print(f"     FTS5 indexed rows      : {fts_rows} (100% synced)")
     print(f"     With summary           : {with_sum} ({100.0 * with_sum / max(1, total_rows):.1f}%)")
     print(f"     With Wikipedia URL     : {with_wiki} ({100.0 * with_wiki / max(1, total_rows):.1f}%)")
+    print(f"     With Wikidata Q-ID     : {with_wd} ({100.0 * with_wd / max(1, total_rows):.1f}%, {with_traits} with physical traits)")
     print(f"     With checked photo     : {with_img} ({100.0 * with_img / max(1, total_rows):.1f}%, {comm_img} commercial-safe)")
     print(f"     Prehistoric/Extinct    : {extinct_total} ({extinct_img} life reconstructions, {extinct_era} with geological era)")
 
@@ -1413,6 +1588,9 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
     # 5. Batched Wikipedia enrichment (2-sentence summaries, URLs, 640px thumbnails)
     wiki_map = fetch_wikipedia_batch(all_names)
 
+    # 5b. Batched Wikidata SPARQL enrichment (Q-ID, official IUCN status, weight, length, wingspan, lifespan, speed)
+    wikidata_map = fetch_wikidata_traits_batch(all_names)
+
     # Resolve exact Commons licenses/credits for Wikipedia fallback thumbnails on extant species
     wiki_fallback_files: list[str] = []
     for key, cand in candidates.items():
@@ -1466,6 +1644,7 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
 
         is_extinct = bool(cand["is_extinct"])
         wiki = wiki_map.get(key) or {}
+        wd = wikidata_map.get(key) or {}
         summary = wiki.get("summary")
         wikipedia_url = wiki.get("wikipedia_url")
         wiki_eco = extract_ecology_from_summary(summary, is_extinct)
@@ -1500,6 +1679,7 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             if is_extinct
             else (
                 override.get("status")
+                or wd.get("iucn_status")
                 or wiki_eco.get("conservation_status")
                 or gbif.get("conservation_status")
                 or inferred_status
@@ -1625,6 +1805,12 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
                 "continents": continents,
                 "is_extinct": 1 if is_extinct else 0,
                 "geological_era": geological_era,
+                "wikidata_id": wd.get("wikidata_id"),
+                "weight_kg": wd.get("weight_kg"),
+                "length_cm": wd.get("length_cm"),
+                "wingspan_cm": wd.get("wingspan_cm"),
+                "lifespan_years": wd.get("lifespan_years"),
+                "top_speed_kmh": wd.get("top_speed_kmh"),
                 "summary": summary,
                 "wikipedia_url": wikipedia_url,
                 "image_url": img_url,

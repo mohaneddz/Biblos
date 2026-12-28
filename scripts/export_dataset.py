@@ -45,6 +45,12 @@ EXPORT_COLUMNS = [
     "continents",
     "is_extinct",
     "geological_era",
+    "wikidata_id",
+    "weight_kg",
+    "length_cm",
+    "wingspan_cm",
+    "lifespan_years",
+    "top_speed_kmh",
     "summary",
     "wikipedia_url",
     "image_url",
@@ -74,6 +80,12 @@ def export_dataset() -> None:
     with_img = sum(1 for r in rows if r["image_url"])
     comm_img = sum(1 for r in rows if r["image_commercial_ok"])
     with_wiki = sum(1 for r in rows if r["wikipedia_url"])
+    with_wd = sum(1 for r in rows if r["wikidata_id"])
+    with_traits = sum(
+        1
+        for r in rows
+        if r["weight_kg"] or r["length_cm"] or r["wingspan_cm"] or r["lifespan_years"] or r["top_speed_kmh"]
+    )
     extinct = sum(1 for r in rows if r["is_extinct"])
     extinct_img = sum(1 for r in rows if r["is_extinct"] and r["image_url"])
     extinct_era = sum(1 for r in rows if r["is_extinct"] and r["geological_era"])
@@ -146,6 +158,7 @@ A clean, deduplicated, animals-only (`kingdom = Animalia`) species dataset built
 - **Extant species:** {total - extinct:,}
 - **Extinct / prehistoric species:** {extinct:,} ({extinct_img:,} with checked life reconstructions, {extinct_era:,} with geological era)
 - **Rows with Wikipedia articles & summaries:** {with_wiki:,} ({100.0 * with_wiki / max(1, total):.1f}%)
+- **Rows linked to Wikidata (`Q`-ID):** {with_wd:,} ({100.0 * with_wd / max(1, total):.1f}%) — **{with_traits:,}** with quantitative physical traits (weight, length, wingspan, lifespan, or top speed)
 - **Rows with checked medium-size photo links:** {with_img:,} ({100.0 * with_img / max(1, total):.1f}%) — **{comm_img:,}** commercial-safe (`image_commercial_ok = true`)
 - **Photo policy:** Links only (no image binaries redistributed). Every linked photo has an explicit open license (`CC0`, `CC BY`, `CC BY-SA`, `CC BY-NC`, or `Public Domain`), attribution credit, and is filtered to exclude skeletons, museum specimen scans, diagrams, range maps, and text documents.
 
@@ -156,6 +169,7 @@ A clean, deduplicated, animals-only (`kingdom = Animalia`) species dataset built
 | Backbone taxonomy & keys | [GBIF Backbone Taxonomy](https://www.gbif.org/dataset/d7dddbf4-2cf0-4f39-9b2a-bb099caae36c) | **CC BY 4.0** |
 | Prehistoric / fossil taxa | [Paleobiology Database (PBDB)](https://paleobiodb.org/) | **CC BY 4.0** |
 | Species summaries & URLs | [English Wikipedia](https://en.wikipedia.org/) | **CC BY-SA 4.0** |
+| Quantitative traits & official IUCN status | [Wikidata](https://www.wikidata.org/) | **CC0 1.0 (Public Domain)** |
 | Extant species names & observation counts | [iNaturalist API](https://api.inaturalist.org/v1/docs/) | Taxonomic names & counts are factual data; attributed to iNaturalist |
 | Linked photo URLs (metadata only) | iNaturalist & Wikimedia Commons | Individual open licenses recorded per row in `image_license`, `image_credit`, and `image_commercial_ok`. |
 

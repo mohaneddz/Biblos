@@ -60,6 +60,24 @@ pub struct SpeciesSearchHit {
     /// Geological era for extinct/prehistoric species (e.g. Late Cretaceous)
     #[serde(default)]
     pub geological_era: Option<String>,
+    /// Wikidata entity Q-ID (e.g. Q140)
+    #[serde(default)]
+    pub wikidata_id: Option<String>,
+    /// Adult mass in kilograms (Wikidata)
+    #[serde(default)]
+    pub weight_kg: Option<f64>,
+    /// Body length in centimeters (Wikidata)
+    #[serde(default)]
+    pub length_cm: Option<f64>,
+    /// Wingspan in centimeters (Wikidata)
+    #[serde(default)]
+    pub wingspan_cm: Option<f64>,
+    /// Lifespan in years (Wikidata)
+    #[serde(default)]
+    pub lifespan_years: Option<f64>,
+    /// Top speed in km/h (Wikidata)
+    #[serde(default)]
+    pub top_speed_kmh: Option<f64>,
     /// Concise 1-2 sentence species description
     #[serde(default)]
     pub summary: Option<String>,
@@ -315,6 +333,12 @@ struct IndexRecord {
     continents: Option<String>,
     is_extinct: bool,
     geological_era: Option<String>,
+    wikidata_id: Option<String>,
+    weight_kg: Option<f64>,
+    length_cm: Option<f64>,
+    wingspan_cm: Option<f64>,
+    lifespan_years: Option<f64>,
+    top_speed_kmh: Option<f64>,
     summary: Option<String>,
     wikipedia_url: Option<String>,
     image_url: Option<String>,
@@ -418,6 +442,12 @@ fn open_connection(path: &Path) -> Result<Connection> {
         "ALTER TABLE species_index ADD COLUMN continents TEXT",
         "ALTER TABLE species_index ADD COLUMN is_extinct INTEGER DEFAULT 0",
         "ALTER TABLE species_index ADD COLUMN geological_era TEXT",
+        "ALTER TABLE species_index ADD COLUMN wikidata_id TEXT",
+        "ALTER TABLE species_index ADD COLUMN weight_kg REAL",
+        "ALTER TABLE species_index ADD COLUMN length_cm REAL",
+        "ALTER TABLE species_index ADD COLUMN wingspan_cm REAL",
+        "ALTER TABLE species_index ADD COLUMN lifespan_years REAL",
+        "ALTER TABLE species_index ADD COLUMN top_speed_kmh REAL",
         "ALTER TABLE species_index ADD COLUMN summary TEXT",
         "ALTER TABLE species_index ADD COLUMN wikipedia_url TEXT",
         "ALTER TABLE species_index ADD COLUMN image_url TEXT",
@@ -854,6 +884,12 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRecord> {
             .unwrap_or(0)
             != 0,
         geological_era: row.get("geological_era").ok().flatten(),
+        wikidata_id: row.get("wikidata_id").ok().flatten(),
+        weight_kg: row.get("weight_kg").ok().flatten(),
+        length_cm: row.get("length_cm").ok().flatten(),
+        wingspan_cm: row.get("wingspan_cm").ok().flatten(),
+        lifespan_years: row.get("lifespan_years").ok().flatten(),
+        top_speed_kmh: row.get("top_speed_kmh").ok().flatten(),
         summary: row.get("summary").ok().flatten(),
         wikipedia_url: row.get("wikipedia_url").ok().flatten(),
         image_url: row.get("image_url").ok().flatten(),
@@ -889,6 +925,12 @@ fn to_search_hit(
         popularity_score: record.popularity_score,
         is_extinct: record.is_extinct,
         geological_era: record.geological_era,
+        wikidata_id: record.wikidata_id,
+        weight_kg: record.weight_kg,
+        length_cm: record.length_cm,
+        wingspan_cm: record.wingspan_cm,
+        lifespan_years: record.lifespan_years,
+        top_speed_kmh: record.top_speed_kmh,
         summary: record.summary,
         wikipedia_url: record.wikipedia_url,
         image_url: record.image_url,
@@ -1115,6 +1157,12 @@ fn gbif_item_to_record(
         continents: None,
         is_extinct: false,
         geological_era: None,
+        wikidata_id: None,
+        weight_kg: None,
+        length_cm: None,
+        wingspan_cm: None,
+        lifespan_years: None,
+        top_speed_kmh: None,
         summary: None,
         wikipedia_url: None,
         image_url: None,
@@ -1463,6 +1511,12 @@ async fn seed_fossils(
             continents: None,
             is_extinct: true,
             geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
             summary: None,
             wikipedia_url: None,
             image_url: None,
@@ -1814,6 +1868,12 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 continents: None,
                 is_extinct: false,
                 geological_era: None,
+                wikidata_id: None,
+                weight_kg: None,
+                length_cm: None,
+                wingspan_cm: None,
+                lifespan_years: None,
+                top_speed_kmh: None,
                 summary: None,
                 wikipedia_url: None,
                 image_url: None,
@@ -1929,10 +1989,10 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
 }
 
 const SELECT_SPECIES_COLUMNS: &str =
-    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, geological_era, summary, wikipedia_url, image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at";
+    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, geological_era, wikidata_id, weight_kg, length_cm, wingspan_cm, lifespan_years, top_speed_kmh, summary, wikipedia_url, image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at";
 
 const SELECT_SPECIES_COLUMNS_ALIASED: &str =
-    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.geological_era, si.summary, si.wikipedia_url, si.image_url, si.image_license, si.image_credit, si.image_source, si.image_commercial_ok, si.source, si.updated_at";
+    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.geological_era, si.wikidata_id, si.weight_kg, si.length_cm, si.wingspan_cm, si.lifespan_years, si.top_speed_kmh, si.summary, si.wikipedia_url, si.image_url, si.image_license, si.image_credit, si.image_source, si.image_commercial_ok, si.source, si.updated_at";
 
 fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>) -> bool {
     let Some(f) = filters else {
@@ -3223,6 +3283,12 @@ pub async fn search_inat_autocomplete(
             continents: None,
             is_extinct: false,
             geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
             summary: None,
             wikipedia_url: None,
             image_url: None,
@@ -3252,6 +3318,12 @@ pub async fn search_inat_autocomplete(
             popularity_score: popularity,
             is_extinct: false,
             geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
             summary: None,
             wikipedia_url: None,
             image_url: None,
@@ -3620,6 +3692,12 @@ mod tests {
                 continents: Some("Africa".into()),
                 is_extinct: false,
                 geological_era: None,
+                wikidata_id: Some("Q140".into()),
+                weight_kg: Some(188.0),
+                length_cm: Some(250.0),
+                wingspan_cm: None,
+                lifespan_years: Some(14.0),
+                top_speed_kmh: Some(80.0),
                 summary: Some("Large social felid of African savannahs.".into()),
                 wikipedia_url: Some("https://en.wikipedia.org/wiki/Lion".into()),
                 image_url: Some("https://example.org/lion_medium.jpg".into()),
@@ -3702,6 +3780,12 @@ mod tests {
             continents: Some("Oceans".into()),
             is_extinct: false,
             geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
             summary: None,
             wikipedia_url: None,
             image_url: None,
