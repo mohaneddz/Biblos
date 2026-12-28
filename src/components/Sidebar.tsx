@@ -33,7 +33,7 @@ export function Sidebar({
 }) {
   return (
     <aside className="sidebar-shell border-b border-white/6 px-3 py-4 sm:px-4 sm:py-5 lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
-      <div className="flex max-w-3xl flex-col gap-4 lg:h-full lg:max-w-none lg:gap-6">
+      <div className="flex w-full flex-col gap-4 lg:h-full lg:gap-6">
         <div className={`flex items-center gap-3 ${collapsed ? "justify-center" : "px-1 sm:gap-4 sm:px-3"}`}>
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-app-accent/20 bg-app-accent/6 text-app-accent sm:h-14 sm:w-14">
             <TreeLogoIcon className="h-7 w-7 sm:h-8 sm:w-8" />

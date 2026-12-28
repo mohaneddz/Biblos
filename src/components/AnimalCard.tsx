@@ -165,7 +165,7 @@ export function AnimalCard({ animal }: AnimalCardProps) {
         <div className="relative h-[13rem] overflow-hidden border-b border-white/8">
           <SpeciesImage
             animal={animal}
-            imageUrl={selectedImage}
+            imageUrl={selectedImage ?? animal.heroImage ?? animal.images[0] ?? null}
             className="h-full w-full"
             fitClassName="h-full w-full object-cover transition duration-500"
           />

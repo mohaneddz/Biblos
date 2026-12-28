@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
-import { getNodeCoverData } from "../data/classCovers";
 import type { Animal } from "../types/animal";
 import {
   AmphibianIcon,
@@ -98,10 +97,6 @@ export function SpeciesImage({
     setExhausted(false);
   }, [animal.id, imageUrl]);
 
-  const coverData = getNodeCoverData(
-    animal.classification?.className || animal.classification?.kingdom || animal.classification?.order
-  );
-
   const realImages = [
     ...(imageUrl ? [imageUrl] : []),
     ...(animal.heroImage ? [animal.heroImage] : []),
@@ -131,9 +126,11 @@ export function SpeciesImage({
   return (
     <div ref={containerRef} className={containerClass}>
       {isPlaceholder ? (
-        <div className={`flex flex-col items-center justify-center gap-2 bg-gradient-to-br ${coverData.gradient} ${fitClassName}`}>
-          <FallbackIcon className="h-10 w-10 text-white/30" />
-          <span className="text-[10px] uppercase tracking-[0.18em] text-white/40">
+        <div
+          className={`flex flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_28%_20%,rgba(221,191,135,0.12),transparent_58%),radial-gradient(circle_at_82%_88%,rgba(110,171,99,0.09),transparent_55%),linear-gradient(160deg,#0f1712_0%,#090e0b_55%,#070a08_100%)] ${fitClassName}`}
+        >
+          <FallbackIcon className="h-10 w-10 text-app-accent/35" />
+          <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-app-muted/55">
             {animal.classification?.className || "Animalia"}
           </span>
         </div>
