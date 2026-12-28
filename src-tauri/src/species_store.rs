@@ -3890,6 +3890,11 @@ mod tests {
         }
         let conn = open_connection(&seed_path).unwrap();
 
+        let animals_filter = SearchFilters {
+            realm: Some("Animals".into()),
+            ..Default::default()
+        };
+
         for (query, expected_top) in [
             ("shark", "Shark"),
             ("cat", "Domestic Cat"),
@@ -3906,7 +3911,7 @@ mod tests {
             ("tyranosaurus", "Tyrannosaurus"),
         ] {
             let start = std::time::Instant::now();
-            let (hits, total) = local_fts_search(&conn, query, 8, 0, None).unwrap();
+            let (hits, total) = local_fts_search(&conn, query, 8, 0, Some(&animals_filter)).unwrap();
             let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
             let top5: Vec<String> = hits
                 .iter()
@@ -3920,7 +3925,7 @@ mod tests {
                     )
                 })
                 .collect();
-            println!("[smoke] '{query}' ({total} hits in {elapsed_ms:.2}ms): {top5:?}");
+            println!("[smoke:Animals] '{query}' ({total} hits in {elapsed_ms:.2}ms): {top5:?}");
             assert!(!hits.is_empty(), "Expected hits for '{query}'");
             let first_label = hits[0]
                 .common_name
@@ -3929,6 +3934,26 @@ mod tests {
             assert!(
                 first_label.to_lowercase().contains(&expected_top.to_lowercase()),
                 "Expected top hit for '{query}' to contain '{expected_top}', got '{first_label}'"
+            );
+        }
+
+        // Verify multi-realm updates (Plants, Fungi, Deep Sea, Microcosmos)
+        let realm_checks: Vec<(SearchFilters, &str, &str)> = vec![
+            (SearchFilters { realm: Some("Plants".into()), ..Default::default() }, "venus flytrap", "Venus Flytrap"),
+            (SearchFilters { realm: Some("Plants".into()), ..Default::default() }, "sequoia", "Sequoia"),
+            (SearchFilters { realm: Some("Fungi".into()), ..Default::default() }, "chanterelle", "Chanterelle"),
+            (SearchFilters { realm: Some("Fungi".into()), ..Default::default() }, "fly agaric", "Fly Agaric"),
+            (SearchFilters { deep_sea_only: Some(true), ..Default::default() }, "squid", "Giant Squid"),
+            (SearchFilters { realm: Some("Microcosmos".into()), ..Default::default() }, "tardigrade", "Water Bear"),
+        ];
+        for (flt, q, expected) in realm_checks {
+            let (hits, total) = local_fts_search(&conn, q, 5, 0, Some(&flt)).unwrap();
+            assert!(!hits.is_empty(), "Expected multi-realm hits for '{q}'");
+            let first = hits[0].common_name.as_deref().unwrap_or(&hits[0].canonical_name);
+            println!("[smoke:Realm] '{q}' ({total} hits) -> #1: {first} ({})", hits[0].canonical_name);
+            assert!(
+                first.to_lowercase().contains(&expected.to_lowercase()),
+                "Expected top hit for '{q}' to contain '{expected}', got '{first}'"
             );
         }
     }

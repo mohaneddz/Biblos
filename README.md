@@ -21,13 +21,13 @@ Biblos is a Tauri desktop application for exploring species, ecosystems, taxonom
 
 ## Features
 
-- Explore a clean, deduplicated **10,136-species Animalia** local SQLite + FTS5 index, ecosystems, and the tree of life
-- Fast local-only species search ranked by match tier and global popularity, with server-side filtering and pagination (online GBIF/iNaturalist lookup runs only when clicked)
-- Checked medium-size cover photos stored per species with explicit open licenses and photographer credit (preferring life photos and paleoart reconstructions; rejecting skeletons, museum specimens, diagrams, and text scans)
-- Includes 843 verified extinct and prehistoric species (dinosaurs, pterosaurs, marine reptiles, Ice Age mammals)
+- Explore a clean, deduplicated **20,436-species Book of Life** local SQLite + FTS5 index across **Animals** (10,891), **Plants** (5,210), **Fungi** (2,508), **Deep Sea** (829 tagged), **Prehistoric** (843 extinct), and **Microcosmos** (1,827)
+- Fast local-only species search with a clean **Realm Switcher**, ranked by match tier, phonetic typo tolerance, and global popularity, with server-side filtering and pagination (online GBIF/iNaturalist lookup runs only when clicked)
+- **18,184 checked medium-size photos (89.0%)** stored per species with explicit open licenses, photographer credits, and a commercial-safe flag (preferring life photos and paleoart reconstructions; rejecting skeletons, museum specimens, diagrams, and text scans)
+- Enriched with **Wikidata Q-IDs (97.0%)**, official IUCN statuses, quantitative physical traits (weight, length, wingspan, lifespan, top speed), **Wikipedia summaries & URLs**, and prehistoric geological eras
 - Personal collections, bookmarks, favorites, and custom folders
-- AI Naturalist workspace and side-by-side species comparison
-- Reproducible Python catalog rebuild (`scripts/rebuild_catalog.py`) and Hugging Face / Kaggle dataset exporter (`scripts/export_dataset.py`)
+- AI Naturalist workspace (with live Groq & YouTube API key test buttons in Settings) and side-by-side species comparison
+- Reproducible Python multi-realm catalog rebuild (`scripts/rebuild_catalog.py`) and Hugging Face / Kaggle dataset exporter (`scripts/export_dataset.py`)
 
 ---
 

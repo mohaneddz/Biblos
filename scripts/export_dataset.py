@@ -94,11 +94,15 @@ def export_dataset() -> None:
 
     license_counts: dict[str, int] = {}
     class_counts: dict[str, int] = {}
+    realm_counts: dict[str, int] = {}
+    deep_sea = sum(1 for r in rows if r["depth_zone"])
     for r in rows:
         lic = r["image_license"] or "(no image)"
         license_counts[lic] = license_counts.get(lic, 0) + 1
         cls = r["class_name"] or "Unknown"
         class_counts[cls] = class_counts.get(cls, 0) + 1
+        rlm = r["realm"] or "Animals"
+        realm_counts[rlm] = realm_counts.get(rlm, 0) + 1
 
     # 1. Write CSV
     csv_path = EXPORT_DIR / "biblos_animals.csv"
@@ -124,6 +128,10 @@ def export_dataset() -> None:
             f.write(json.dumps(d, ensure_ascii=False) + "\n")
 
     # 3. Write Dataset Card README.md
+    realms_md = "\n".join(
+        f"| {rlm} | {cnt:,} |"
+        for rlm, cnt in sorted(realm_counts.items(), key=lambda x: -x[1])
+    )
     top_classes_md = "\n".join(
         f"| {cls} | {cnt:,} |"
         for cls, cnt in sorted(class_counts.items(), key=lambda x: -x[1])[:15]
@@ -147,18 +155,24 @@ tags:
   - inaturalist
   - pbdb
   - paleontology
-pretty_name: Biblos Animalia Catalog
+pretty_name: Biblos Book of Life Catalog
 size_categories:
-  - 1K<n<10K
+  - 10K<n<100K
 ---
 
-# Biblos Animalia Catalog
+# Biblos Book of Life Catalog
 
-A clean, deduplicated, animals-only (`kingdom = Animalia`) species dataset built for the [Biblos](https://github.com/mohaneddz/Biblos) biodiversity explorer.
+A clean, deduplicated, multi-kingdom species dataset spanning **Animals**, **Plants**, **Fungi**, **Deep Sea**, **Prehistoric/Extinct**, and **Microcosmos** built for the [Biblos](https://github.com/mohaneddz/Biblos) biodiversity explorer.
 
 - **Total unique species:** {total:,} (strictly one row per canonical Latin binomial)
-- **Extant species:** {total - extinct:,}
+- **Deep Sea tagged species:** {deep_sea:,} (with ocean depth zones)
 - **Extinct / prehistoric species:** {extinct:,} ({extinct_img:,} with checked life reconstructions, {extinct_era:,} with geological era)
+
+## Realm Breakdown
+
+| Realm | Species |
+| --- | ---: |
+{realms_md}
 - **Rows with Wikipedia articles & summaries:** {with_wiki:,} ({100.0 * with_wiki / max(1, total):.1f}%)
 - **Rows linked to Wikidata (`Q`-ID):** {with_wd:,} ({100.0 * with_wd / max(1, total):.1f}%) — **{with_traits:,}** with quantitative physical traits (weight, length, wingspan, lifespan, or top speed)
 - **Rows with checked medium-size photo links:** {with_img:,} ({100.0 * with_img / max(1, total):.1f}%) — **{comm_img:,}** commercial-safe (`image_commercial_ok = true`)
