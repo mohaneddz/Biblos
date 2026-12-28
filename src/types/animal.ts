@@ -68,6 +68,8 @@ export type Animal = {
   imageSource?: string | null;
   imageCommercialOk?: boolean;
   isExtinct?: boolean;
+  realm?: string | null;
+  depthZone?: string | null;
   geologicalEra?: string | null;
   has3DModel: boolean;
   sourceUrls?: string[];

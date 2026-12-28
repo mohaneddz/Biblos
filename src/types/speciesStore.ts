@@ -7,6 +7,7 @@ export type SpeciesSearchHit = {
   canonical_name: string;
   common_name: string | null;
   rank: string;
+  realm?: string | null;
   kingdom: string | null;
   phylum: string | null;
   class_name: string | null;
@@ -28,6 +29,8 @@ export type SpeciesSearchHit = {
   popularity_score?: number;
   /** True for extinct / prehistoric fauna */
   is_extinct?: boolean;
+  /** Ocean depth zone for deep-sea / Abyssal species */
+  depth_zone?: string | null;
   /** Geological era for extinct / prehistoric fauna */
   geological_era?: string | null;
   /** Wikidata entity Q-ID */
@@ -79,6 +82,7 @@ export type StructuredFilters = {
 };
 
 export type LocalSearchFilters = {
+  realm?: string;
   kingdom?: string;
   phylum?: string;
   className?: string;
@@ -92,6 +96,9 @@ export type LocalSearchFilters = {
   activityPattern?: string;
   conservationStatus?: string;
   continent?: string;
+  depthZone?: string;
+  extinctOnly?: boolean;
+  deepSeaOnly?: boolean;
 };
 
 export type SearchResponse = {

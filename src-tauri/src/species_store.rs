@@ -34,6 +34,8 @@ pub struct SpeciesSearchHit {
     pub canonical_name: String,
     pub common_name: Option<String>,
     pub rank: String,
+    #[serde(default)]
+    pub realm: Option<String>,
     pub kingdom: Option<String>,
     pub phylum: Option<String>,
     pub class_name: Option<String>,
@@ -57,6 +59,9 @@ pub struct SpeciesSearchHit {
     /// Whether the species is extinct / prehistoric
     #[serde(default)]
     pub is_extinct: bool,
+    /// Ocean depth zone for deep-sea / Abyssal species
+    #[serde(default)]
+    pub depth_zone: Option<String>,
     /// Geological era for extinct/prehistoric species (e.g. Late Cretaceous)
     #[serde(default)]
     pub geological_era: Option<String>,
@@ -110,6 +115,7 @@ pub struct SpeciesSearchHit {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchFilters {
+    pub realm: Option<String>,
     pub kingdom: Option<String>,
     pub phylum: Option<String>,
     pub class_name: Option<String>,
@@ -123,6 +129,9 @@ pub struct SearchFilters {
     pub activity_pattern: Option<String>,
     pub conservation_status: Option<String>,
     pub continent: Option<String>,
+    pub depth_zone: Option<String>,
+    pub extinct_only: Option<bool>,
+    pub deep_sea_only: Option<bool>,
 }
 
 /// Result type for the `parse_query_to_filters` command.
@@ -320,6 +329,7 @@ struct IndexRecord {
     observations_count: i64,
     popularity_score: f64,
     rank: String,
+    realm: Option<String>,
     kingdom: Option<String>,
     phylum: Option<String>,
     class_name: Option<String>,
@@ -332,6 +342,7 @@ struct IndexRecord {
     conservation_status: Option<String>,
     continents: Option<String>,
     is_extinct: bool,
+    depth_zone: Option<String>,
     geological_era: Option<String>,
     wikidata_id: Option<String>,
     weight_kg: Option<f64>,
@@ -440,6 +451,8 @@ fn open_connection(path: &Path) -> Result<Connection> {
         "ALTER TABLE species_index ADD COLUMN activity_pattern TEXT",
         "ALTER TABLE species_index ADD COLUMN conservation_status TEXT",
         "ALTER TABLE species_index ADD COLUMN continents TEXT",
+        "ALTER TABLE species_index ADD COLUMN realm TEXT DEFAULT 'Animals'",
+        "ALTER TABLE species_index ADD COLUMN depth_zone TEXT",
         "ALTER TABLE species_index ADD COLUMN is_extinct INTEGER DEFAULT 0",
         "ALTER TABLE species_index ADD COLUMN geological_era TEXT",
         "ALTER TABLE species_index ADD COLUMN wikidata_id TEXT",
@@ -866,6 +879,7 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRecord> {
             .flatten()
             .unwrap_or(0.0),
         rank: row.get("rank")?,
+        realm: row.get("realm").ok().flatten(),
         kingdom: row.get("kingdom")?,
         phylum: row.get("phylum")?,
         class_name: row.get("class_name")?,
@@ -883,6 +897,7 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRecord> {
             .flatten()
             .unwrap_or(0)
             != 0,
+        depth_zone: row.get("depth_zone").ok().flatten(),
         geological_era: row.get("geological_era").ok().flatten(),
         wikidata_id: row.get("wikidata_id").ok().flatten(),
         weight_kg: row.get("weight_kg").ok().flatten(),
@@ -924,6 +939,7 @@ fn to_search_hit(
         observations_count: record.observations_count,
         popularity_score: record.popularity_score,
         is_extinct: record.is_extinct,
+        depth_zone: record.depth_zone,
         geological_era: record.geological_era,
         wikidata_id: record.wikidata_id,
         weight_kg: record.weight_kg,
@@ -939,6 +955,7 @@ fn to_search_hit(
         image_source: record.image_source,
         image_commercial_ok: record.image_commercial_ok,
         rank: record.rank,
+        realm: record.realm,
         kingdom: record.kingdom,
         phylum: record.phylum,
         class_name: record.class_name,
@@ -1144,6 +1161,7 @@ fn gbif_item_to_record(
         observations_count: 0,
         popularity_score: 0.0,
         rank: item.rank.clone().unwrap_or_else(|| "SPECIES".into()),
+        realm: Some("Animals".into()),
         kingdom: item.kingdom.clone(),
         phylum: item.phylum.clone(),
         class_name: item.class_name.clone(),
@@ -1156,6 +1174,7 @@ fn gbif_item_to_record(
         conservation_status: None,
         continents: None,
         is_extinct: false,
+        depth_zone: None,
         geological_era: None,
         wikidata_id: None,
         weight_kg: None,
@@ -1462,6 +1481,7 @@ async fn seed_fossils(
             observations_count: 0,
             popularity_score: 0.0,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: gbif_data
                 .get("kingdom")
                 .and_then(|v| v.as_str())
@@ -1510,6 +1530,7 @@ async fn seed_fossils(
             conservation_status: Some("Extinct".into()),
             continents: None,
             is_extinct: true,
+            depth_zone: None,
             geological_era: None,
             wikidata_id: None,
             weight_kg: None,
@@ -1840,6 +1861,7 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 observations_count: taxon.observations_count.unwrap_or(0),
                 popularity_score: popularity,
                 rank: "SPECIES".into(),
+                realm: Some("Animals".into()),
                 kingdom: gbif_data
                     .get("kingdom")
                     .and_then(|v| v.as_str())
@@ -1867,6 +1889,7 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 conservation_status: None,
                 continents: None,
                 is_extinct: false,
+                depth_zone: None,
                 geological_era: None,
                 wikidata_id: None,
                 weight_kg: None,
@@ -1989,10 +2012,10 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
 }
 
 const SELECT_SPECIES_COLUMNS: &str =
-    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, geological_era, wikidata_id, weight_kg, length_cm, wingspan_cm, lifespan_years, top_speed_kmh, summary, wikipedia_url, image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at";
+    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, realm, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, depth_zone, geological_era, wikidata_id, weight_kg, length_cm, wingspan_cm, lifespan_years, top_speed_kmh, summary, wikipedia_url, image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at";
 
 const SELECT_SPECIES_COLUMNS_ALIASED: &str =
-    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.geological_era, si.wikidata_id, si.weight_kg, si.length_cm, si.wingspan_cm, si.lifespan_years, si.top_speed_kmh, si.summary, si.wikipedia_url, si.image_url, si.image_license, si.image_credit, si.image_source, si.image_commercial_ok, si.source, si.updated_at";
+    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.realm, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.depth_zone, si.geological_era, si.wikidata_id, si.weight_kg, si.length_cm, si.wingspan_cm, si.lifespan_years, si.top_speed_kmh, si.summary, si.wikipedia_url, si.image_url, si.image_license, si.image_credit, si.image_source, si.image_commercial_ok, si.source, si.updated_at";
 
 fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>) -> bool {
     let Some(f) = filters else {
@@ -2015,6 +2038,20 @@ fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>)
         }
     };
 
+    if let Some(ref want_realm) = f.realm.as_deref().map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("All")) {
+        if !record.realm.as_deref().unwrap_or("Animals").eq_ignore_ascii_case(want_realm) {
+            return false;
+        }
+    }
+    if f.extinct_only == Some(true) && !record.is_extinct {
+        return false;
+    }
+    if f.deep_sea_only == Some(true) && record.depth_zone.is_none() {
+        return false;
+    }
+    if !eq_ci(record.depth_zone.as_deref(), &f.depth_zone) {
+        return false;
+    }
     if !eq_ci(record.kingdom.as_deref(), &f.kingdom) {
         return false;
     }
@@ -2099,6 +2136,17 @@ fn build_filter_sql_clauses(
         }
     }
 
+    if let Some(r) = f.realm.as_deref().map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("All")) {
+        clauses.push(format!("lower(coalesce({prefix}realm, 'Animals')) = lower(?)"));
+        binds.push(r.to_string());
+    }
+    if f.extinct_only == Some(true) {
+        clauses.push(format!("coalesce({prefix}is_extinct, 0) = 1"));
+    }
+    if f.deep_sea_only == Some(true) {
+        clauses.push(format!("{prefix}depth_zone IS NOT NULL AND trim({prefix}depth_zone) != ''"));
+    }
+    push_eq(&mut clauses, &mut binds, prefix, "depth_zone", &f.depth_zone);
     push_eq(&mut clauses, &mut binds, prefix, "kingdom", &f.kingdom);
     push_eq(&mut clauses, &mut binds, prefix, "phylum", &f.phylum);
     push_eq(&mut clauses, &mut binds, prefix, "class_name", &f.class_name);
@@ -3252,6 +3300,7 @@ pub async fn search_inat_autocomplete(
             observations_count: taxon.observations_count.unwrap_or(0),
             popularity_score: popularity,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: gbif_data
                 .get("kingdom")
                 .and_then(|v| v.as_str())
@@ -3282,6 +3331,7 @@ pub async fn search_inat_autocomplete(
             conservation_status: None,
             continents: None,
             is_extinct: false,
+            depth_zone: None,
             geological_era: None,
             wikidata_id: None,
             weight_kg: None,
@@ -3317,6 +3367,7 @@ pub async fn search_inat_autocomplete(
             observations_count: record.observations_count,
             popularity_score: popularity,
             is_extinct: false,
+            depth_zone: None,
             geological_era: None,
             wikidata_id: None,
             weight_kg: None,
@@ -3332,6 +3383,7 @@ pub async fn search_inat_autocomplete(
             image_source: None,
             image_commercial_ok: false,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: record.kingdom,
             phylum: record.phylum,
             class_name: record.class_name,
@@ -3679,6 +3731,7 @@ mod tests {
                 observations_count: 15000,
                 popularity_score: 0.95,
                 rank: "SPECIES".into(),
+                realm: Some("Animals".into()),
                 kingdom: Some("Animalia".into()),
                 phylum: Some("Chordata".into()),
                 class_name: Some("Mammalia".into()),
@@ -3691,6 +3744,7 @@ mod tests {
                 conservation_status: Some("Vulnerable".into()),
                 continents: Some("Africa".into()),
                 is_extinct: false,
+                depth_zone: None,
                 geological_era: None,
                 wikidata_id: Some("Q140".into()),
                 weight_kg: Some(188.0),
@@ -3767,6 +3821,7 @@ mod tests {
             observations_count: (pop * 100_000.0) as i64,
             popularity_score: pop,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: Some("Animalia".into()),
             phylum: Some("Chordata".into()),
             class_name: Some(class_name.into()),
@@ -3779,6 +3834,7 @@ mod tests {
             conservation_status: Some("Least Concern".into()),
             continents: Some("Oceans".into()),
             is_extinct: false,
+            depth_zone: None,
             geological_era: None,
             wikidata_id: None,
             weight_kg: None,

@@ -204,6 +204,8 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     imageSource: hit.image_source ?? null,
     imageCommercialOk: Boolean(hit.image_commercial_ok),
     isExtinct: Boolean(hit.is_extinct),
+    realm: hit.realm ?? "Animals",
+    depthZone: hit.depth_zone ?? null,
     geologicalEra: hit.geological_era ?? null,
     has3DModel: false,
     sourceUrls: hit.wikipedia_url ? [hit.wikipedia_url] : [],
@@ -242,7 +244,9 @@ export async function searchSpeciesLocal(
 
   const cleanFilters = filters
     ? Object.fromEntries(
-        Object.entries(filters).filter(([, v]) => typeof v === "string" && v.trim().length > 0),
+        Object.entries(filters).filter(([, v]) =>
+          typeof v === "boolean" ? v : typeof v === "string" && v.trim().length > 0,
+        ),
       )
     : undefined;
   const hasFilters = cleanFilters && Object.keys(cleanFilters).length > 0;

@@ -26,6 +26,16 @@ import { PageHeader } from "../components/PageHeader";
 
 const PAGE_SIZE = 36;
 
+const REALM_TABS = [
+  { id: "Animals", label: "Animals" },
+  { id: "Plants", label: "Plants" },
+  { id: "Fungi", label: "Fungi" },
+  { id: "DeepSea", label: "Deep Sea" },
+  { id: "Prehistoric", label: "Prehistoric" },
+  { id: "Microcosmos", label: "Microcosmos" },
+  { id: "All", label: "All Life" },
+] as const;
+
 function unique<T>(items: T[]) {
   return [...new Set(items)].sort();
 }
@@ -49,6 +59,7 @@ export default function Species() {
   // Memoize filters from URL searchParams so identity is stable across renders
   const filters = useMemo(
     () => ({
+      realm: searchParams.get("realm") ?? (searchParams.get("kingdom") ? "All" : "Animals"),
       query: searchParams.get("q") ?? "",
       className: searchParams.get("class") ?? "",
       kingdom: searchParams.get("kingdom") ?? "",
@@ -71,8 +82,8 @@ export default function Species() {
     [searchParams],
   );
 
-  const localFilters: LocalSearchFilters = useMemo(
-    () => ({
+  const localFilters: LocalSearchFilters = useMemo(() => {
+    const base: LocalSearchFilters = {
       kingdom: filters.kingdom || undefined,
       phylum: filters.phylum || undefined,
       className: filters.className || undefined,
@@ -86,9 +97,16 @@ export default function Species() {
       activityPattern: filters.activityPattern || undefined,
       conservationStatus: filters.conservationStatus || undefined,
       continent: filters.continent || undefined,
-    }),
-    [filters],
-  );
+    };
+    if (filters.realm === "Prehistoric") {
+      base.extinctOnly = true;
+    } else if (filters.realm === "DeepSea") {
+      base.deepSeaOnly = true;
+    } else if (filters.realm && filters.realm !== "All") {
+      base.realm = filters.realm;
+    }
+    return base;
+  }, [filters]);
 
   useEffect(() => {
     setQueryDraft(filters.query);
@@ -230,6 +248,10 @@ export default function Species() {
         "Insectivore",
         "Piscivore",
         "Frugivore",
+        "Filter Feeder",
+        "Detritivore",
+        "Photosynthetic",
+        "Saprotrophic",
       ]),
     [],
   );
@@ -331,11 +353,41 @@ export default function Species() {
     <div className="page-frame">
       <PageHeader
         title="Species Directory"
-        description="Search the local Animalia index by name, taxonomy, ecology, geography, and status. Online GBIF lookup runs only when requested."
+        description="Search the local Book of Life across Animals, Plants, Fungi, Deep Sea, Prehistoric, and Microcosmos. Online GBIF lookup runs only when requested."
         storageKey="species"
       />
 
       <section className="page-card rounded-[1.75rem] p-6 mt-4">
+        <div className="flex flex-wrap items-center gap-2 pb-4 mb-4 border-b border-white/8">
+          {REALM_TABS.map((tab) => {
+            const active = filters.realm === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  if (tab.id === "Animals") {
+                    next.delete("realm");
+                  } else {
+                    next.set("realm", tab.id);
+                  }
+                  next.delete("kingdom");
+                  next.delete("class");
+                  setSearchParams(next);
+                }}
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  active
+                    ? "border-app-accent/70 bg-app-accent/15 text-app-accent shadow-[0_0_12px_rgba(221,191,135,0.16)]"
+                    : "border-white/8 bg-white/[0.02] text-app-muted hover:border-white/20 hover:text-app-text"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="tag-chip">

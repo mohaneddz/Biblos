@@ -38,6 +38,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from realm_harvesters import (
+    DEEP_SEA_CLADE_TARGETS,
+    FUNGI_CLADE_TARGETS,
+    ICONIC_DEEP_SEA,
+    ICONIC_FUNGI,
+    ICONIC_MICROCOSMOS,
+    ICONIC_PLANTS,
+    MICROCOSMOS_CLADE_TARGETS,
+    PLANT_CLADE_TARGETS,
+    fetch_inat_realm_clades,
+)
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = REPO_ROOT / "scripts" / "cache"
@@ -1188,11 +1200,15 @@ def load_existing_gbif_lookup() -> dict[str, dict]:
     return lookup
 
 
-def match_gbif_backbone(canonical: str) -> dict | None:
+VALID_KINGDOMS = {"Animalia", "Plantae", "Fungi", "Chromista", "Protozoa", "Bacteria", "Archaea"}
+
+
+def match_gbif_backbone(canonical: str, kingdom_hint: str | None = "Animalia") -> dict | None:
     """Resolve official GBIF Backbone Taxonomy metadata (CC BY 4.0)."""
+    kingdom_param = f"&kingdom={urllib.parse.quote(kingdom_hint)}" if kingdom_hint else ""
     url = (
         f"https://api.gbif.org/v1/species/match?"
-        f"name={urllib.parse.quote(canonical)}&kingdom=Animalia&strict=true"
+        f"name={urllib.parse.quote(canonical)}{kingdom_param}&strict=true"
     )
     data = http_get_json(url, timeout=15)
     if not isinstance(data, dict):
@@ -1200,7 +1216,10 @@ def match_gbif_backbone(canonical: str) -> dict | None:
     match_type = (data.get("matchType") or "NONE").upper()
     if match_type in ("NONE", "HIGHERRANK"):
         return None
-    if (data.get("kingdom") or "").lower() != "animalia":
+    kingdom = (data.get("kingdom") or "").strip()
+    if kingdom not in VALID_KINGDOMS:
+        return None
+    if kingdom_hint and kingdom.lower() != kingdom_hint.lower():
         return None
     usage_key = data.get("usageKey")
     if not isinstance(usage_key, int) or usage_key <= 1:
@@ -1212,6 +1231,7 @@ def match_gbif_backbone(canonical: str) -> dict | None:
         "gbif_taxon_key": usage_key,
         "scientific_name": data.get("scientificName") or canonical,
         "canonical_name": extract_canonical_binomial(data.get("canonicalName")) or canonical,
+        "kingdom": kingdom,
         "phylum": data.get("phylum"),
         "class_name": data.get("class"),
         "order_name": data.get("order"),
@@ -1220,19 +1240,26 @@ def match_gbif_backbone(canonical: str) -> dict | None:
     }
 
 
-def resolve_gbif_batch(names: list[str], existing_lookup: dict[str, dict]) -> dict[str, dict]:
+def resolve_gbif_batch(
+    name_kingdom_pairs: list[tuple[str, str | None]],
+    existing_lookup: dict[str, dict],
+) -> dict[str, dict]:
     """Resolve missing GBIF Backbone records concurrently with local cache."""
     cache_path = CACHE_DIR / "gbif_match_cache.json"
     cache: dict[str, dict | None] = {}
     if cache_path.exists():
         cache = json.loads(cache_path.read_text(encoding="utf-8"))
 
-    to_fetch = [n for n in names if n.lower() not in existing_lookup and n.lower() not in cache]
+    to_fetch = [
+        (n, kh)
+        for (n, kh) in name_kingdom_pairs
+        if n.lower() not in existing_lookup and n.lower() not in cache
+    ]
     if to_fetch:
         print(f"[GBIF] Matching {len(to_fetch)} species against GBIF Backbone (8 workers)...")
         done = 0
         with ThreadPoolExecutor(max_workers=8) as pool:
-            futures = {pool.submit(match_gbif_backbone, n): n for n in to_fetch}
+            futures = {pool.submit(match_gbif_backbone, n, kh): n for (n, kh) in to_fetch}
             for fut in as_completed(futures):
                 n = futures[fut]
                 try:
@@ -1321,6 +1348,7 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           observations_count INTEGER DEFAULT 0,
           popularity_score REAL DEFAULT 0.0,
           rank TEXT NOT NULL DEFAULT 'SPECIES',
+          realm TEXT NOT NULL DEFAULT 'Animals',
           kingdom TEXT NOT NULL DEFAULT 'Animalia',
           phylum TEXT,
           class_name TEXT,
@@ -1333,6 +1361,7 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
           conservation_status TEXT,
           continents TEXT,
           is_extinct INTEGER DEFAULT 0,
+          depth_zone TEXT,
           geological_era TEXT,
           wikidata_id TEXT,
           weight_kg REAL,
@@ -1358,6 +1387,9 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
         );
 
         CREATE INDEX idx_species_popularity ON species_index(popularity_score DESC, common_name ASC);
+        CREATE INDEX idx_species_realm ON species_index(realm, popularity_score DESC);
+        CREATE INDEX idx_species_kingdom ON species_index(kingdom);
+        CREATE INDEX idx_species_depth_zone ON species_index(depth_zone);
         CREATE INDEX idx_species_class ON species_index(class_name);
         CREATE INDEX idx_species_status ON species_index(conservation_status);
         CREATE INDEX idx_species_extinct ON species_index(is_extinct);
@@ -1399,20 +1431,20 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
         """
         INSERT INTO species_index (
           id, gbif_taxon_key, scientific_name, canonical_name, common_name, aliases,
-          inat_taxon_id, observations_count, popularity_score, rank, kingdom,
+          inat_taxon_id, observations_count, popularity_score, rank, realm, kingdom,
           phylum, class_name, order_name, family, genus,
           habitat, diet, activity_pattern, conservation_status, continents,
-          is_extinct, geological_era, wikidata_id,
+          is_extinct, depth_zone, geological_era, wikidata_id,
           weight_kg, length_cm, wingspan_cm, lifespan_years, top_speed_kmh,
           summary, wikipedia_url,
           image_url, image_license, image_credit, image_source, image_commercial_ok,
           source, updated_at
         ) VALUES (
           :id, :gbif_taxon_key, :scientific_name, :canonical_name, :common_name, :aliases,
-          :inat_taxon_id, :observations_count, :popularity_score, :rank, :kingdom,
+          :inat_taxon_id, :observations_count, :popularity_score, :rank, :realm, :kingdom,
           :phylum, :class_name, :order_name, :family, :genus,
           :habitat, :diet, :activity_pattern, :conservation_status, :continents,
-          :is_extinct, :geological_era, :wikidata_id,
+          :is_extinct, :depth_zone, :geological_era, :wikidata_id,
           :weight_kg, :length_cm, :wingspan_cm, :lifespan_years, :top_speed_kmh,
           :summary, :wikipedia_url,
           :image_url, :image_license, :image_credit, :image_source, :image_commercial_ok,
@@ -1427,7 +1459,9 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     # Integrity assertions
     total_rows = cur.execute("SELECT COUNT(*) FROM species_index").fetchone()[0]
     fts_rows = cur.execute("SELECT COUNT(*) FROM species_index_fts").fetchone()[0]
-    non_animal = cur.execute("SELECT COUNT(*) FROM species_index WHERE kingdom != 'Animalia'").fetchone()[0]
+    invalid_kingdom = cur.execute(
+        "SELECT COUNT(*) FROM species_index WHERE kingdom NOT IN ('Animalia','Plantae','Fungi','Chromista','Protozoa','Bacteria','Archaea')"
+    ).fetchone()[0]
     missing_eco = cur.execute(
         "SELECT COUNT(*) FROM species_index WHERE habitat IS NULL OR trim(habitat)='' OR diet IS NULL OR trim(diet)=''"
     ).fetchone()[0]
@@ -1442,9 +1476,11 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     extinct_total = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1").fetchone()[0]
     extinct_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND image_url IS NOT NULL").fetchone()[0]
     extinct_era = cur.execute("SELECT COUNT(*) FROM species_index WHERE is_extinct = 1 AND geological_era IS NOT NULL").fetchone()[0]
+    deep_sea_total = cur.execute("SELECT COUNT(*) FROM species_index WHERE depth_zone IS NOT NULL").fetchone()[0]
+    realm_breakdown = cur.execute("SELECT realm, COUNT(*) FROM species_index GROUP BY realm ORDER BY COUNT(*) DESC").fetchall()
 
     assert total_rows == fts_rows, f"FTS mismatch: {total_rows} != {fts_rows}"
-    assert non_animal == 0, f"Found {non_animal} non-Animalia rows!"
+    assert invalid_kingdom == 0, f"Found {invalid_kingdom} invalid kingdom rows!"
     assert missing_eco == 0, f"Found {missing_eco} rows missing habitat/diet!"
 
     cur.execute("VACUUM")
@@ -1452,16 +1488,23 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
 
     shutil.move(str(tmp_path), str(out_path))
     print(f"\n[OK] Built {out_path} ({out_path.stat().st_size / 1_048_576:.2f} MB)")
-    print(f"     Total Animalia species : {total_rows}")
+    print(f"     Total Life species     : {total_rows} | Realms: {dict(realm_breakdown)}")
     print(f"     FTS5 indexed rows      : {fts_rows} (100% synced)")
     print(f"     With summary           : {with_sum} ({100.0 * with_sum / max(1, total_rows):.1f}%)")
     print(f"     With Wikipedia URL     : {with_wiki} ({100.0 * with_wiki / max(1, total_rows):.1f}%)")
     print(f"     With Wikidata Q-ID     : {with_wd} ({100.0 * with_wd / max(1, total_rows):.1f}%, {with_traits} with physical traits)")
     print(f"     With checked photo     : {with_img} ({100.0 * with_img / max(1, total_rows):.1f}%, {comm_img} commercial-safe)")
+    print(f"     Deep Sea tagged        : {deep_sea_total}")
     print(f"     Prehistoric/Extinct    : {extinct_total} ({extinct_img} life reconstructions, {extinct_era} with geological era)")
 
 
-def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
+def build_catalog(
+    sync_live: bool = True,
+    max_pbdb_extra: int = 800,
+    enabled_realms: set[str] | None = None,
+) -> None:
+    if enabled_realms is None:
+        enabled_realms = {"animals", "plants", "fungi", "deep_sea", "microcosmos"}
     now_iso = datetime.now(timezone.utc).isoformat()
     existing_gbif = load_existing_gbif_lookup()
 
@@ -1505,6 +1548,9 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             "canonical_name": canonical,
             "common_name": common,
             "aliases": aliases,
+            "realm": "Animals",
+            "kingdom_hint": "Animalia",
+            "depth_zone": None,
             "inat_taxon_id": item.get("inat_taxon_id"),
             "observations_count": int(item.get("observations_count") or 0),
             "clade_hint": item.get("clade_hint"),
@@ -1525,6 +1571,9 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             "canonical_name": canonical,
             "common_name": str(item["common"]),
             "aliases": list(item.get("aliases", [])),
+            "realm": "Animals",
+            "kingdom_hint": "Animalia",
+            "depth_zone": None,
             "inat_taxon_id": None,
             "observations_count": 0,
             "curated_pop": float(item["pop"]),
@@ -1564,6 +1613,9 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
                 "canonical_name": canonical,
                 "common_name": None,
                 "aliases": [canonical.split()[0]],
+                "realm": "Animals",
+                "kingdom_hint": "Animalia",
+                "depth_zone": None,
                 "inat_taxon_id": None,
                 "observations_count": 0,
                 "curated_pop": 0.18,
@@ -1581,9 +1633,111 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             added_pbdb += 1
         print(f"[PBDB] Added {added_pbdb} verified dinosaur species from dinosaurs.json.")
 
+    # Helper to ingest additional realms cleanly
+    def add_realm_candidates(
+        realm_name: str,
+        kingdom_hint: str | None,
+        clade_targets: list[tuple[str, int, int]],
+        iconic_list: list[dict[str, object]],
+        cache_filename: str,
+        source_label: str,
+        default_depth_zone: str | None = None,
+    ) -> None:
+        fetched = fetch_inat_realm_clades(
+            CACHE_DIR / cache_filename,
+            clade_targets,
+            realm_name,
+            http_get_json,
+            extract_canonical_binomial,
+            clean_common_name,
+            normalize_open_license,
+            strip_html,
+            is_rejected_image,
+        )
+        iconic_map = {str(x["canonical"]).lower(): x for x in iconic_list}
+        for k, item in fetched.items():
+            ov = iconic_map.get(k)
+            if k in candidates:
+                # Enrich existing Animalia row with depth_zone if this is Deep Sea
+                if default_depth_zone and not candidates[k].get("depth_zone"):
+                    candidates[k]["depth_zone"] = (ov.get("depth_zone") if ov else None) or default_depth_zone
+                continue
+            candidates[k] = {
+                "canonical_name": item["canonical_name"],
+                "common_name": (ov["common"] if ov else None) or item.get("common_name"),
+                "aliases": list(ov.get("aliases", [])) if ov else [],
+                "realm": realm_name,
+                "kingdom_hint": (ov.get("kingdom") if ov else None) or kingdom_hint,
+                "depth_zone": (ov.get("depth_zone") if ov else None) or default_depth_zone,
+                "inat_taxon_id": item.get("inat_taxon_id"),
+                "observations_count": int(item.get("observations_count") or 0),
+                "curated_pop": float(ov["pop"]) if ov and ov.get("pop") else None,
+                "clade_hint": item.get("clade_hint"),
+                "is_extinct": False,
+                "iconic_override": ov,
+                "image_url": item.get("image_url"),
+                "image_license": item.get("image_license"),
+                "image_credit": item.get("image_credit"),
+                "image_source": item.get("image_source"),
+                "source": source_label,
+            }
+        # Ensure every iconic species for this realm is present even if not in top iNat pages
+        for ov in iconic_list:
+            canon = str(ov["canonical"])
+            k = canon.lower()
+            if k in candidates:
+                if ov.get("depth_zone"):
+                    candidates[k]["depth_zone"] = ov["depth_zone"]
+                if ov.get("common"):
+                    candidates[k]["common_name"] = str(ov["common"])
+                candidates[k]["iconic_override"] = ov
+                continue
+            candidates[k] = {
+                "canonical_name": canon,
+                "common_name": str(ov["common"]),
+                "aliases": list(ov.get("aliases", [])),
+                "realm": realm_name,
+                "kingdom_hint": ov.get("kingdom") or kingdom_hint,
+                "depth_zone": ov.get("depth_zone") or default_depth_zone,
+                "inat_taxon_id": None,
+                "observations_count": 0,
+                "curated_pop": float(ov.get("pop") or 0.85),
+                "clade_hint": None,
+                "is_extinct": False,
+                "iconic_override": ov,
+                "image_url": None,
+                "image_license": None,
+                "image_credit": None,
+                "image_source": None,
+                "source": source_label,
+            }
+
+    if "plants" in enabled_realms:
+        add_realm_candidates(
+            "Plants", "Plantae", PLANT_CLADE_TARGETS, ICONIC_PLANTS,
+            "inat_plants_clades.json", "iNaturalist+GBIF",
+        )
+    if "fungi" in enabled_realms:
+        add_realm_candidates(
+            "Fungi", "Fungi", FUNGI_CLADE_TARGETS, ICONIC_FUNGI,
+            "inat_fungi_clades.json", "iNaturalist+GBIF",
+        )
+    if "deep_sea" in enabled_realms:
+        add_realm_candidates(
+            "Animals", "Animalia", DEEP_SEA_CLADE_TARGETS, ICONIC_DEEP_SEA,
+            "inat_deep_sea_clades.json", "iNaturalist+GBIF",
+            default_depth_zone="Mesopelagic",
+        )
+    if "microcosmos" in enabled_realms:
+        add_realm_candidates(
+            "Microcosmos", None, MICROCOSMOS_CLADE_TARGETS, ICONIC_MICROCOSMOS,
+            "inat_microcosmos_clades.json", "iNaturalist+GBIF",
+        )
+
     # 4. Resolve GBIF Backbone taxonomy & keys
+    all_name_kingdoms = [(c["canonical_name"], c.get("kingdom_hint")) for c in candidates.values()]
     all_names = [c["canonical_name"] for c in candidates.values()]
-    gbif_map = resolve_gbif_batch(all_names, existing_gbif)
+    gbif_map = resolve_gbif_batch(all_name_kingdoms, existing_gbif)
 
     # 5. Batched Wikipedia enrichment (2-sentence summaries, URLs, 640px thumbnails)
     wiki_map = fetch_wikipedia_batch(all_names)
@@ -1636,11 +1790,14 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         used_gbif_keys.add(gbif_key)
         used_canonicals.add(canonical.lower())
 
+        realm = cand.get("realm") or "Animals"
+        kingdom = gbif.get("kingdom") or cand.get("kingdom_hint") or "Animalia"
+        depth_zone = cand.get("depth_zone")
         class_name = gbif.get("class_name") or cand.get("class_hint") or cand.get("clade_hint")
         order_name = gbif.get("order_name") or cand.get("order_hint")
         family = gbif.get("family") or cand.get("family_hint")
         genus = gbif.get("genus") or canonical.split()[0]
-        phylum = gbif.get("phylum") or "Chordata"
+        phylum = gbif.get("phylum") or ("Tracheophyta" if kingdom == "Plantae" else "Basidiomycota" if kingdom == "Fungi" else "Chordata")
 
         is_extinct = bool(cand["is_extinct"])
         wiki = wiki_map.get(key) or {}
@@ -1649,9 +1806,22 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         wikipedia_url = wiki.get("wikipedia_url")
         wiki_eco = extract_ecology_from_summary(summary, is_extinct)
 
-        inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = infer_ecology(
-            class_name, order_name, family, is_extinct
-        )
+        if kingdom == "Plantae":
+            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = (
+                "Forest, Grassland", "Photosynthetic", "Diurnal", "Least Concern", "Africa, Asia, Europe, North America"
+            )
+        elif kingdom == "Fungi":
+            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = (
+                "Forest", "Saprotrophic", "Cathemeral", "Least Concern", "Europe, North America, Asia"
+            )
+        elif realm == "Microcosmos":
+            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = (
+                "Freshwater, Ocean", "Omnivore", "Cathemeral", "Least Concern", "Africa, Asia, Europe, North America"
+            )
+        else:
+            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = infer_ecology(
+                class_name, order_name, family, is_extinct
+            )
 
         override = cand.get("iconic_override") or {}
         habitat = (
@@ -1751,6 +1921,8 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
         else:
             obs = int(cand["observations_count"])
             pop = round(math.log1p(obs) / log_denom, 6) if obs > 0 else 0.05
+            if cand.get("curated_pop"):
+                pop = max(pop, float(cand["curated_pop"]))
             if key in iconic_extant_map:
                 pop = max(pop, 0.80)
 
@@ -1792,7 +1964,8 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
                 "observations_count": int(cand["observations_count"]),
                 "popularity_score": pop,
                 "rank": "SPECIES",
-                "kingdom": "Animalia",
+                "realm": realm,
+                "kingdom": kingdom,
                 "phylum": phylum,
                 "class_name": class_name,
                 "order_name": order_name,
@@ -1804,6 +1977,7 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
                 "conservation_status": status,
                 "continents": continents,
                 "is_extinct": 1 if is_extinct else 0,
+                "depth_zone": depth_zone,
                 "geological_era": geological_era,
                 "wikidata_id": wd.get("wikidata_id"),
                 "weight_kg": wd.get("weight_kg"),
@@ -1845,11 +2019,17 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Rebuild Biblos Animalia SQLite catalog.")
+    parser = argparse.ArgumentParser(description="Rebuild Biblos multi-realm SQLite catalog.")
     parser.add_argument("--no-sync-live", action="store_true", help="Do not copy rebuilt DB to LOCALAPPDATA.")
     parser.add_argument("--max-pbdb-extra", type=int, default=800, help="Max extra PBDB dinosaur species to include.")
+    parser.add_argument(
+        "--realms",
+        default="animals,plants,fungi,deep_sea,microcosmos",
+        help="Comma-separated realms to include (animals,plants,fungi,deep_sea,microcosmos).",
+    )
     args = parser.parse_args()
-    build_catalog(sync_live=not args.no_sync_live, max_pbdb_extra=args.max_pbdb_extra)
+    realms = {r.strip().lower() for r in args.realms.split(",") if r.strip()}
+    build_catalog(sync_live=not args.no_sync_live, max_pbdb_extra=args.max_pbdb_extra, enabled_realms=realms)
     return 0
 
 
