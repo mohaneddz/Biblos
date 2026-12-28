@@ -21,6 +21,7 @@ type SpeciesImageProps = {
   labelClassName?: string;
   imageUrl?: string | null;
   showBadge?: boolean;
+  allowLiveFetch?: boolean;
 };
 
 /** Coarse class → icon mapping used only as a last-resort visual when every
@@ -77,15 +78,20 @@ export function SpeciesImage({
   className = "",
   fitClassName = "h-full w-full object-cover",
   imageUrl,
+  allowLiveFetch = false,
 }: SpeciesImageProps) {
   const [containerRef, inView] = useNearViewport<HTMLDivElement>();
   const [errorIndex, setErrorIndex] = useState(0);
   const [exhausted, setExhausted] = useState(false);
 
   const knownImage = imageUrl || animal.heroImage || animal.images[0] || null;
-  // Skip the network round-trip entirely once we already have a real image
-  // to show, and don't fetch anything until the card is actually on screen.
-  const { primaryImage, loading } = useSpeciesMedia(animal, "primary", inView && !knownImage);
+  // Never fire live API waterfalls from grid cards; only fetch live when
+  // explicitly enabled (e.g. detail view) and no checked DB image exists.
+  const { primaryImage, loading } = useSpeciesMedia(
+    animal,
+    "primary",
+    allowLiveFetch && inView && !knownImage,
+  );
 
   useEffect(() => {
     setErrorIndex(0);
@@ -104,34 +110,19 @@ export function SpeciesImage({
     ...(primaryImage?.thumbnailUrl ? [primaryImage.thumbnailUrl] : []),
   ].filter((url, index, self): url is string => Boolean(url) && self.indexOf(url) === index);
 
-  const candidateUrls = [
-    ...realImages,
-    coverData.heroUrl,
-    coverData.thumbnailUrl,
-  ].filter((url, index, self): url is string => Boolean(url) && self.indexOf(url) === index);
-
-  const currentUrl = candidateUrls[errorIndex] ?? coverData.heroUrl;
+  const currentUrl = realImages[errorIndex] ?? null;
 
   const handleImageError = () => {
-    if (errorIndex < candidateUrls.length - 1) {
+    if (errorIndex < realImages.length - 1) {
       setErrorIndex((prev) => prev + 1);
     } else {
-      // Every candidate — including the curated class cover — failed to load.
-      // Stop rendering an <img> so the browser's broken-image glyph never shows.
       setExhausted(true);
     }
   };
 
-  const isPlaceholder =
-    realImages.length === 0 ||
-    currentUrl === coverData.heroUrl ||
-    currentUrl === coverData.thumbnailUrl ||
-    errorIndex >= realImages.length;
+  const isPlaceholder = realImages.length === 0 || exhausted || !currentUrl;
 
-  // Only worth signalling "downloading" while the card has nothing real to
-  // show yet — once a real image (or the permanent placeholder) is settled,
-  // hide the indicator even if a background refresh is still in flight.
-  const showLoadingIndicator = inView && loading && isPlaceholder && !exhausted;
+  const showLoadingIndicator = allowLiveFetch && inView && loading && isPlaceholder && !exhausted;
 
   const isAbsolute = className.includes("absolute") || className.includes("fixed");
   const containerClass = `${isAbsolute ? "" : "relative "}overflow-hidden ${className}`.trim();
@@ -139,24 +130,22 @@ export function SpeciesImage({
 
   return (
     <div ref={containerRef} className={containerClass}>
-      {exhausted ? (
-        <div className={`flex items-center justify-center bg-gradient-to-br ${coverData.gradient} ${fitClassName}`}>
+      {isPlaceholder ? (
+        <div className={`flex flex-col items-center justify-center gap-2 bg-gradient-to-br ${coverData.gradient} ${fitClassName}`}>
           <FallbackIcon className="h-10 w-10 text-white/30" />
+          <span className="text-[10px] uppercase tracking-[0.18em] text-white/40">
+            {animal.classification?.className || "Animalia"}
+          </span>
         </div>
       ) : (
         <img
           src={currentUrl}
           alt={animal.commonName}
-          className={`${fitClassName} ${isPlaceholder ? "brightness-[0.42] contrast-[1.15] saturate-[0.55] transition duration-300" : ""}`}
+          loading="lazy"
+          decoding="async"
+          className={fitClassName}
           onError={handleImageError}
         />
-      )}
-      {isPlaceholder && !exhausted && (
-        <>
-          {/* Dark Primary Color Overlay & Gradient */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#040805]/95 via-[#07130c]/80 to-[#040805]/65 pointer-events-none" />
-          <div className="absolute inset-0 bg-[#081a10]/45 mix-blend-multiply pointer-events-none" />
-        </>
       )}
       {showLoadingIndicator && (
         <div
