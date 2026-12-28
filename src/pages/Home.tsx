@@ -9,7 +9,12 @@ import { getRecentlyViewedAnimals, getBookmarkedSpecies, getFavorites, getHidden
 import type { Animal } from "../types/animal";
 import { useWikipediaSummaries } from "../services/wikipedia";
 import { BookmarkSolidIcon, HeartSolidIcon, SunIcon, SparklesIcon, RefreshIcon } from "../components/icons";
-import { hydrateSpeciesProfile, hydrateSpeciesWithAI } from "../services/speciesStore";
+import {
+  hydrateSpeciesProfile,
+  hydrateSpeciesWithAI,
+  previewAnimalFromHit,
+  searchSpeciesLocal,
+} from "../services/speciesStore";
 
 function isAnimalHydrated(animal: Animal | null | undefined): boolean {
   if (!animal) return false;
@@ -38,6 +43,27 @@ export default function Home() {
   const [biomeOffset, setBiomeOffset] = useState(0);
   const [speciesOffset, setSpeciesOffset] = useState(0);
   const [isFactHydrating, setIsFactHydrating] = useState(false);
+  const [indexedFeatured, setIndexedFeatured] = useState<Animal[]>([]);
+
+  // Load popular species with checked photos and summaries from the local SQLite catalog
+  useEffect(() => {
+    let active = true;
+    void searchSpeciesLocal("", 80, 0).then((res) => {
+      if (!active) return;
+      const ready = res.hits
+        .map(previewAnimalFromHit)
+        .filter(
+          (a) =>
+            Boolean(a.heroImage || a.images.length > 0) &&
+            Boolean(a.shortDescription) &&
+            !a.shortDescription.toLowerCase().includes("pending full hydration"),
+        );
+      setIndexedFeatured(ready);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Track visit count in sessionStorage so every home visit displays a different fact for today's animal
   const [visitFactCount] = useState(() => {
@@ -65,10 +91,25 @@ export default function Home() {
   const allAvailableAnimals = useMemo(() => {
     const cached = getAllCachedSpecies();
     const map = new Map<string, Animal>();
-    for (const a of animals) if (!hidden.includes(a.id)) map.set(a.id, a);
-    for (const a of cached) if (!hidden.includes(a.id)) map.set(a.id, a);
+    // Prefer fresh local SQLite catalog entries with verified photos & summaries
+    for (const a of indexedFeatured) {
+      if (!hidden.includes(a.id)) map.set(a.id, a);
+    }
+    for (const a of animals) {
+      if (!hidden.includes(a.id) && !map.has(a.id)) map.set(a.id, a);
+    }
+    // Only include cached localStorage entries if they are actually hydrated and have a real photo
+    for (const a of cached) {
+      const descLow = (a.shortDescription || "").toLowerCase();
+      const hasPhoto = Boolean(a.heroImage || a.images.length > 0);
+      const isStalePlaceholder =
+        descLow.includes("pending full hydration") || descLow.includes("ready for hydration");
+      if (!hidden.includes(a.id) && hasPhoto && !isStalePlaceholder && !map.has(a.id)) {
+        map.set(a.id, a);
+      }
+    }
     return [...map.values()];
-  }, [hidden, storageVersion]);
+  }, [hidden, storageVersion, indexedFeatured]);
 
   // Deterministic seed for today's date: YYYY-MM-DD
   const todayStr = useMemo(() => {
