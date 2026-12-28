@@ -648,18 +648,18 @@ async function fetchINaturalistAssets(animal: Animal): Promise<SpeciesImageAsset
   );
   const taxonPhotos: SpeciesImageAsset[] = (details?.results?.[0]?.taxon_photos ?? [])
     .map((entry) => entry.photo)
-    .filter((photo) => Boolean(photo?.original_url || photo?.large_url || photo?.medium_url))
+    .filter((photo) => Boolean(photo?.medium_url || photo?.large_url || photo?.original_url))
     .filter((photo) => isOpenLicense(photo?.license_code))
     .map((photo): SpeciesImageAsset => ({
-      url: photo?.original_url ?? photo?.large_url ?? photo?.medium_url ?? "",
-      thumbnailUrl: photo?.medium_url ?? photo?.square_url ?? photo?.original_url ?? undefined,
+      url: photo?.medium_url ?? photo?.large_url ?? photo?.original_url ?? "",
+      thumbnailUrl: photo?.medium_url ?? photo?.square_url ?? photo?.large_url ?? undefined,
       source: "iNaturalist" as const,
       sourceUrl: `https://www.inaturalist.org/taxa/${taxonId}`,
       license: photo?.license_code ?? undefined,
       attribution: photo?.attribution ?? undefined,
       alt: makeAlt(animal, "iNaturalist"),
     }))
-    .filter((a) => Boolean(a.url));
+    .filter((a) => Boolean(a.url) && !isRejectedMediaAsset(a.url, a.attribution ?? ""));
 
   // Also pull observation-level photos (much richer for obscure species)
   const obsData = await fetchJson<{ results?: INaturalistObservation[] }>(
@@ -674,11 +674,11 @@ async function fetchINaturalistAssets(animal: Animal): Promise<SpeciesImageAsset
     })
     .filter((photo) => isOpenLicense(photo.license_code))
     .map((photo): SpeciesImageAsset => {
-      // iNaturalist photo URLs use /square.jpg suffix — replace with /large.jpg
-      const url = (photo.url ?? "").replace("/square.", "/large.").replace("/medium.", "/large.");
+      // iNaturalist photo URLs use /square.jpg suffix — use /medium.jpg for fast loads
+      const url = (photo.url ?? "").replace("/square.", "/medium.").replace("/original.", "/medium.").replace("/large.", "/medium.");
       return {
         url,
-        thumbnailUrl: (photo.url ?? "").replace("/square.", "/medium."),
+        thumbnailUrl: url,
         source: "iNaturalist" as const,
         sourceUrl: `https://www.inaturalist.org/taxa/${taxonId}`,
         license: photo.license_code ?? undefined,
@@ -686,7 +686,7 @@ async function fetchINaturalistAssets(animal: Animal): Promise<SpeciesImageAsset
         alt: makeAlt(animal, "iNaturalist"),
       };
     })
-    .filter((a) => Boolean(a.url));
+    .filter((a) => Boolean(a.url) && !isRejectedMediaAsset(a.url, a.attribution ?? ""));
 
   return [...taxonPhotos, ...obsPhotos];
 }

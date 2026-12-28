@@ -133,6 +133,7 @@ function mockSearch(query: string) {
       genus: animal.classification.genus,
       source: "mock",
       updated_at: new Date().toISOString(),
+      image_url: animal.heroImage ?? animal.images[0] ?? null,
       score: q ? 100 : 0,
       match_reason: "mock",
       is_live_fallback: false,
@@ -200,7 +201,14 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
   };
 }
 
+function hasTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
 export async function initializeSpeciesStore() {
+  if (!hasTauriRuntime()) {
+    return "mock";
+  }
   if (!initialization) {
     initialization = invoke<string>("initialize_species_store").catch((err) => {
       reportError("Failed to initialize backend species store", err);
@@ -216,6 +224,9 @@ export async function searchSpeciesLocal(
   offset = 0,
   filters?: LocalSearchFilters,
 ) {
+  if (!hasTauriRuntime()) {
+    return mockSearch(query);
+  }
   await initializeSpeciesStore();
 
   const cleanFilters = filters
