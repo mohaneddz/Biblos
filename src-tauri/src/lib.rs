@@ -4,7 +4,8 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::json;
 use species_store::{
-    InatAutocompleteResponse, SearchResponse, SpeciesProfilePayload, StructuredFilters,
+    InatAutocompleteResponse, SearchFilters, SearchResponse, SpeciesProfilePayload,
+    StructuredFilters,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -48,9 +49,16 @@ async fn search_species_local(
     query: String,
     limit: Option<usize>,
     offset: Option<usize>,
+    filters: Option<SearchFilters>,
 ) -> Result<SearchResponse, String> {
-    species_store::search_index(Some(&app), &query, limit.unwrap_or(36), offset.unwrap_or(0))
-        .map_err(|error| error.to_string())
+    species_store::search_index(
+        Some(&app),
+        &query,
+        limit.unwrap_or(36),
+        offset.unwrap_or(0),
+        filters.as_ref(),
+    )
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
