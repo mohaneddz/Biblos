@@ -1146,7 +1146,10 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             continents = inferred_cont
 
         # Common name & aliases
-        common_name = clean_common_name(cand.get("common_name") or gbif.get("common_name"), canonical)
+        if override and override.get("common"):
+            common_name = str(override["common"]).strip()
+        else:
+            common_name = clean_common_name(cand.get("common_name") or gbif.get("common_name"), canonical)
         raw_aliases = list(cand.get("aliases") or [])
         if gbif.get("aliases"):
             raw_aliases.extend(str(gbif["aliases"]).split("\t"))
