@@ -3630,4 +3630,48 @@ mod tests {
         drop(conn);
         let _ = fs::remove_file(&path);
     }
+
+    #[test]
+    fn rebuilt_catalog_search_smoke_test() {
+        let seed_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("biblos.sqlite3");
+        if !seed_path.exists() {
+            return;
+        }
+        let conn = open_connection(&seed_path).unwrap();
+
+        for (query, expected_top) in [
+            ("shark", "Shark"),
+            ("cat", "Domestic Cat"),
+            ("wolf", "Grey Wolf"),
+            ("lion", "Lion"),
+            ("orca", "Orca"),
+            ("tyrannosaurus", "Tyrannosaurus Rex"),
+        ] {
+            let start = std::time::Instant::now();
+            let (hits, total) = local_fts_search(&conn, query, 8, 0, None).unwrap();
+            let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let top5: Vec<String> = hits
+                .iter()
+                .take(5)
+                .map(|h| {
+                    format!(
+                        "{} ({}) [{:.0}]",
+                        h.common_name.as_deref().unwrap_or(&h.canonical_name),
+                        h.canonical_name,
+                        h.score
+                    )
+                })
+                .collect();
+            println!("[smoke] '{query}' ({total} hits in {elapsed_ms:.2}ms): {top5:?}");
+            assert!(!hits.is_empty(), "Expected hits for '{query}'");
+            let first_label = hits[0]
+                .common_name
+                .as_deref()
+                .unwrap_or(&hits[0].canonical_name);
+            assert!(
+                first_label.to_lowercase().contains(&expected_top.to_lowercase()),
+                "Expected top hit for '{query}' to contain '{expected_top}', got '{first_label}'"
+            );
+        }
+    }
 }
