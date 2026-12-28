@@ -68,14 +68,31 @@ export function Sidebar({
         </nav>
 
         {onToggle && (
-          <div className="mt-auto hidden lg:flex border-t border-white/5 pt-4 justify-center">
+          <div className="mt-auto hidden lg:flex border-t border-white/6 pt-4">
             <button
               type="button"
               onClick={onToggle}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/8 bg-white/[0.02] text-app-soft hover:text-white hover:bg-white/5 transition cursor-pointer font-semibold text-lg"
+              className={`flex items-center gap-2.5 rounded-2xl border border-white/8 bg-white/[0.02] text-xs font-medium text-app-muted hover:border-app-accent/30 hover:bg-white/[0.05] hover:text-app-accent transition cursor-pointer ${
+                collapsed ? "mx-auto h-10 w-10 justify-center" : "w-full px-3.5 py-2.5"
+              }`}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              {collapsed ? "»" : "«"}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`h-4 w-4 shrink-0 transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="9" y1="4" x2="9" y2="20" />
+                <polyline points="15 9 12 12 15 15" />
+              </svg>
+              {!collapsed && <span>Collapse sidebar</span>}
             </button>
           </div>
         )}

@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { clearSpeciesCache, clearLookupSpeciesCache, clearLibraryData, factoryReset, getBookmarkedSpecies, getFavorites, getRecentlyViewedIds, getSettings, updateSettings, getHiddenSpecies, clearHiddenSpecies } from "../services/cache";
 import type { AppSettings } from "../types/animal";
 import { confirmService } from "../services/confirmService";
+import { toastService } from "../services/toastService";
+import { ApiStatusIndicator } from "../components/ApiStatusIndicator";
 import { BrainSparkIcon, DatabaseIcon, GlobeGridIcon, KeyIcon, SettingsIcon, TuneIcon } from "../components/icons";
 import { PageHeader } from "../components/PageHeader";
+
+type KeyTestState = {
+  status: "idle" | "testing" | "ok" | "error";
+  message: string;
+};
 
 export default function Settings() {
   const [settings, setSettings] = useState<AppSettings>(() => getSettings());
   const [cacheMessage, setCacheMessage] = useState("Cached species records and local enrichments are ready for reuse.");
+  const [groqTest, setGroqTest] = useState<KeyTestState>({ status: "idle", message: "" });
+  const [youtubeTest, setYoutubeTest] = useState<KeyTestState>({ status: "idle", message: "" });
   const [, setVersion] = useState(0);
 
   useEffect(() => {
@@ -18,6 +28,89 @@ export default function Settings() {
 
   function apply(partial: Partial<AppSettings>) {
     setSettings(updateSettings(partial));
+  }
+
+  async function testGroqKey() {
+    setGroqTest({ status: "testing", message: "Testing Groq API connection..." });
+    const trimmedKey = settings.groqApiKey.trim();
+
+    try {
+      if (trimmedKey) {
+        const res = await fetch("https://api.groq.com/openai/v1/models", {
+          headers: {
+            Authorization: `Bearer ${trimmedKey}`,
+            Accept: "application/json",
+          },
+        });
+        if (!res.ok) {
+          const body = await res.text().catch(() => "");
+          const msg = `Groq rejected key (HTTP ${res.status})${body ? `: ${body.slice(0, 120)}` : ""}`;
+          setGroqTest({ status: "error", message: msg });
+          toastService.error("Groq API key test failed");
+          return;
+        }
+        const data = (await res.json()) as { data?: unknown[] };
+        const count = Array.isArray(data.data) ? data.data.length : 0;
+        const msg = `Connected! Key is valid (${count} models available).`;
+        setGroqTest({ status: "ok", message: msg });
+        toastService.success("Groq API key works!");
+        return;
+      }
+
+      if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+        const hasEnv = await invoke<boolean>("has_groq_env_key");
+        if (!hasEnv) {
+          setGroqTest({ status: "error", message: "No Groq API key entered and no .env GROQ_API_KEY found." });
+          return;
+        }
+        await invoke<string>("ask_ai_naturalist", {
+          question: "Reply with OK",
+          history: [],
+          context: "",
+          groqApiKey: null,
+          model: settings.aiModel || "openai/gpt-oss-120b",
+        });
+        setGroqTest({ status: "ok", message: "Connected! .env GROQ_API_KEY is valid." });
+        toastService.success("Groq .env key works!");
+        return;
+      }
+
+      setGroqTest({ status: "error", message: "Enter a Groq API key first to test it." });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setGroqTest({ status: "error", message: `Connection failed: ${msg}` });
+      toastService.error("Groq API key test failed");
+    }
+  }
+
+  async function testYoutubeKey() {
+    const trimmedKey = (settings.youtubeApiKey ?? "").trim();
+    if (!trimmedKey) {
+      setYoutubeTest({ status: "error", message: "Enter a YouTube Data API v3 key first to test it." });
+      return;
+    }
+
+    setYoutubeTest({ status: "testing", message: "Testing YouTube Data API v3 key..." });
+    try {
+      const url = `https://www.googleapis.com/youtube/v3/search?part=id&q=wildlife&type=video&maxResults=1&key=${encodeURIComponent(trimmedKey)}`;
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      const data = (await res.json().catch(() => ({}))) as {
+        items?: unknown[];
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        const reason = data?.error?.message || `HTTP ${res.status}`;
+        setYoutubeTest({ status: "error", message: `YouTube rejected key: ${reason}` });
+        toastService.error("YouTube API key test failed");
+        return;
+      }
+      setYoutubeTest({ status: "ok", message: "Connected! YouTube Data API v3 key is valid." });
+      toastService.success("YouTube API key works!");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setYoutubeTest({ status: "error", message: `Connection failed: ${msg}` });
+      toastService.error("YouTube API key test failed");
+    }
   }
 
   const favorites = getFavorites().length;
@@ -63,9 +156,12 @@ export default function Settings() {
           </section>
 
           <section className="page-card rounded-[1.6rem] p-5">
-            <div className="flex items-center gap-3 text-app-accent">
-              <BrainSparkIcon className="h-5 w-5" />
-              <span className="text-xs uppercase tracking-[0.22em]">AI Naturalist</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 text-app-accent">
+                <BrainSparkIcon className="h-5 w-5" />
+                <span className="text-xs uppercase tracking-[0.22em]">AI Naturalist & API Keys</span>
+              </div>
+              <ApiStatusIndicator />
             </div>
             <div className="mt-4 grid gap-4">
               <label className="flex items-center justify-between rounded-[1.2rem] border border-white/8 bg-white/[0.03] px-4 py-4">
@@ -78,7 +174,7 @@ export default function Settings() {
                 <select
                   value={settings.aiModel}
                   onChange={(event) => apply({ aiModel: event.target.value })}
-                  className="rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text cursor-pointer"
+                  className="appearance-none rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text cursor-pointer"
                 >
                   <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Recommended)</option>
                   <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Fast)</option>
@@ -87,35 +183,87 @@ export default function Settings() {
                 </select>
               </label>
 
-              <label className="grid gap-2 text-sm text-app-muted">
+              <div className="grid gap-2 text-sm text-app-muted">
                 <span className="inline-flex items-center gap-2">
                   <KeyIcon className="h-4 w-4 text-app-accent" />
                   Optional Groq API key override
                 </span>
-                <input
-                  type="password"
-                  value={settings.groqApiKey}
-                  onChange={(event) => apply({ groqApiKey: event.target.value })}
-                  placeholder="Uses .env GROQ_API_KEY when left blank"
-                  className="rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text placeholder:text-app-muted"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={settings.groqApiKey}
+                    onChange={(event) => {
+                      apply({ groqApiKey: event.target.value });
+                      setGroqTest({ status: "idle", message: "" });
+                    }}
+                    placeholder="Uses .env GROQ_API_KEY when left blank"
+                    className="min-w-0 flex-1 rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text placeholder:text-app-muted"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void testGroqKey()}
+                    disabled={groqTest.status === "testing"}
+                    className="ghost-button shrink-0 rounded-[1rem] px-4 py-2.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    {groqTest.status === "testing" ? "Testing..." : "Test Key"}
+                  </button>
+                </div>
+                {groqTest.status !== "idle" && (
+                  <p
+                    className={`text-xs font-medium ${
+                      groqTest.status === "ok"
+                        ? "text-app-success"
+                        : groqTest.status === "error"
+                          ? "text-red-400"
+                          : "text-app-accent"
+                    }`}
+                  >
+                    {groqTest.message}
+                  </p>
+                )}
                 <span className="text-xs leading-6 text-app-soft">Stored locally in browser storage for this app profile if you choose to override the environment key.</span>
-              </label>
+              </div>
 
-              <label className="grid gap-2 text-sm text-app-muted">
+              <div className="grid gap-2 text-sm text-app-muted">
                 <span className="inline-flex items-center gap-2">
                   <KeyIcon className="h-4 w-4 text-app-accent" />
                   YouTube Data API key
                 </span>
-                <input
-                  type="password"
-                  value={settings.youtubeApiKey ?? ""}
-                  onChange={(event) => apply({ youtubeApiKey: event.target.value })}
-                  placeholder="Required for species video search"
-                  className="rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text placeholder:text-app-muted"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={settings.youtubeApiKey ?? ""}
+                    onChange={(event) => {
+                      apply({ youtubeApiKey: event.target.value });
+                      setYoutubeTest({ status: "idle", message: "" });
+                    }}
+                    placeholder="Required for species video search"
+                    className="min-w-0 flex-1 rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text placeholder:text-app-muted"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void testYoutubeKey()}
+                    disabled={youtubeTest.status === "testing"}
+                    className="ghost-button shrink-0 rounded-[1rem] px-4 py-2.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    {youtubeTest.status === "testing" ? "Testing..." : "Test Key"}
+                  </button>
+                </div>
+                {youtubeTest.status !== "idle" && (
+                  <p
+                    className={`text-xs font-medium ${
+                      youtubeTest.status === "ok"
+                        ? "text-app-success"
+                        : youtubeTest.status === "error"
+                          ? "text-red-400"
+                          : "text-app-accent"
+                    }`}
+                  >
+                    {youtubeTest.message}
+                  </p>
+                )}
                 <span className="text-xs leading-6 text-app-soft">Free tier: 10,000 units/day (~100 video searches). Get a key from Google Cloud Console → APIs & Services → YouTube Data API v3.</span>
-              </label>
+              </div>
             </div>
           </section>
         </div>

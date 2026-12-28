@@ -65,18 +65,19 @@ export function ApiStatusIndicator() {
     <div className="group relative flex items-center">
       <button
         type="button"
-        className={`flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium backdrop-blur-sm transition cursor-default ${
+        className={`flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium backdrop-blur-sm transition cursor-default ${
           allConfigured
-            ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300/90"
-            : "border-amber-400/30 bg-amber-400/10 text-amber-300/90"
+            ? "border-app-success/35 bg-app-success/14 text-app-success"
+            : "border-app-accent/35 bg-app-accent/12 text-app-accent"
         }`}
         aria-label={allConfigured ? "All optional APIs configured" : "Some optional APIs are not configured"}
       >
         <KeyIcon className="h-3.5 w-3.5" />
-        <span className={`h-1.5 w-1.5 rounded-full ${allConfigured ? "bg-emerald-400" : "bg-amber-400 animate-pulse"}`} />
+        <span>{allConfigured ? "APIs Ready" : "API Status"}</span>
+        <span className={`h-1.5 w-1.5 rounded-full ${allConfigured ? "bg-app-success" : "bg-app-accent animate-pulse"}`} />
       </button>
 
-      <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 w-72 origin-top-left scale-95 rounded-[1rem] border border-white/10 bg-black/90 p-3.5 opacity-0 shadow-2xl backdrop-blur-md transition duration-150 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100">
+      <div className="pointer-events-none absolute right-0 top-full z-50 mt-2 w-72 origin-top-right scale-95 rounded-[1rem] border border-app-line bg-app-surface-strong p-3.5 opacity-0 shadow-2xl backdrop-blur-md transition duration-150 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100">
         <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-app-soft">
           Optional API Status
         </p>
@@ -84,7 +85,7 @@ export function ApiStatusIndicator() {
           {integrations.map((item) => (
             <div key={item.label} className="flex items-start gap-2.5">
               <span
-                className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${item.configured ? "bg-emerald-400" : "bg-amber-400"}`}
+                className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${item.configured ? "bg-app-success" : "bg-app-accent"}`}
               />
               <div className="min-w-0">
                 <p className="text-xs font-medium text-app-text">{item.label}</p>
