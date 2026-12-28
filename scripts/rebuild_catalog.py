@@ -221,9 +221,9 @@ ICONIC_EXTANT_SPECIES: list[dict[str, object]] = [
     {"canonical": "Vulpes vulpes", "common": "Red Fox", "aliases": ["Fox"], "habitat": "Forest, Grassland, Mountains", "diet": "Omnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "North America, Europe, Asia, Africa, Australia"},
     {"canonical": "Vulpes lagopus", "common": "Arctic Fox", "aliases": ["White Fox", "Polar Fox"], "habitat": "Arctic & Tundra", "diet": "Carnivore", "activity": "Cathemeral", "status": "Least Concern", "continents": "North America, Europe, Asia"},
     {"canonical": "Vulpes zerda", "common": "Fennec Fox", "aliases": ["Desert Fox"], "habitat": "Desert", "diet": "Omnivore", "activity": "Nocturnal", "status": "Least Concern", "continents": "Africa"},
-    {"canonical": "Ursus maritimus", "common": "Polar Bear", "aliases": [], "habitat": "Arctic & Tundra, Coastal", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "North America, Europe, Asia"},
-    {"canonical": "Ursus arctos", "common": "Brown Bear", "aliases": ["Grizzly Bear", "Kodiak Bear"], "habitat": "Forest, Mountains, Arctic & Tundra", "diet": "Omnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America, Europe, Asia"},
-    {"canonical": "Ursus americanus", "common": "American Black Bear", "aliases": ["Black Bear"], "habitat": "Forest, Mountains", "diet": "Omnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America"},
+    {"canonical": "Ursus maritimus", "common": "Polar Bear", "aliases": ["Bear"], "habitat": "Arctic & Tundra, Coastal", "diet": "Carnivore", "activity": "Diurnal", "status": "Vulnerable", "continents": "North America, Europe, Asia"},
+    {"canonical": "Ursus arctos", "common": "Brown Bear", "aliases": ["Grizzly Bear", "Kodiak Bear", "Bear"], "habitat": "Forest, Mountains, Arctic & Tundra", "diet": "Omnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America, Europe, Asia"},
+    {"canonical": "Ursus americanus", "common": "American Black Bear", "aliases": ["Black Bear", "Bear"], "habitat": "Forest, Mountains", "diet": "Omnivore", "activity": "Crepuscular", "status": "Least Concern", "continents": "North America"},
     {"canonical": "Ailuropoda melanoleuca", "common": "Giant Panda", "aliases": ["Panda", "Panda Bear"], "habitat": "Forest, Mountains", "diet": "Herbivore", "activity": "Cathemeral", "status": "Vulnerable", "continents": "Asia"},
     {"canonical": "Ailurus fulgens", "common": "Red Panda", "aliases": ["Lesser Panda"], "habitat": "Forest, Mountains", "diet": "Herbivore", "activity": "Crepuscular", "status": "Endangered", "continents": "Asia"},
     {"canonical": "Loxodonta africana", "common": "African Savanna Elephant", "aliases": ["African Elephant", "Elephant"], "habitat": "Savannah, Grassland", "diet": "Herbivore", "activity": "Diurnal", "status": "Endangered", "continents": "Africa"},
@@ -718,22 +718,28 @@ def fetch_wikimedia_checked_image(
 
 
 def fetch_wikipedia_batch(names: list[str]) -> dict[str, dict]:
-    """Fetch 2-sentence summaries, URLs, and 640px pageimages from Wikipedia in batches of 50."""
+    """Fetch 2-sentence summaries, URLs, and 640px pageimages from Wikipedia in batches of 20 (MediaWiki exlimit max)."""
     cache_path = CACHE_DIR / "wikipedia_batch_cache.json"
     cache: dict[str, dict | None] = {}
     if cache_path.exists():
         cache = json.loads(cache_path.read_text(encoding="utf-8"))
 
-    missing = [n for n in names if n.lower() not in cache]
+    # Refetch entries that were missing OR had a URL from the 50-title pass but hit MediaWiki's exlimit=20 cap
+    missing = [
+        n
+        for n in names
+        if n.lower() not in cache
+        or (isinstance(cache.get(n.lower()), dict) and cache[n.lower()].get("wikipedia_url") and not cache[n.lower()].get("summary"))
+    ]
     if missing:
-        batches = [missing[i : i + 50] for i in range(0, len(missing), 50)]
-        print(f"[Wikipedia] Fetching summaries + thumbnails for {len(missing)} species ({len(batches)} batches, 6 workers)...")
+        batches = [missing[i : i + 20] for i in range(0, len(missing), 20)]
+        print(f"[Wikipedia] Fetching summaries + thumbnails for {len(missing)} species ({len(batches)} batches of 20, 6 workers)...")
 
         def fetch_one_batch(batch: list[str]) -> dict[str, dict | None]:
             titles_param = "|".join(batch)
             url = (
                 "https://en.wikipedia.org/w/api.php?action=query"
-                "&prop=extracts|pageimages|info&exintro=1&explaintext=1&exsentences=2"
+                "&prop=extracts|pageimages|info&exintro=1&explaintext=1&exsentences=2&exlimit=20"
                 "&pithumbsize=640&inprop=url&redirects=1&format=json"
                 f"&titles={urllib.parse.quote(titles_param)}"
             )
@@ -1087,11 +1093,19 @@ def resolve_gbif_batch(names: list[str], existing_lookup: dict[str, dict]) -> di
 
 
 def resolve_wikimedia_batch(targets: list[tuple[str, bool, str | None]]) -> dict[str, dict]:
-    """Resolve Wikimedia Commons medium thumbnails concurrently with local cache."""
-    cache_path = CACHE_DIR / "wikimedia_image_cache_v2.json"
-    cache: dict[str, dict | None] = {}
-    if cache_path.exists():
-        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    """Resolve Wikimedia Commons medium thumbnails concurrently with local cache (merging v1 + v2)."""
+    v1_path = CACHE_DIR / "wikimedia_image_cache.json"
+    v2_path = CACHE_DIR / "wikimedia_image_cache_v2.json"
+    merged_v1: dict[str, dict | None] = (
+        json.loads(v1_path.read_text(encoding="utf-8")) if v1_path.exists() else {}
+    )
+    cache: dict[str, dict | None] = (
+        json.loads(v2_path.read_text(encoding="utf-8")) if v2_path.exists() else {}
+    )
+    # Preserve any valid checked image found in v1 when v2 missed it
+    for k, v in merged_v1.items():
+        if v and not cache.get(k):
+            cache[k] = v
 
     to_fetch = [(name, ext, common) for (name, ext, common) in targets if name.lower() not in cache]
     if to_fetch:
@@ -1117,7 +1131,7 @@ def resolve_wikimedia_batch(targets: list[tuple[str, bool, str | None]]) -> dict
                 if done % 25 == 0 or done == len(to_fetch):
                     print(f"  [Wikimedia] {done}/{len(to_fetch)} checked")
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(cache), encoding="utf-8")
+        v2_path.write_text(json.dumps(cache), encoding="utf-8")
 
     return {k: v for k, v in cache.items() if v}
 
@@ -1512,13 +1526,21 @@ def build_catalog(sync_live: bool = True, max_pbdb_extra: int = 800) -> None:
             continents = inferred_cont
 
         # Common name & clean aliases (strip raw class/kingdom tokens like "Aves" or "Insecta")
+        # For non-iconic extinct PBDB species, keep common_name = None so sister species don't
+        # show duplicate genus-level common names (e.g. 4 identical "Triceratops" rows).
         if override and override.get("common"):
             common_name = str(override["common"]).strip()
+        elif is_extinct:
+            common_name = None
         else:
             common_name = clean_common_name(cand.get("common_name") or gbif.get("common_name"), canonical)
         raw_aliases = list(cand.get("aliases") or [])
-        if gbif.get("aliases"):
+        if gbif.get("aliases") and not is_extinct:
             raw_aliases.extend(str(gbif["aliases"]).split("\t"))
+        if is_extinct and (order_name in ("Saurischia", "Ornithischia")):
+            raw_aliases.append("Dinosaur")
+        if is_extinct and order_name == "Pterosauria":
+            raw_aliases.append("Pterosaur")
         clean_aliases = []
         seen_alias_low = {canonical.lower(), (common_name or "").lower()}
         for a in raw_aliases:

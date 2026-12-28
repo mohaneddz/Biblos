@@ -681,23 +681,35 @@ fn score_local_hit(record: &IndexRecord, query: &str, fts_rank: f64) -> (f64, St
         return (850.0 + pop * 110.0, "exact_alias".into());
     }
 
-    // Tier 3: Whole-word match in common name (with head-noun suffix bonus so
-    // "Great White Shark" beats "Shark Bay Seasnake")
-    if !common.is_empty() && has_whole_word(&common, &q) {
-        let head_noun_bonus = if common.split_whitespace().last() == Some(q.as_str()) {
-            35.0
-        } else {
-            0.0
-        };
+    // Tier 3: Whole-word or multi-word phrase match in common name (with head-noun
+    // suffix bonus so "Great White Shark" beats "Shark Bay Seasnake")
+    let is_multi_word = q.contains(' ');
+    if !common.is_empty() && (has_whole_word(&common, &q) || (is_multi_word && common.contains(&q))) {
+        let head_noun_bonus = if common.ends_with(&q) { 35.0 } else { 0.0 };
         return (
             700.0 + head_noun_bonus + pop * 120.0,
             "word_common".into(),
         );
     }
 
-    // Tier 4: Prefix match on common name or scientific/canonical name
+    // Tier 4: Word-prefix match in common name (e.g. "crocodil" -> "Saltwater Crocodile"
+    // beats "Crocodile Flathead" via head-noun bonus + popularity), or canonical prefix
     if !common.is_empty() && common.starts_with(&q) {
         return (560.0 + pop * 120.0, "prefix_common".into());
+    }
+    if !common.is_empty() && !is_multi_word {
+        let words: Vec<&str> = common.split_whitespace().collect();
+        if words.iter().any(|w| w.starts_with(&q)) {
+            let head_bonus = if words.last().map(|w| w.starts_with(&q)).unwrap_or(false) {
+                40.0
+            } else {
+                0.0
+            };
+            return (
+                560.0 + head_bonus + pop * 120.0,
+                "word_prefix_common".into(),
+            );
+        }
     }
     if canonical.starts_with(&q) || scientific.starts_with(&q) {
         return (540.0 + pop * 120.0, "prefix_scientific".into());
@@ -733,11 +745,32 @@ fn score_local_hit(record: &IndexRecord, query: &str, fts_rank: f64) -> (f64, St
     (200.0 + pop * 140.0 + token_hits + bm25_bonus, "fts".into())
 }
 
+fn phonetic_fold(value: &str) -> String {
+    let folded = value
+        .replace("ph", "f")
+        .replace("ck", "k")
+        .replace("gh", "g");
+    let mut out = String::with_capacity(folded.len());
+    let mut prev: Option<char> = None;
+    for ch in folded.chars() {
+        if prev != Some(ch) {
+            out.push(ch);
+            prev = Some(ch);
+        }
+    }
+    out
+}
+
 fn best_similarity(query: &str, values: &[&str]) -> f64 {
+    let q_phon = phonetic_fold(query);
     values
         .iter()
         .filter(|value| !value.is_empty())
-        .map(|value| normalized_similarity(query, value))
+        .map(|value| {
+            let raw = normalized_similarity(query, value);
+            let phon = normalized_similarity(&q_phon, &phonetic_fold(value)) * 0.98;
+            raw.max(phon)
+        })
         .fold(0.0, f64::max)
 }
 
@@ -2131,7 +2164,7 @@ fn local_fts_search(
     // Typo-tolerant fuzzy fallback only when FTS returns zero matches
     if results.is_empty() {
         let fallback_sql = format!(
-            "SELECT {SELECT_SPECIES_COLUMNS} FROM species_index ORDER BY popularity_score DESC LIMIT 5000"
+            "SELECT {SELECT_SPECIES_COLUMNS} FROM species_index ORDER BY popularity_score DESC LIMIT 2500"
         );
         let mut fallback_stmt = connection.prepare(&fallback_sql)?;
         let rows = fallback_stmt.query_map([], row_to_record)?;
@@ -2141,21 +2174,38 @@ fn local_fts_search(
             if !record_matches_filters(&record, filters) {
                 continue;
             }
-            let similarity = best_similarity(
-                &norm_q,
-                &[
-                    record.common_name.as_deref().unwrap_or(""),
-                    &record.canonical_name,
-                    &record.scientific_name,
-                    record.genus.as_deref().unwrap_or(""),
-                    record.family.as_deref().unwrap_or(""),
-                ],
-            );
-            if similarity >= 0.52 {
+            let common_norm = record
+                .common_name
+                .as_deref()
+                .map(normalize)
+                .unwrap_or_default();
+            let canon_norm = normalize(&record.canonical_name);
+            let alias_norms: Vec<String> = record.aliases.iter().map(|a| normalize(a)).collect();
+            let mut candidates: Vec<&str> = vec![
+                common_norm.as_str(),
+                canon_norm.as_str(),
+                record.genus.as_deref().unwrap_or(""),
+                record.family.as_deref().unwrap_or(""),
+            ];
+            for word in common_norm.split_whitespace() {
+                if word.len() >= 3 {
+                    candidates.push(word);
+                }
+            }
+            for alias in &alias_norms {
+                candidates.push(alias.as_str());
+                for word in alias.split_whitespace() {
+                    if word.len() >= 3 {
+                        candidates.push(word);
+                    }
+                }
+            }
+            let similarity = best_similarity(&norm_q, &candidates);
+            if similarity >= 0.72 {
                 let pop = record.popularity_score.clamp(0.0, 1.0);
                 results.push(to_search_hit(
                     record,
-                    100.0 + similarity * 80.0 + pop * 60.0,
+                    100.0 + similarity * 120.0 + pop * 90.0,
                     "fuzzy".into(),
                     false,
                 ));
@@ -3707,6 +3757,13 @@ mod tests {
             ("lion", "Lion"),
             ("orca", "Orca"),
             ("tyrannosaurus", "Tyrannosaurus Rex"),
+            ("dinosaur", "Tyrannosaurus Rex"),
+            ("crocodil", "Crocodile"),
+            ("bear", "Bear"),
+            ("elefant", "Elephant"),
+            ("pengin", "Penguin"),
+            ("dolfin", "Dolphin"),
+            ("tyranosaurus", "Tyrannosaurus"),
         ] {
             let start = std::time::Instant::now();
             let (hits, total) = local_fts_search(&conn, query, 8, 0, None).unwrap();
