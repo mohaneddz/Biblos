@@ -12,6 +12,7 @@ import {
   dedupeSearchHits,
 } from "./gbifService";
 import { reportError } from "./errorReporter";
+import { fetchWithRetry } from "./httpClient";
 import {
   inferKingdomFromHit,
   inferPhylumFromHit,
@@ -286,7 +287,7 @@ export async function hydrateSpeciesProfile(id: string, forceRefresh = false) {
     try {
       // Fetch Wikipedia REST summary
       const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(slug)}`;
-      const res = await fetch(summaryUrl);
+      const res = await fetchWithRetry(summaryUrl, { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error(`Wikipedia returned ${res.status} for "${slug}"`);
       const data = await res.json() as {
         title?: string;

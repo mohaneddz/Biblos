@@ -1,10 +1,29 @@
 import { invoke } from "@tauri-apps/api/core";
-import { askNaturalist } from "./aiNaturalist";
+import { askNaturalist, isTauriRuntime } from "./aiNaturalist";
 import { getSettings } from "./cache";
 import { reportError } from "./errorReporter";
 import { searchSpeciesVideos } from "./youtubeService";
 import type { Animal } from "../types/animal";
 import type { StructuredFilters } from "../types/speciesStore";
+
+/**
+ * Checks whether AI species hydration is currently enabled and backed by a
+ * configured Groq API key (either in Settings or `.env` via Tauri).
+ */
+export async function isAiHydrationAvailable(): Promise<boolean> {
+  const settings = getSettings();
+  if (!settings.aiEnabled || !isTauriRuntime()) {
+    return false;
+  }
+  if (settings.groqApiKey?.trim()) {
+    return true;
+  }
+  try {
+    return await invoke<boolean>("has_groq_env_key");
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Parses a natural-language search query into structured filter constraints using
@@ -48,6 +67,9 @@ export async function parseQueryToStructuredFilters(
 
 export async function hydrateSpeciesWithAI(animal: Animal): Promise<Animal> {
   const settings = getSettings();
+  if (!settings.aiEnabled) {
+    throw new Error("AI enrichment is disabled in Settings.");
+  }
   const schema = `{
     "classification": {
       "kingdom": "string (REQUIRED, e.g. 'Animalia')",
@@ -130,6 +152,7 @@ Example (for Panthera leo):
     history: [],
     apiKey: settings.groqApiKey,
     model: settings.aiModel,
+    allowOfflineFallback: false,
   });
 
   try {

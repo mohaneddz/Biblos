@@ -1,5 +1,6 @@
 import type { Animal } from "../types/animal";
 import type { SpeciesImageAsset, SpeciesMediaBundle } from "../types/media";
+import { fetchWithRetry } from "./httpClient";
 
 const MEDIA_CACHE_PREFIX = "biblos.media.";
 const MEDIA_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
@@ -132,6 +133,20 @@ type GBIFSpeciesMedia = {
   type?: string;
 };
 
+type GBIFSpeciesMediaPayload = GBIFSpeciesMedia[] | { results?: GBIFSpeciesMedia[] };
+
+/**
+ * Unwraps GBIF `/v1/species/{taxonKey}/media` payloads, which return a paginated
+ * `{ offset, limit, endOfRecords, results: [...] }` object (not a bare JSON array).
+ */
+export function extractGbifSpeciesMediaItems(
+  payload: GBIFSpeciesMediaPayload | null | undefined,
+): GBIFSpeciesMedia[] {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  return Array.isArray(payload.results) ? payload.results : [];
+}
+
 // ─── Utilities ──────────────────────────────────────────────────────────────
 
 function hasStorage() {
@@ -148,7 +163,7 @@ function normalize(value: string | null | undefined) {
  * Also handles monomials (genus only): "Carcharias Rafinesque, 1810" → "Carcharias".
  * Returns the original string unchanged if no match (safe fallback).
  */
-function canonicalBinomial(scientificName: string): string {
+export function canonicalBinomial(scientificName: string): string {
   // Binomial nomenclature: 'Genus species' where species epithet is all lowercase.
   // The regex stops before the authority (Capitalized name or year after space).
   const match = scientificName.match(/^([A-Z][a-z]+(?:\s+[a-z][a-z-]+)?)/);
@@ -192,7 +207,7 @@ function writeCache(animalId: string, mode: SpeciesMediaMode, value: SpeciesMedi
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T | null> {
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithRetry(url, {
       headers: { Accept: "application/json" },
       signal,
     });
@@ -216,7 +231,7 @@ function isOpenLicense(_value: string | null | undefined) {
   return true;
 }
 
-function getAssetFingerprint(url: string): string {
+export function getAssetFingerprint(url: string): string {
   const normalized = url.toLowerCase().trim();
 
   // 1. iNaturalist photo ID extraction (e.g., /photos/123456/)
@@ -254,7 +269,7 @@ function getAssetFingerprint(url: string): string {
   }
 }
 
-function dedupeAssets(assets: SpeciesImageAsset[]) {
+export function dedupeAssets(assets: SpeciesImageAsset[]) {
   const seen = new Set<string>();
   return assets.filter((asset) => {
     const fingerprint = getAssetFingerprint(asset.url);
@@ -553,10 +568,11 @@ async function fetchGBIFAssets(animal: Animal): Promise<SpeciesImageAsset[]> {
 
   // Strategy 1: taxon-level species media (checklist-attached images)
   if (animal.gbifTaxonKey && animal.gbifTaxonKey > 0) {
-    const speciesMedia = await fetchJson<GBIFSpeciesMedia[]>(
+    const speciesMediaPayload = await fetchJson<GBIFSpeciesMediaPayload>(
       `https://api.gbif.org/v1/species/${animal.gbifTaxonKey}/media`,
     );
-    if (Array.isArray(speciesMedia)) {
+    const speciesMedia = extractGbifSpeciesMediaItems(speciesMediaPayload);
+    if (speciesMedia.length > 0) {
       const speciesAssets = speciesMedia
         .filter((m) => m.type === "StillImage" || !m.type)
         .filter((m) => isOpenLicense(m.license))

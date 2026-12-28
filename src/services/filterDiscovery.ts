@@ -14,6 +14,7 @@
 
 import { getSettings, setCachedSpecies } from "./cache";
 import { fetchGbifMatchStrict } from "./gbifService";
+import { fetchWithRetry } from "./httpClient";
 import { reportError } from "./errorReporter";
 import type { SpeciesSearchHit } from "../types/speciesStore";
 import type { Animal } from "../types/animal";
@@ -41,19 +42,23 @@ function buildFilterKey(filters: FilterCriteria): string {
   });
 }
 
+export function clearFilterDiscoveryCache() {
+  fetchedFilters.clear();
+}
+
 /**
  * Map filter criteria to an iNaturalist taxon query.
  * iNat uses `iconic_taxon_name` for broad class grouping.
  */
-function classToInatIconicName(className: string): string | undefined {
+export function classToInatIconicName(className: string): string | undefined {
   const lower = className.toLowerCase();
   if (lower.includes("mammalia") || lower.includes("mammal")) return "Mammalia";
   if (lower.includes("aves") || lower.includes("bird")) return "Aves";
   if (lower.includes("reptil")) return "Reptilia";
   if (lower.includes("amphibia")) return "Amphibia";
   if (lower.includes("actinopter") || lower.includes("fish")) return "Actinopterygii";
-  if (lower.includes("insect") || lower.includes("arachn") || lower.includes("arthropod")) return "Insecta";
-  if (lower.includes("arachnida")) return "Arachnida";
+  if (lower.includes("arachn")) return "Arachnida";
+  if (lower.includes("insect") || lower.includes("arthropod")) return "Insecta";
   return undefined;
 }
 
@@ -62,7 +67,7 @@ async function fetchWikipediaSummary(
 ): Promise<{ extract: string; thumbnailUrl: string | null } | null> {
   try {
     const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(commonName)}`;
-    const res = await fetch(url);
+    const res = await fetchWithRetry(url, { headers: { Accept: "application/json" } });
     if (!res.ok) return null;
     const data = (await res.json()) as { extract?: string; thumbnail?: { source?: string } };
     return {
@@ -154,7 +159,7 @@ export async function discoverSpeciesByFilters(
     }
 
     const inatUrl = `https://api.inaturalist.org/v1/taxa?${params}`;
-    const inatRes = await fetch(inatUrl);
+    const inatRes = await fetchWithRetry(inatUrl, { headers: { Accept: "application/json" } });
     if (!inatRes.ok) return [];
 
     const inatData = (await inatRes.json()) as {
