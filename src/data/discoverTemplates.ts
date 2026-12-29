@@ -7,11 +7,14 @@ export type OrganicHeroTemplate = {
   ctaLabel: string;
   ctaRoute: string;
   backdropAssetId: string;
+  backdropClass?: string;
   foregroundAssetId: string;
   foregroundAlt: string;
   foregroundClass: string;
   leftBotanicalAssetId: string;
+  leftAccentAssetId?: string;
   rightBotanicalAssetId: string;
+  rightAccentAssetId?: string;
   credit: string;
 };
 
@@ -56,11 +59,14 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
     ctaLabel: "Explore Life",
     ctaRoute: "/species",
     backdropAssetId: "hero/botanical_canopy",
+    backdropClass: "-scale-x-100 scale-[1.04]",
     foregroundAssetId: "feature/kingfisher",
-    foregroundAlt: "Kingfisher specimen illustration breaking out of botanical frame",
-    foregroundClass: "w-[22rem] sm:w-[27rem] lg:w-[32rem] -rotate-2",
+    foregroundAlt: "Kingfisher specimen illustration soaring across botanical canopy curve",
+    foregroundClass: "left-[7%] lg:left-[10%] top-[4%] h-[88%] max-h-[30rem] w-auto -rotate-1",
     leftBotanicalAssetId: "botanical/olive",
-    rightBotanicalAssetId: "botanical/heliconia",
+    leftAccentAssetId: "botanical/heliconia",
+    rightBotanicalAssetId: "overlay/fern_frond",
+    rightAccentAssetId: "botanical/heliconia",
     credit: "Editorial composition · Living Systems Atlas",
   },
   {
@@ -72,11 +78,13 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
     ctaLabel: "Explore Tree of Life",
     ctaRoute: "/tree",
     backdropAssetId: "habitat/rainforest",
+    backdropClass: "scale-[1.03]",
     foregroundAssetId: "feature/beetle",
     foregroundAlt: "Iridescent jewel beetle specimen cutout",
-    foregroundClass: "w-[21rem] sm:w-[26rem] lg:w-[30rem] rotate-3",
-    leftBotanicalAssetId: "botanical/fern",
-    rightBotanicalAssetId: "botanical/monstera",
+    foregroundClass: "left-[7%] lg:left-[9%] top-[10%] h-[78%] max-h-[26rem] w-auto rotate-2",
+    leftBotanicalAssetId: "botanical/olive",
+    rightBotanicalAssetId: "overlay/fern_frond",
+    rightAccentAssetId: "botanical/eucalyptus",
     credit: "Editorial composition · Macro Form Series",
   },
   {
@@ -88,9 +96,10 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
     ctaLabel: "Explore Deep Sea",
     ctaRoute: "/species?realm=DeepSea",
     backdropAssetId: "hero/deep_ocean",
+    backdropClass: "scale-[1.03]",
     foregroundAssetId: "feature/octopus",
     foregroundAlt: "Octopus specimen cutout extending over deep ocean curve",
-    foregroundClass: "w-[23rem] sm:w-[28rem] lg:w-[33rem]",
+    foregroundClass: "left-[6%] lg:left-[9%] top-[8%] h-[84%] max-h-[28rem] w-auto",
     leftBotanicalAssetId: "engraving/coral",
     rightBotanicalAssetId: "botanical/lichen",
     credit: "Editorial composition · Abyssal Atlas",

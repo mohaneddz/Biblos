@@ -19,17 +19,6 @@ import {
 import { loadExternalAssetPack } from "../services/assetPackLoader";
 import type { Animal } from "../types/animal";
 
-function daySeedIndex(salt: string, length: number): number {
-  const now = new Date();
-  const key = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}-${salt}`;
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash << 5) - hash + key.charCodeAt(i);
-    hash |= 0;
-  }
-  return Math.abs(hash) % Math.max(1, length);
-}
-
 export default function Home() {
   const [storageVersion, setStorageVersion] = useState(0);
   const [heroOffset, setHeroOffset] = useState(0);
@@ -42,15 +31,13 @@ export default function Home() {
     return () => window.removeEventListener("biblos-cache-updated", handler);
   }, []);
 
-  // Deterministic daily rotation across compatible organic hero compositions
+  // Start on the signature composition (0) with instant rotation across all compatible templates
   const heroIndex = useMemo(() => {
-    const base = daySeedIndex("organic-hero", ORGANIC_HERO_TEMPLATES.length);
-    return (((base + heroOffset) % ORGANIC_HERO_TEMPLATES.length) + ORGANIC_HERO_TEMPLATES.length) % ORGANIC_HERO_TEMPLATES.length;
+    return (((heroOffset) % ORGANIC_HERO_TEMPLATES.length) + ORGANIC_HERO_TEMPLATES.length) % ORGANIC_HERO_TEMPLATES.length;
   }, [heroOffset]);
 
   const phenomIndex = useMemo(() => {
-    const base = daySeedIndex("phenomenon", PHENOMENON_TEMPLATES.length);
-    return (((base + phenomOffset) % PHENOMENON_TEMPLATES.length) + PHENOMENON_TEMPLATES.length) % PHENOMENON_TEMPLATES.length;
+    return (((phenomOffset) % PHENOMENON_TEMPLATES.length) + PHENOMENON_TEMPLATES.length) % PHENOMENON_TEMPLATES.length;
   }, [phenomOffset]);
 
   const hidden = useMemo(() => new Set(getHiddenSpecies()), [storageVersion]);
