@@ -288,3 +288,44 @@
 .range-land-present:hover {
   fill: color-mix(in srgb, var(--range) 78%, var(--ink-primary));
 }
+
+/* Compare ---------------------------------------------------------------- */
+
+.compare-page {
+  --fork-trunk: #7a5a3f;
+  --fork-left: #46683f;
+  --fork-right: #b9492f;
+  --bone: #e6dac0;
+  --bone-shade: #c3b18f;
+  --rib-left: #9dbb86;
+  --rib-right: #e58a6c;
+}
+
+[data-theme="dark"] .compare-page {
+  --fork-trunk: #a98661;
+  --fork-left: #9dbb86;
+  --fork-right: #e58a6c;
+}
+
+.fork-grow {
+  stroke-dasharray: 1;
+  animation: fork-grow 700ms ease-out both;
+}
+
+.fork-late {
+  animation-delay: 420ms;
+  animation-duration: 900ms;
+}
+
+@keyframes fork-grow {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rib {
+  transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}

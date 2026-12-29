@@ -1,4 +1,5 @@
 import type { Animal } from "../types/animal";
+import { isLatinText } from "../services/gbifService";
 
 export type LineageShape =
   | "mammal"
@@ -142,4 +143,9 @@ export function lineageShapeForTaxon(name: string, kingdom?: string): LineageSha
 export function binomialOf(animal: Pick<Animal, "classification" | "scientificName">): string {
   const species = animal.classification?.species?.trim();
   return species && species.includes(" ") ? species : animal.scientificName;
+}
+
+/** Reader-facing name, falling back to Latin when the common name is in another script. */
+export function displayNameOf(animal: Animal): string {
+  return isLatinText(animal.commonName) ? animal.commonName : binomialOf(animal);
 }
