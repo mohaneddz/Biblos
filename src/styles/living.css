@@ -31,6 +31,56 @@
   transform: rotate(3deg) translate(1.5%, 2%) scale(1.03);
 }
 
+/* Engravings are dark ink on transparency. At night the ink turns to chalk. */
+.engraving-ink {
+  opacity: 0.72;
+}
+
+[data-theme="dark"] .engraving-ink {
+  filter: invert(0.9) sepia(0.2) brightness(1.05);
+}
+
+/* Specimen plate --------------------------------------------------------- */
+
+.specimen-sprig {
+  position: absolute;
+  z-index: 0;
+  top: -4%;
+  right: 4%;
+  width: 46%;
+  opacity: 0;
+  transform: translate(-30%, 45%) rotate(-24deg) scale(0.5);
+  transform-origin: 20% 100%;
+  transition:
+    transform 620ms cubic-bezier(0.18, 1.25, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.group:hover .specimen-sprig,
+.group:focus-visible .specimen-sprig,
+.is-selected .specimen-sprig {
+  opacity: 1;
+  transform: translate(14%, -16%) rotate(12deg) scale(1);
+}
+
+.is-selected .lineage-print {
+  background: var(--accent-primary);
+  opacity: 0.9;
+}
+
+.specimen-name {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition:
+    background-size 320ms ease,
+    color 160ms ease;
+}
+
+.group:hover .specimen-name,
+.group:focus-visible .specimen-name,
+.is-selected .specimen-name {
+  background-size: 100% 1px;
+}
+
 /* Habitat stage ---------------------------------------------------------- */
 
 .habitat-window {
@@ -61,6 +111,15 @@
 }
 
 /* Plants ----------------------------------------------------------------- */
+
+.flora-stencil {
+  position: absolute;
+  bottom: 0.4rem;
+  display: block;
+  background: currentColor;
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+}
 
 .flora-row {
   position: absolute;
@@ -146,4 +205,86 @@
   to {
     transform: rotate(1.6deg);
   }
+}
+
+/* Open layout ------------------------------------------------------------ */
+
+.section-heading {
+  font-family: var(--font-display-family);
+  font-size: clamp(1.7rem, 2.4vw, 2.3rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.specimen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 2.6rem 2.2rem;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.text-link svg {
+  transition: transform 200ms ease;
+}
+
+.text-link:hover svg {
+  transform: translateX(0.2rem);
+}
+
+.ground-link {
+  text-decoration: underline;
+  text-decoration-color: rgba(242, 240, 230, 0.35);
+  text-underline-offset: 0.25em;
+}
+
+.ground-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.quiet-button {
+  display: flex;
+  height: 2.1rem;
+  width: 2.1rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--ink-secondary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.quiet-button:hover {
+  background: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.range-land {
+  fill: color-mix(in srgb, var(--ink-primary) 13%, var(--bg-canvas));
+  stroke: var(--bg-canvas);
+  stroke-width: 0.5;
+  outline: none;
+  transition: fill 160ms ease;
+}
+
+.range-land:hover {
+  fill: color-mix(in srgb, var(--ink-primary) 26%, var(--bg-canvas));
+}
+
+.range-land-present {
+  fill: var(--range);
+}
+
+.range-land-present:hover {
+  fill: color-mix(in srgb, var(--range) 78%, var(--ink-primary));
 }

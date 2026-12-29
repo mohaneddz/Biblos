@@ -19,6 +19,17 @@ import { reportError } from "../services/errorReporter";
 import { AddToFolderModal } from "./AddToFolderModal";
 import { getSpeciesMedia } from "../services/speciesMedia";
 import { isLatinText } from "../services/gbifService";
+import { assetUrl } from "../services/assetPackLoader";
+import { binomialOf, lineageOf } from "../utils/lineage";
+import { LineageFrame } from "./living/LineageFrame";
+
+/** Only statuses worth a warning get a mark. Least Concern and Unknown stay quiet. */
+const STATUS_MARKS: Partial<Record<Animal["conservationStatus"], string>> = {
+  "Near Threatened": "#B99A45",
+  Vulnerable: "#CC8438",
+  Endangered: "#CB5A42",
+  "Critically Endangered": "#A32F2A",
+};
 
 type AnimalCardProps = {
   animal: Animal;
@@ -141,135 +152,91 @@ export function AnimalCard({ animal, selected = false, onSelect, compact = false
   const btnClass =
     "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer";
 
+  const lineage = lineageOf(animal);
+  const { className, order, family } = animal.classification;
+  const taxonomy = [className, order, family].filter((name) => name && name !== "Unknown").slice(-2).join(", ");
+  const status = STATUS_MARKS[animal.conservationStatus];
+  const swallow = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const cardInner = (
     <>
-      {/* Specimen Photograph — consistent 4:3 museum aspect ratio */}
-      <div className={`relative w-full overflow-hidden bg-[var(--bg-surface-muted)] ${compact ? "aspect-[4/3]" : "aspect-[16/11]"}`}>
-        <SpeciesImage
-          animal={animal}
-          imageUrl={selectedImage ?? animal.heroImage ?? animal.images[0] ?? null}
-          className="h-full w-full"
-          fitClassName="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-        />
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-2.5">
-          {animal.isExtinct ? (
-            <span className="rounded bg-[#18211F]/85 px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#E6E3D6] backdrop-blur-sm">
-              {animal.geologicalEra || "Extinct"}
-            </span>
-          ) : (
-            <span />
-          )}
+      <div className={`relative ${compact ? "aspect-[4/3]" : "aspect-[5/4]"}`}>
+        <img src={assetUrl(lineage.sprig)} alt="" aria-hidden="true" loading="lazy" className="specimen-sprig" />
+        <LineageFrame shape={lineage.shape} className="z-10 h-full w-full">
+          <SpeciesImage
+            animal={animal}
+            imageUrl={selectedImage ?? animal.heroImage ?? animal.images[0] ?? null}
+            className="h-full w-full"
+            fitClassName="h-full w-full object-cover"
+          />
+        </LineageFrame>
+        <button
+          type="button"
+          className="absolute bottom-2 right-2 z-20 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#18211F]/75 text-[#F2F0E6] opacity-0 backdrop-blur-sm transition hover:bg-[var(--accent-primary)] focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-wait"
+          onClick={handleRefreshImage}
+          disabled={imageRefreshing}
+          title="Show another photo"
+          aria-label={`Show another photo of ${displayName}`}
+        >
+          <RefreshIcon className={imageRefreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+        </button>
+      </div>
+
+      <div className="mt-3.5 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-[1.14rem] font-medium leading-[1.2] tracking-[-0.01em]">
+            <span className="specimen-name pb-px group-hover:text-[var(--accent-primary)]">{displayName}</span>
+          </h3>
+          <p className="scientific-name mt-0.5 truncate text-[0.86rem] text-[var(--ink-muted)]" title={animal.scientificName}>
+            {binomialOf(animal)}
+          </p>
+          <p className="mt-1 truncate text-[0.78rem] text-[var(--ink-secondary)]">{taxonomy}</p>
+        </div>
+        <div className="-mr-1 flex shrink-0 flex-col" onClick={swallow}>
           <button
             type="button"
-            className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-[#18211F]/70 text-[#F2F0E6] opacity-0 backdrop-blur-sm transition group-hover:opacity-100 hover:bg-[#CB5A42] disabled:cursor-wait cursor-pointer"
-            onClick={handleRefreshImage}
-            disabled={imageRefreshing}
-            title="Show alternate verified photo"
-            aria-label={`Show alternate cover photo for ${displayName}`}
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:text-[var(--accent-primary)] ${isFavorite ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}
+            onClick={handleToggleFavorite}
+            title={isFavorite ? "Remove favorite" : "Add favorite"}
+            aria-pressed={isFavorite}
+            aria-label={`Favorite ${displayName}`}
           >
-            <RefreshIcon className={imageRefreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+            {isFavorite ? <HeartSolidIcon className="h-4 w-4" /> : <HeartIcon className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:text-[var(--accent-primary)] ${isBookmarked ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}
+            onClick={handleToggleBookmark}
+            title={isBookmarked ? "Remove bookmark" : "Bookmark species"}
+            aria-pressed={isBookmarked}
+            aria-label={`Bookmark ${displayName}`}
+          >
+            {isBookmarked ? <BookmarkSolidIcon className="h-4 w-4" /> : <BookmarkIcon className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {/* Field Atlas Specimen Plate Body */}
-      <div className="flex flex-1 flex-col p-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="truncate text-[0.98rem] font-bold leading-snug tracking-[-0.015em] text-[var(--ink-primary)] group-hover:text-[var(--accent-primary)] transition">
-              {displayName}
-            </h3>
-            <p className="truncate text-xs scientific-name text-[var(--ink-muted)] mt-0.5">
-              {animal.scientificName}
-            </p>
-          </div>
-          <div
-            className="flex shrink-0 items-center gap-1"
-            onClick={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-            }}
-          >
-            <button
-              type="button"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--accent-primary)] transition cursor-pointer"
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                handleToggleFavorite();
-              }}
-              title={isFavorite ? "Remove favorite" : "Add favorite"}
-              aria-label={isFavorite ? "Remove favorite" : "Add favorite"}
-            >
-              {isFavorite ? (
-                <HeartSolidIcon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              ) : (
-                <HeartIcon className="h-3.5 w-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--accent-primary)] transition cursor-pointer"
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                handleToggleBookmark();
-              }}
-              title={isBookmarked ? "Remove bookmark" : "Bookmark species"}
-              aria-label={isBookmarked ? "Remove bookmark" : "Bookmark species"}
-            >
-              {isBookmarked ? (
-                <BookmarkSolidIcon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              ) : (
-                <BookmarkIcon className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
-        </div>
+      {(status || animal.isExtinct) && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[0.78rem] font-medium text-[var(--ink-secondary)]">
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-2.5 [border-radius:0_70%_0_70%]"
+            style={{ backgroundColor: status ?? "#8A7B62" }}
+          />
+          {animal.isExtinct ? `Extinct${animal.geologicalEra ? `, ${animal.geologicalEra}` : ""}` : animal.conservationStatus}
+        </p>
+      )}
 
-        {/* Structured Taxonomic Ledger (matches 02_Species_Catalogue.png specimen plates) */}
-        <dl className="mt-3 grid grid-cols-[4.2rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 border-t border-[var(--border-hairline)] pt-2.5 text-[0.72rem] leading-5">
-          {animal.classification.kingdom && animal.classification.kingdom !== "Unknown" && (
-            <>
-              <dt className="text-[var(--ink-muted)]">Kingdom</dt>
-              <dd className="truncate font-medium text-[var(--ink-secondary)]">{animal.classification.kingdom}</dd>
-            </>
-          )}
-          {animal.classification.className && animal.classification.className !== "Unknown" && (
-            <>
-              <dt className="text-[var(--ink-muted)]">Class</dt>
-              <dd className="truncate font-medium text-[var(--ink-secondary)]">{animal.classification.className}</dd>
-            </>
-          )}
-          {animal.classification.order && animal.classification.order !== "Unknown" && (
-            <>
-              <dt className="text-[var(--ink-muted)]">Order</dt>
-              <dd className="truncate font-medium text-[var(--ink-secondary)]">{animal.classification.order}</dd>
-            </>
-          )}
-          {animal.classification.family && animal.classification.family !== "Unknown" && (
-            <>
-              <dt className="text-[var(--ink-muted)]">Family</dt>
-              <dd className="truncate font-medium text-[var(--ink-secondary)]">{animal.classification.family}</dd>
-            </>
-          )}
-        </dl>
-
-        {!compact && animal.shortDescription && !animal.shortDescription.toLowerCase().includes("pending") && (
-          <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[var(--ink-muted)]">
-            {animal.shortDescription}
-          </p>
-        )}
-      </div>
+      {!compact && animal.shortDescription && !animal.shortDescription.toLowerCase().includes("pending") && (
+        <p className="mt-2 line-clamp-2 text-[0.82rem] leading-relaxed text-[var(--ink-muted)]">{animal.shortDescription}</p>
+      )}
     </>
   );
 
-  const sharedClassName = [
-    "group flex h-full flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface)] text-left transition duration-150 cursor-pointer",
-    selected
-      ? "border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary-soft)] shadow-[var(--shadow-panel)]"
-      : "border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-soft)]",
-  ].join(" ");
+  const sharedClassName = `group block h-full cursor-pointer rounded-sm text-left focus-visible:outline-offset-8 ${selected ? "is-selected" : ""}`;
 
   return (
     <>
@@ -279,7 +246,9 @@ export function AnimalCard({ animal, selected = false, onSelect, compact = false
           tabIndex={0}
           onClick={() => onSelect(animal)}
           onDoubleClick={() => navigate(`/species/${animal.id}`)}
+          aria-pressed={selected}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
               onSelect(animal);

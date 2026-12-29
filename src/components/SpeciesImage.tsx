@@ -1,46 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import type { Animal } from "../types/animal";
-import {
-  AmphibianIcon,
-  BirdIcon,
-  FungiIcon,
-  LeafClusterIcon,
-  MammalIcon,
-  MarineIcon,
-  MicrobeIcon,
-  PawIcon,
-  ReptileIcon,
-} from "./icons";
+import { assetUrl } from "../services/assetPackLoader";
+import { lineageOf } from "../utils/lineage";
 
 type SpeciesImageProps = {
   animal: Animal;
   className?: string;
   fitClassName?: string;
-  labelClassName?: string;
   imageUrl?: string | null;
-  showBadge?: boolean;
   allowLiveFetch?: boolean;
 };
-
-/** Coarse class → icon mapping used only as a last-resort visual when every
- * remote image URL (including the curated class cover) fails to load. */
-function classFallbackIcon(className?: string | null) {
-  const key = (className || "").toLowerCase();
-  if (key === "mammalia") return MammalIcon;
-  if (key === "aves") return BirdIcon;
-  if (["reptilia", "squamata", "testudines", "crocodylia"].includes(key)) return ReptileIcon;
-  if (["amphibia", "anura", "urodela"].includes(key)) return AmphibianIcon;
-  if (
-    ["actinopterygii", "elasmobranchii", "holocephali", "sarcopterygii", "myxini", "petromyzontida", "mollusca", "cephalopoda", "gastropoda", "bivalvia"].includes(key)
-  ) {
-    return MarineIcon;
-  }
-  if (["plantae", "bryophyta", "pteridophyta", "gymnosperms", "angiosperms"].includes(key)) return LeafClusterIcon;
-  if (["fungi", "ascomycota", "basidiomycota"].includes(key)) return FungiIcon;
-  if (["bacteria", "archaea"].includes(key)) return MicrobeIcon;
-  return PawIcon;
-}
 
 /** Lazily flips to true once the element scrolls near the viewport, then
  * stays true. Keeps off-screen cards from firing cover-image requests. */
@@ -121,18 +91,18 @@ export function SpeciesImage({
 
   const isAbsolute = className.includes("absolute") || className.includes("fixed");
   const containerClass = `${isAbsolute ? "" : "relative "}overflow-hidden ${className}`.trim();
-  const FallbackIcon = classFallbackIcon(animal.classification?.className);
+  const lineage = lineageOf(animal);
 
   return (
     <div ref={containerRef} className={containerClass}>
       {isPlaceholder ? (
         <div
-          className={`flex flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_28%_20%,rgba(221,191,135,0.12),transparent_58%),radial-gradient(circle_at_82%_88%,rgba(110,171,99,0.09),transparent_55%),linear-gradient(160deg,#0f1712_0%,#090e0b_55%,#070a08_100%)] ${fitClassName}`}
+          role="img"
+          aria-label={`No photograph of ${animal.commonName} yet`}
+          className={`flex items-center justify-center ${fitClassName}`}
+          style={{ backgroundColor: `color-mix(in srgb, ${lineage.tint} 34%, var(--bg-surface-muted))` }}
         >
-          <FallbackIcon className="h-10 w-10 text-app-accent/35" />
-          <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-app-muted/55">
-            {animal.classification?.className || "Animalia"}
-          </span>
+          <img src={assetUrl(lineage.engraving)} alt="" className="engraving-ink h-[64%] w-[64%] object-contain" />
         </div>
       ) : (
         <img

@@ -137,3 +137,9 @@ export function lineageShapeForTaxon(name: string, kingdom?: string): LineageSha
     "mammal"
   );
 }
+
+/** Two-part Latin name without the author citation. Bundled records keep only the epithet in `species`. */
+export function binomialOf(animal: Pick<Animal, "classification" | "scientificName">): string {
+  const species = animal.classification?.species?.trim();
+  return species && species.includes(" ") ? species : animal.scientificName;
+}
