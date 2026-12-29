@@ -171,15 +171,15 @@ export function InteractiveEarthGlobe({
         </div>
       ) : (
         <ComposableMap
-          projection={viewProjection === "globe" ? "geoOrthographic" : "geoEqualEarth"}
+          projection={viewProjection === "globe" ? "geoOrthographic" : "geoEquirectangular"}
           projectionConfig={
             viewProjection === "globe"
               ? { rotate: [rotation[0], rotation[1], 0], scale }
-              : { scale: Math.round(scale * 0.72) }
+              : { scale: Math.round(scale * 0.53) }
           }
           width={800}
           height={540}
-          className="relative z-10 h-full w-full"
+          className={`relative z-10 h-full w-full ${viewProjection === "flat" ? "pl-44 pr-5" : ""}`}
         >
         <defs>
           <radialGradient id="biblos-ocean-sphere" cx="38%" cy="35%" r="65%">
@@ -194,7 +194,9 @@ export function InteractiveEarthGlobe({
           fill={
             selectedContinent === "Oceans"
               ? "#24555B"
-              : "url(#biblos-ocean-sphere)"
+              : viewProjection === "flat"
+                ? "#10272B"
+                : "url(#biblos-ocean-sphere)"
           }
           stroke="rgba(165, 184, 162, 0.32)"
           strokeWidth={1.2}
