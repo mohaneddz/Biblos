@@ -28,6 +28,8 @@ export async function searchSmithsonian(query: string, next: string | null, sign
 
   const hits: ModelHit[] = rows
     .filter(({ content }) => content.usage === "Web3D" && content.quality === "Medium")
+    // A specimen scanned in several pieces is listed once for each of them.
+    .filter(({ content }, i, medium) => medium.findIndex((other) => other.content.model_url === content.model_url) === i)
     .map(({ title, content }) => ({
       uid: content.model_url,
       origin: "smithsonian",

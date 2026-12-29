@@ -1,7 +1,7 @@
 import { ModelError } from "./modelError";
 
-/** Share downloaded, 0 to 1, or null when the server does not say how large the file is. */
-export type OnProgress = (share: number | null) => void;
+/** The share is 0 to 1, or null when the server does not say how large the file is. */
+export type OnProgress = (share: number | null, received: number) => void;
 
 const GLB_MAGIC = "glTF";
 
@@ -21,7 +21,7 @@ export async function downloadGlb(url: string, onProgress: OnProgress, signal: A
   for (let step = await reader.read(); !step.done; step = await reader.read()) {
     parts.push(step.value as BlobPart);
     received += step.value.byteLength;
-    onProgress(total > 0 ? Math.min(1, received / total) : null);
+    onProgress(total > 0 ? Math.min(1, received / total) : null, received);
   }
   return asGlb(new Blob(parts));
 }

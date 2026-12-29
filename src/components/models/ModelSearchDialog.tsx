@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Check, Download, Search } from "lucide-react";
 import { useSavedModels } from "../../hooks/useSavedModels";
-import { downloadGlb } from "../../services/models/modelDownload";
+import { downloadGlb, type OnProgress } from "../../services/models/modelDownload";
 import { ModelError, reasonOf, type ModelFailure } from "../../services/models/modelError";
 import { saveModel, savedModelId } from "../../services/models/modelStore";
 import { downloadFromSketchfab, searchSketchfab, sketchfabEmbedUrl, sketchfabToken } from "../../services/models/sketchfab";
@@ -35,21 +35,26 @@ async function pageOf(source: Source, query: string, next: string | null, signal
 }
 
 /** Scans are filed under the scientific name, the common name, or only the genus. */
-const namesToTry = (animal: Animal) => [...new Set([binomialOf(animal), displayNameOf(animal), binomialOf(animal).split(" ")[0]])].filter(Boolean);
+function namesToTry(animal: Animal, source: Source): string[] {
+  const latin = binomialOf(animal);
+  // The Smithsonian search covers every museum, so "red fox" there finds sneakers.
+  const common = source === "smithsonian" ? [] : [displayNameOf(animal)];
+  return [...new Set([latin, ...common, latin.split(" ")[0]])].filter(Boolean);
+}
 
-const download = (hit: ModelHit, onProgress: (share: number | null) => void, signal: AbortSignal) => {
+const download = (hit: ModelHit, onProgress: OnProgress, signal: AbortSignal) => {
   if (hit.origin === "sketchfab") return downloadFromSketchfab(hit, onProgress, signal);
   if (!hit.fileUrl) throw new ModelError("notOffered");
   return downloadGlb(hit.fileUrl, onProgress, signal);
 };
 
 type Results = { status: "searching" | "ready" | "failed"; hits: ModelHit[]; next: string | null; failure?: ModelFailure };
-type Saving = { status: "idle" } | { status: "saving"; share: number | null } | { status: "failed"; reason: ModelFailure };
+type Saving = { status: "idle" } | { status: "saving"; share: number | null; received: number } | { status: "failed"; reason: ModelFailure };
 
 export function ModelSearchDialog({ animal, onClose, onSaved }: { animal: Animal; onClose: () => void; onSaved: (model: SavedModel) => void }) {
   const saved = useSavedModels(animal.id) ?? [];
   const [source, setSource] = useState<Source>("sketchfab");
-  const [draft, setDraft] = useState(() => namesToTry(animal)[0] ?? "");
+  const [draft, setDraft] = useState(() => namesToTry(animal, "sketchfab")[0] ?? "");
   /** Null until the reader types a search, while the species' own names are tried in turn. */
   const [asked, setAsked] = useState<string | null>(null);
   const [results, setResults] = useState<Results>({ status: "searching", hits: [], next: null });
@@ -68,7 +73,7 @@ export function ModelSearchDialog({ animal, onClose, onSaved }: { animal: Animal
     setResults({ status: "searching", hits: [], next: null });
     void (async () => {
       try {
-        for (const query of asked === null ? namesToTry(animal) : [asked]) {
+        for (const query of asked === null ? namesToTry(animal, source) : [asked]) {
           const page = await pageOf(source, query, null, controller.signal);
           if (controller.signal.aborted) return;
           setUsedQuery(query);
@@ -113,9 +118,9 @@ export function ModelSearchDialog({ animal, onClose, onSaved }: { animal: Animal
     downloading.current?.abort();
     const controller = new AbortController();
     downloading.current = controller;
-    setSaving({ status: "saving", share: null });
+    setSaving({ status: "saving", share: null, received: 0 });
     try {
-      const file = await download(hit, (share) => !controller.signal.aborted && setSaving({ status: "saving", share }), controller.signal);
+      const file = await download(hit, (share, received) => !controller.signal.aborted && setSaving({ status: "saving", share, received }), controller.signal);
       if (controller.signal.aborted) return;
       const { uid, origin, title, author, license, sourceUrl } = hit;
       const model = await saveModel({ id: savedModelId(animal.id, origin, uid), speciesId: animal.id, origin, title, author, license, sourceUrl }, file);
@@ -152,7 +157,7 @@ export function ModelSearchDialog({ animal, onClose, onSaved }: { animal: Animal
             ) : (
               <button type="button" className="primary-button" disabled={saving.status === "saving" || needsKey} onClick={() => void keep(opened)}>
                 <Download className="h-4 w-4" />
-                {saving.status === "saving" ? `Saving${saving.share === null ? "" : ` ${Math.round(saving.share * 100)}%`}` : `Save to Biblos${opened.bytes ? `, ${sizeWords(opened.bytes)}` : ""}`}
+                {saving.status === "saving" ? `Saving ${saving.share === null ? sizeWords(saving.received) : `${Math.round(saving.share * 100)}%`}` : `Save to Biblos${opened.bytes ? `, ${sizeWords(opened.bytes)}` : ""}`}
               </button>
             )}
           </>
