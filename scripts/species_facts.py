@@ -346,9 +346,10 @@ class Evidence:
         self.fossils = cache.load("pbdb")
         self.usual_order = self.usual_parent("family", "order")
         self.usual_class = self.usual_parent("order", "class")
+        self.usual_phylum = self.usual_parent("class", "phylum")
 
     def usual_parent(self, child: str, parent: str) -> dict[str, str]:
-        """Which order GBIF files a family under, and which class an order."""
+        """Which order GBIF files most of a family under, and so on up the ranks."""
         seen: dict[str, Counter] = {}
         for match in self.matches.values():
             ranks = normalize_ranks({column: (match or {}).get(rank) for column, rank in RANKS.items()})
@@ -398,7 +399,7 @@ def resolve_ranks(row: dict, evidence: Evidence, facts: Facts) -> None:
         ancestors = {}
     backbone = normalize_ranks({column: match.get(rank) for column, rank in RANKS.items()})
     second = normalize_ranks({column: ancestors.get(rank) for column, rank in RANKS.items()})
-    fossil = row if row["is_extinct"] else {}
+    fossil = normalize_ranks({column: row.get(column) for column in RANKS}) if row["is_extinct"] else {}
 
     # From the family up, so that a gap is filled from the same classification where possible.
     for column in ("genus", "family", "order_name", "class_name", "phylum"):
@@ -412,6 +413,8 @@ def resolve_ranks(row: dict, evidence: Evidence, facts: Facts) -> None:
         misplaced = column == "order_name" and evidence.usual_class.get(known) not in (None, backbone["class_name"] or fossil.get("class_name"))
         if not misplaced:
             facts.state(column, known, "Paleobiology Database")
+        if column == "phylum":
+            facts.state(column, evidence.usual_phylum.get(facts.values.get("class_name")), "GBIF Backbone")
     facts.state("genus", row["canonical_name"].split()[0], "Scientific name")
 
 

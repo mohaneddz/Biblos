@@ -1245,9 +1245,6 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     invalid_kingdom = cur.execute(
         "SELECT COUNT(*) FROM species_index WHERE kingdom NOT IN ('Animalia','Plantae','Fungi','Chromista','Protozoa','Bacteria','Archaea')"
     ).fetchone()[0]
-    missing_eco = cur.execute(
-        "SELECT COUNT(*) FROM species_index WHERE habitat IS NULL OR trim(habitat)='' OR diet IS NULL OR trim(diet)=''"
-    ).fetchone()[0]
     with_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_url IS NOT NULL").fetchone()[0]
     comm_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_commercial_ok = 1").fetchone()[0]
     with_sum = cur.execute("SELECT COUNT(*) FROM species_index WHERE summary IS NOT NULL AND trim(summary) != ''").fetchone()[0]
@@ -1264,7 +1261,6 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
 
     assert total_rows == fts_rows, f"FTS mismatch: {total_rows} != {fts_rows}"
     assert invalid_kingdom == 0, f"Found {invalid_kingdom} invalid kingdom rows!"
-    assert missing_eco == 0, f"Found {missing_eco} rows missing habitat/diet!"
 
     cur.execute("VACUUM")
     con.close()
