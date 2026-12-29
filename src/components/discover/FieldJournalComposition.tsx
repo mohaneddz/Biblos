@@ -77,7 +77,7 @@ export function FieldJournalComposition({ recentAnimals, savedAnimals }: { recen
           <img src={assetUrl("engraving/bird")} alt="" aria-hidden="true" loading="lazy" className="engraving-ink hidden w-full lg:block" />
         </div>
       </div>
-      <FloraBand kind="ferns" seed={64} ground={GROUND} haze="#7E9C80" className="h-40" stature={0.8} />
+      <FloraBand kind="ferns" seed={64} ground={GROUND} haze="#7E9C80" rise={150} low={0.5} />
     </section>
   );
 }

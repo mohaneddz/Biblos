@@ -6,6 +6,8 @@ import { previewAnimalFromHit, searchSpeciesLocal } from "../../services/species
 import type { Animal } from "../../types/animal";
 import type { LocalSearchFilters } from "../../types/speciesStore";
 import { AnimalCard } from "../AnimalCard";
+import { filterOptions } from "../optionIcons";
+import { Select } from "../Select";
 import { STATUS_LADDER } from "./FilterRail";
 
 const PAGE_SIZE = 30;
@@ -79,20 +81,15 @@ export function SpecimenBrowser({ scope, ground, noun, onTotal }: SpecimenBrowse
             )}
           </label>
           {REFINE.filter(({ key }) => !scope[key]).map(({ key, any, options }) => (
-            <select
+            <Select
               key={key}
+              variant="ground"
               aria-label={any}
               value={refine[key] ?? ""}
-              onChange={(event) => setRefine((current) => ({ ...current, [key]: event.target.value || undefined }))}
-              className={`ground-select text-[0.88rem] ${refine[key] ? "" : "!font-medium opacity-80"}`}
-            >
-              <option value="">{any}</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
+              options={filterOptions(any, options)}
+              onChange={(value) => setRefine((current) => ({ ...current, [key]: value || undefined }))}
+              className={`text-[0.88rem] ${refine[key] ? "" : "!font-medium opacity-80"}`}
+            />
           ))}
         </div>
       </div>

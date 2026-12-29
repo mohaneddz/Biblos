@@ -6,6 +6,8 @@ import { previewAnimalFromHit, searchSpeciesLocal } from "../../services/species
 import type { Animal, Continent } from "../../types/animal";
 import { binomialOf, displayNameOf, lineageShapeOf } from "../../utils/lineage";
 import { InteractiveEarthGlobe } from "../InteractiveEarthGlobe";
+import { filterOptions } from "../optionIcons";
+import { Select } from "../Select";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
 
@@ -45,12 +47,7 @@ export function GeographyExplorer({ continent, onContinent }: GeographyExplorerP
         </label>
         <div className="mt-3 flex items-center justify-between gap-3 text-[0.86rem]">
           <span className="tabular-nums text-[#F2F0E6]/70">{total.toLocaleString()} species</span>
-          <select aria-label="Habitat" value={habitat} onChange={(event) => setHabitat(event.target.value)} className="ground-select">
-            <option value="">Any habitat</option>
-            {HABITATS.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
+          <Select variant="ground" aria-label="Habitat" value={habitat} options={filterOptions("Any habitat", HABITATS)} onChange={setHabitat} />
         </div>
         <ul className="mt-3 min-h-0 flex-1 overflow-y-auto pr-2 max-lg:max-h-80">
           {species.map((animal) => (

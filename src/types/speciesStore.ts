@@ -99,6 +99,7 @@ export type LocalSearchFilters = {
   depthZone?: string;
   extinctOnly?: boolean;
   deepSeaOnly?: boolean;
+  eraTokens?: string[];
 };
 
 export type SearchResponse = {

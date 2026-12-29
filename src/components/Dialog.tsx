@@ -9,7 +9,7 @@ type DialogProps = {
   className?: string;
 };
 
-const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex='0']";
+const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), textarea, [tabindex='0']";
 
 /** Modal sheet. Traps focus while open and hands it back when closed. */
 export function Dialog({ title, onClose, children, footer, className = "max-w-md" }: DialogProps) {
@@ -21,7 +21,7 @@ export function Dialog({ title, onClose, children, footer, className = "max-w-md
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const sheet = sheetRef.current;
-    const first = sheet?.querySelector<HTMLElement>("[autofocus], input, select, textarea") ?? sheet?.querySelector<HTMLElement>("footer button, button");
+    const first = sheet?.querySelector<HTMLElement>("[autofocus], input, [role=combobox], textarea") ?? sheet?.querySelector<HTMLElement>("footer button, button");
     first?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {

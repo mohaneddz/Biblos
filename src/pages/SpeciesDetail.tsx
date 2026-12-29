@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Link2, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
+import { CutoutDialog } from "../components/cutout/CutoutDialog";
 import { ScaleStrip } from "../components/compare/ScaleStrip";
 import { LineageVine } from "../components/profile/LineageVine";
 import { ProfileHero } from "../components/profile/ProfileHero";
@@ -28,12 +28,17 @@ import {
   previewAnimalFromHit,
   searchSpeciesLocal,
 } from "../services/speciesStore";
+import { openExternal } from "../services/openExternal";
 import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeService";
 import type { Animal, SpeciesVideo } from "../types/animal";
+import type { SpeciesImageAsset } from "../types/media";
 import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
 import { binomialOf, displayNameOf } from "../utils/lineage";
-import { knownList, knownText, listOut, measuresOf } from "../utils/measures";
+import { knownList, knownText, listOut, measuresOf, TRAIT_ICONS, type TraitIcon } from "../utils/measures";
+
+// three.js is large, so it loads only when the tab is opened.
+const ScanTab = lazy(() => import("../components/models/ScanTab"));
 
 type ProfileTab = "overview" | "measurements" | "lineage" | "gallery" | "videos" | "scan";
 
@@ -123,6 +128,14 @@ function hostOf(url: string): string {
   }
 }
 
+// iNaturalist records only the species page, but the image address carries the photo's own id.
+// Some GBIF records give a bare identifier instead of a page, so those fall back to the image file.
+function sourcePageOf({ source, sourceUrl, url }: SpeciesImageAsset): string {
+  const photoId = source === "iNaturalist" ? /\/photos\/(\d+)\//.exec(url)?.[1] : undefined;
+  if (photoId) return `https://www.inaturalist.org/photos/${photoId}`;
+  return sourceUrl && /^https?:\/\//i.test(sourceUrl) ? sourceUrl : url;
+}
+
 export default function SpeciesDetail() {
   const { id = "" } = useParams();
   // The page that linked here may already hold the index record. Show it while the full profile loads.
@@ -135,6 +148,7 @@ export default function SpeciesDetail() {
   const [favorites, setFavorites] = useState(() => getFavorites());
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [isCutoutOpen, setIsCutoutOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
   const [loadingVideos, setLoadingVideos] = useState(false);
@@ -304,18 +318,6 @@ export default function SpeciesDetail() {
     }
   }
 
-  async function handleOpenExternal(url: string) {
-    try {
-      if ("__TAURI_INTERNALS__" in window) {
-        await openUrl(url);
-      } else {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-    } catch {
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
-  }
-
   if (loading && !animal) return <ProfileSkeleton />;
 
   if (!animal || !habitat) {
@@ -342,17 +344,17 @@ export default function SpeciesDetail() {
     ["lineage", "Family tree"],
     ["gallery", gallery.length > 0 ? `Gallery (${gallery.length})` : "Gallery"],
     ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos"],
-    ["scan", "3D scan"],
+    ["scan", "3D model"],
   ];
 
-  const traits: [string, string | null][] = [
-    ["Diet", knownText(animal.diet)],
-    ["Active", knownText(animal.activityPattern)],
-    ["Habitat", knownList(animal.habitat).join(", ") || null],
-    ["Range", continents.join(", ") || null],
-    ["Status", knownText(animal.conservationStatus)],
-    ["Era", knownText(animal.geologicalEra)],
-    ["Depth", knownText(animal.depthZone)],
+  const traits: [string, TraitIcon, string | null][] = [
+    ["Diet", TRAIT_ICONS.diet, knownText(animal.diet)],
+    ["Active", TRAIT_ICONS.active, knownText(animal.activityPattern)],
+    ["Habitat", TRAIT_ICONS.habitat, knownList(animal.habitat).join(", ") || null],
+    ["Range", TRAIT_ICONS.range, continents.join(", ") || null],
+    ["Status", TRAIT_ICONS.status, knownText(animal.conservationStatus)],
+    ["Era", TRAIT_ICONS.era, knownText(animal.geologicalEra)],
+    ["Depth", TRAIT_ICONS.depth, knownText(animal.depthZone)],
   ];
 
   return (
@@ -364,6 +366,7 @@ export default function SpeciesDetail() {
         favorite={favorites.includes(animal.id)}
         bookmarked={bookmarks.includes(animal.id)}
         onAddToFolder={() => setIsFolderModalOpen(true)}
+        onCutOut={() => setIsCutoutOpen(true)}
       >
         <div role="tablist" aria-label="Profile sections" className="no-scrollbar flex gap-x-7 overflow-x-auto">
           {tabs.map(([key, label]) => (
@@ -394,7 +397,7 @@ export default function SpeciesDetail() {
                 <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.84rem] text-[var(--ink-muted)]">
                   <span>Compiled from{!animal.sourceUrls?.length && " the local species index"}</span>
                   {(animal.sourceUrls ?? []).slice(0, 4).map((url) => (
-                    <button key={url} type="button" onClick={() => void handleOpenExternal(url)} className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4 hover:text-[var(--accent-primary)]">
+                    <button key={url} type="button" onClick={() => void openExternal(url)} className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4 hover:text-[var(--accent-primary)]">
                       {hostOf(url)} <ArrowUpRight className="h-3 w-3" />
                     </button>
                   ))}
@@ -448,19 +451,25 @@ export default function SpeciesDetail() {
             <ScaleStrip animals={[animal]} title={`${name}, to scale`} />
             {known.length > 0 && (
               <dl className="flex flex-wrap justify-center gap-x-16 gap-y-8 text-center">
-                {known.map(({ label, text }) => (
+                {known.map(({ label, icon: Icon, text }) => (
                   <div key={label} className="flex flex-col-reverse">
-                    <dt className="text-[0.92rem] text-[var(--ink-muted)]">{label}</dt>
+                    <dt className="flex items-center justify-center gap-2 text-[0.92rem] text-[var(--ink-muted)]">
+                      <Icon className="h-[1.1rem] w-[1.1rem] shrink-0" />
+                      {label}
+                    </dt>
                     <dd className="font-display text-[clamp(2.4rem,4vw,3.6rem)] font-medium leading-[1.15] tabular-nums">{text}</dd>
                   </div>
                 ))}
               </dl>
             )}
             <dl className="mx-auto grid w-full max-w-[40rem] grid-cols-[7rem_1fr] text-[1rem]">
-              {traits.map(([label, value]) =>
+              {traits.map(([label, Icon, value]) =>
                 value ? (
                   <div key={label} className="contents">
-                    <dt className="border-b border-[var(--border-hairline)] py-3 text-[var(--ink-muted)]">{label}</dt>
+                    <dt className="flex items-start gap-2.5 border-b border-[var(--border-hairline)] py-3 text-[var(--ink-muted)]">
+                      <Icon className="mt-1 h-4 w-4 shrink-0" />
+                      {label}
+                    </dt>
                     <dd className="border-b border-[var(--border-hairline)] py-3 font-medium">{value}</dd>
                   </div>
                 ) : null,
@@ -499,7 +508,19 @@ export default function SpeciesDetail() {
             <div className="gap-x-8 sm:columns-2 lg:columns-3">
               {gallery.map((asset) => (
                 <figure key={asset.url} className="mb-9 break-inside-avoid">
-                  <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                  <div className="group relative">
+                    <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                    <button
+                      type="button"
+                      onClick={() => void openExternal(sourcePageOf(asset))}
+                      aria-label={`Open the source of this photograph on ${hostOf(sourcePageOf(asset))}`}
+                      title={sourcePageOf(asset)}
+                      className="group/link absolute right-3 top-3 inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+                    >
+                      <Link2 className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:-rotate-45 motion-reduce:transition-none" />
+                      Link
+                    </button>
+                  </div>
                   <figcaption className="mt-2 text-[0.78rem] leading-snug text-[var(--ink-muted)]">{asset.attribution || asset.source}</figcaption>
                 </figure>
               ))}
@@ -513,32 +534,17 @@ export default function SpeciesDetail() {
           ))}
 
         {activeTab === "videos" && (
-          <ProfileVideos animal={animal} videos={localVideos} loading={loadingVideos} hasKey={hasYtKey} onOpen={(url) => void handleOpenExternal(url)} />
+          <ProfileVideos animal={animal} videos={localVideos} loading={loadingVideos} hasKey={hasYtKey} onOpen={(url) => void openExternal(url)} />
         )}
 
         {activeTab === "scan" && (
-          <div className="mx-auto flex max-w-[36rem] flex-col items-center py-8 text-center">
-            <img src={assetUrl("fossil/vertebra")} alt="" className="h-52" />
-            <h2 className="section-heading mt-6">No scan linked yet</h2>
-            <p className="mt-3 text-[0.96rem] leading-relaxed text-[var(--ink-secondary)]">
-              Biblos cannot show 3D models yet. Museums publish open scans of many species, and you can look for this one there.
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              {(
-                [
-                  ["MorphoSource", `https://www.morphosource.org/catalog/media?q=${encodeURIComponent(binomialOf(animal))}`],
-                  ["Sketchfab", `https://sketchfab.com/search?q=${encodeURIComponent(binomialOf(animal))}&type=models`],
-                ] as const
-              ).map(([label, url]) => (
-                <button key={label} type="button" onClick={() => void handleOpenExternal(url)} className="ghost-button">
-                  Search {label} <ArrowUpRight className="h-4 w-4" />
-                </button>
-              ))}
-            </div>
-          </div>
+          <Suspense fallback={<div role="status" aria-label="Loading the 3D view" className="mx-auto h-[min(38rem,64vh)] max-w-[64rem] animate-pulse rounded-lg bg-[var(--bg-surface-muted)]" />}>
+            <ScanTab key={animal.id} animal={animal} />
+          </Suspense>
         )}
       </div>
 
+      {isCutoutOpen && <CutoutDialog animal={animal} onClose={() => setIsCutoutOpen(false)} />}
       <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
     </article>
   );

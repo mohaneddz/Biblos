@@ -24,6 +24,7 @@ from species_facts import FACT_COLUMNS, GENERATED_SUMMARY, HABITAT_TERMS, IUCN_L
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+PERIOD_FOSSILS = REPO_ROOT / "src-tauri" / "data" / "period_fossils.json"
 HABITATS = {label for label, _ in HABITAT_TERMS}
 ACTIVITIES = {"Diurnal", "Nocturnal", "Crepuscular", "Cathemeral"}
 MARINE_ONLY_CLASSES = {"Cephalopoda", "Anthozoa", "Scyphozoa", "Asteroidea", "Echinoidea", "Holothuroidea", "Ophiuroidea"}
@@ -92,7 +93,13 @@ def wrong_known_species(rows: list[dict]) -> Iterable[tuple[dict, str]]:
 
 
 def unsourced(rows: list[dict], sources: dict[int, dict] | None) -> Iterable[tuple[dict, str]]:
+    # The app adds these hand-picked fossils on start, without a source record of their own.
+    hand_picked = set()
+    if PERIOD_FOSSILS.exists():
+        hand_picked = {fossil["canonical_name"] for fossil in json.loads(PERIOD_FOSSILS.read_text(encoding="utf-8"))}
     for row in rows:
+        if row["canonical_name"] in hand_picked:
+            continue
         stated = (sources or {}).get(row["gbif_taxon_key"], {})
         missing = [column for column in FACT_COLUMNS if row[column] and column not in stated]
         if missing:

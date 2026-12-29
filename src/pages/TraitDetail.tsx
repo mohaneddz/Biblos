@@ -4,30 +4,22 @@ import { ArrowLeft } from "lucide-react";
 import { AmbientParticles } from "../components/living/AmbientParticles";
 import { FloraBand } from "../components/living/FloraBand";
 import { SpecimenBrowser } from "../components/species/SpecimenBrowser";
-import { TRAITS, type Trait, type TraitCategory } from "../data/traits";
+import { TRAITS, traitScope, type Trait, type TraitCategory } from "../data/traits";
 import { assetUrl } from "../services/assetPackLoader";
 import type { LocalSearchFilters } from "../types/speciesStore";
-
-const FILTER_KEY = { diet: "diet", status: "conservationStatus", activity: "activityPattern" } as const;
-
-/** Diet names used here that the index stores differently. */
-const INDEX_NAME: Record<string, string> = { Autotroph: "Photosynthetic", Detritivore: "Saprotrophic" };
 
 export default function TraitDetail({ traitCategory = "diet" }: { traitCategory?: TraitCategory }) {
   const { value = "" } = useParams();
   const key = decodeURIComponent(value).toLowerCase().replace(/-/g, " ").trim();
   const trait: Trait = TRAITS[key] ?? { ...TRAITS.omnivore, title: key.replace(/\b\w/g, (letter) => letter.toUpperCase()), tagline: "Every species on record with this trait." };
-  const scope = useMemo<LocalSearchFilters>(
-    () => ({ realm: "All", [FILTER_KEY[traitCategory]]: INDEX_NAME[trait.title] ?? trait.title }),
-    [traitCategory, trait.title],
-  );
+  const scope = useMemo<LocalSearchFilters>(() => traitScope(traitCategory, trait.title), [traitCategory, trait.title]);
 
   return (
     <article key={key}>
       <header className="relative isolate overflow-clip text-[#F5F0E3]" style={{ background: `linear-gradient(to bottom, ${trait.sky}, color-mix(in srgb, ${trait.sky} 55%, ${trait.ground}))` }}>
         <AmbientParticles kind={trait.particles} className="absolute inset-0 -z-10" />
         <div className="absolute inset-0 -z-10">
-          <FloraBand kind={trait.flora} seed={key.length * 11} ground={trait.ground} haze={trait.haze} className="h-40" stature={0.8} />
+          <FloraBand kind={trait.flora} seed={key.length * 11} ground={trait.ground} haze={trait.haze} rise={140} low={0.5} />
         </div>
         <div className="relative flex min-h-[clamp(21rem,48vh,29rem)] items-center justify-between gap-10 px-6 pb-24 pt-8 sm:px-10 lg:px-14">
           <div className="reveal-in">

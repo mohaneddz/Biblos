@@ -89,6 +89,9 @@ export type AppSettings = {
   enableErrorToasts?: boolean;
   enableErrorConsoleLogs?: boolean;
   youtubeApiKey?: string;
+  sketchfabToken?: string;
+  huggingFaceToken?: string;
+  tripoApiKey?: string;
 };
 
 export type Folder = {

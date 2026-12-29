@@ -5,6 +5,7 @@ import { flattenTree, treeOfLife } from "../data/treeOfLife";
 import { DEFAULT_GROQ_MODEL, normalizeGroqModel } from "../data/groqModels";
 import type { Animal } from "../types/animal";
 import { getSpeciesMedia } from "./speciesMedia";
+import { getHabitatAssetUrl } from "./assetPackLoader";
 import { getSettings } from "./cache";
 import { fetchWithRetry } from "./httpClient";
 
@@ -25,13 +26,31 @@ export function isTauriRuntime(): boolean {
 
 function classifyFallbackReason(err: unknown): NaturalistOfflineReason {
   const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
-  if (msg.includes("no groq api key") || msg.includes("api key") || msg.includes("401")) {
+  if (
+    msg.includes("no groq api key") ||
+    msg.includes("invalid_api_key") ||
+    msg.includes("invalid api key") ||
+    msg.includes("401")
+  ) {
     return "no-api-key";
   }
   if (msg.includes("__tauri") || msg.includes("invoke") || msg.includes("not running in tauri")) {
     return "offline-runtime";
   }
   return "provider-error";
+}
+
+function summarizeProviderError(err: unknown): string {
+  const raw = (err instanceof Error ? err.message : String(err ?? "")).trim();
+  if (!raw) return "";
+  // Never leak any token-like substring
+  const scrubbed = raw.replace(/gsk_[a-zA-Z0-9_-]+/g, "[redacted]");
+  const jsonMsgMatch = scrubbed.match(/"message"\s*:\s*"([^"]+)"/);
+  if (jsonMsgMatch?.[1]) {
+    const statusMatch = scrubbed.match(/status\s+(\d{3})/i);
+    return statusMatch ? `HTTP ${statusMatch[1]}: ${jsonMsgMatch[1]}` : jsonMsgMatch[1];
+  }
+  return scrubbed.length > 160 ? `${scrubbed.slice(0, 157)}...` : scrubbed;
 }
 
 /**
@@ -42,13 +61,15 @@ export function buildOfflineNaturalistResponse(
   question: string,
   contextHits: NaturalistContextHit[],
   reason: NaturalistOfflineReason = "no-api-key",
+  errorDetail?: string,
 ): string {
+  const detailSuffix = errorDetail ? ` *(${errorDetail})*` : "";
   const notice =
     reason === "no-api-key"
-      ? "> **Local Naturalist Mode (No Groq API Key):** Showing a grounded synthesis directly from Biblos's local species, biome, and taxonomy records. Add a Groq API key in **Settings** or `.env` for full conversational AI answers."
+      ? `> **Local Naturalist Mode (Groq Key Missing or Rejected):** Showing a grounded synthesis directly from Biblos's local species, biome, and taxonomy records. Check your Groq API key in [Settings](/settings) or \`.env\` for full conversational AI answers.${detailSuffix}`
       : reason === "offline-runtime"
       ? "> **Local Naturalist Mode (Offline / Browser Preview):** Desktop AI commands require the Tauri runtime and a Groq API key. Showing matching records directly from the local Biblos directory."
-      : "> **Local Naturalist Mode (Provider Unavailable):** Could not reach Groq right now, so here is a synthesis from Biblos's local biodiversity records.";
+      : `> **Local Naturalist Mode (Provider Unavailable):** Could not reach Groq right now, so here is a synthesis from Biblos's local biodiversity records.${detailSuffix}`;
 
   if (contextHits.length === 0) {
     const fallbackFollowups = [
@@ -63,7 +84,7 @@ export function buildOfflineNaturalistResponse(
       "",
       `No direct match was found in the bundled local corpus for **"${question.trim()}"**.`,
       "",
-      "Try searching by a common or scientific name in the **Species** directory, or ask about a featured animal, biome, or taxonomic group.",
+      "Try searching by a common or scientific name in the [Species](/species) directory, or ask about a featured animal, biome, or taxonomic group.",
       "",
       "[FOLLOWUP]",
       ...fallbackFollowups.map((item, index) => `${index + 1}. ${item}`),
@@ -71,11 +92,52 @@ export function buildOfflineNaturalistResponse(
   }
 
   const sections = contextHits.slice(0, 3).map((hit) => {
-    const lines = hit.payload
-      .split("\n")
-      .filter((line) => !line.startsWith("Images:") && !line.startsWith("Image:"))
-      .slice(0, 8);
-    return [`## ${hit.title} (\`${hit.kind}\`)`, "", ...lines.map((line) => `- ${line}`)].join("\n");
+    const rawLines = hit.payload.split("\n");
+    let firstImage = "";
+    let internalLink = "";
+    const bullets: string[] = [];
+
+    for (const line of rawLines) {
+      if (line.startsWith("Image:")) {
+        if (!firstImage) firstImage = line.slice("Image:".length).trim();
+        continue;
+      }
+      if (line.startsWith("Images:")) {
+        if (!firstImage) {
+          firstImage = line
+            .slice("Images:".length)
+            .split(",")
+            .map((s) => s.trim())
+            .find(Boolean) ?? "";
+        }
+        continue;
+      }
+      if (line.startsWith("Biblos Link:")) {
+        internalLink = line.slice("Biblos Link:".length).trim();
+        continue;
+      }
+      if (line.startsWith("Source: Wikipedia (") && line.endsWith(")")) {
+        const url = line.slice("Source: Wikipedia (".length, -1).trim();
+        if (url) {
+          bullets.push(`- **Source:** [Wikipedia — ${hit.title}](${url})`);
+          continue;
+        }
+      }
+      if (bullets.length < 8) {
+        bullets.push(`- ${line}`);
+      }
+    }
+
+    const heading = internalLink
+      ? `## [${hit.title}](${internalLink}) (\`${hit.kind}\`)`
+      : `## ${hit.title} (\`${hit.kind}\`)`;
+
+    return [
+      heading,
+      ...(firstImage ? ["", `![${hit.title}](${firstImage})`] : []),
+      "",
+      ...bullets,
+    ].join("\n");
   });
 
   const primaryTitle = contextHits[0].title;
@@ -200,28 +262,35 @@ function getDynamicCorpus(settings: ChatSettings): NaturalistContextHit[] {
   }
 
   return [
-    ...combinedAnimals.map((animal) => ({
-      id: animal.id,
-      title: animal.commonName,
-      kind: "species" as const,
-      score: 0,
-      excerpt: `${animal.commonName} (${animal.scientificName}) • ${animal.conservationStatus} • ${animal.habitat.join(", ")}`,
-      payload: [
-        `Species: ${animal.commonName} (${animal.scientificName})`,
-        `Taxonomy: ${animal.classification.kingdom} > ${animal.classification.phylum} > ${animal.classification.className} > ${animal.classification.order} > ${animal.classification.family} > ${animal.classification.genus} > ${animal.classification.species}`,
-        `Summary: ${animal.shortDescription}`,
-        `Detail: ${animal.detailedDescription}`,
-        `Habitats: ${animal.habitat.join(", ")}`,
-        `Diet: ${animal.diet}`,
-        `Activity: ${animal.activityPattern}`,
-        `Continents: ${animal.continents.join(", ")}`,
-        `Conservation: ${animal.conservationStatus}`,
-        `Facts: ${animal.coolFacts.join(" ")}`,
-        settings.useImages && animal.images && animal.images.length > 0
-          ? `Images: ${animal.images.join(", ")}`
-          : ""
-      ].filter(Boolean).join("\n"),
-    })),
+    ...combinedAnimals.map((animal) => {
+      const animalImages = [
+        ...(animal.heroImage ? [animal.heroImage] : []),
+        ...(animal.images ?? []),
+      ].filter((url, idx, arr) => Boolean(url) && arr.indexOf(url) === idx);
+      return {
+        id: animal.id,
+        title: animal.commonName,
+        kind: "species" as const,
+        score: 0,
+        excerpt: `${animal.commonName} (${animal.scientificName}) • ${animal.conservationStatus} • ${animal.habitat.join(", ")}`,
+        payload: [
+          `Species: ${animal.commonName} (${animal.scientificName})`,
+          `Biblos Link: /species/${animal.id}`,
+          `Taxonomy: ${animal.classification.kingdom} > ${animal.classification.phylum} > ${animal.classification.className} > ${animal.classification.order} > ${animal.classification.family} > ${animal.classification.genus} > ${animal.classification.species}`,
+          `Summary: ${animal.shortDescription}`,
+          `Detail: ${animal.detailedDescription}`,
+          `Habitats: ${animal.habitat.join(", ")}`,
+          `Diet: ${animal.diet}`,
+          `Activity: ${animal.activityPattern}`,
+          `Continents: ${animal.continents.join(", ")}`,
+          `Conservation: ${animal.conservationStatus}`,
+          `Facts: ${animal.coolFacts.join(" ")}`,
+          settings.useImages && animalImages.length > 0
+            ? `Images: ${animalImages.slice(0, 3).join(", ")}`
+            : "",
+        ].filter(Boolean).join("\n"),
+      };
+    }),
     ...ecosystems.map((ecosystem) => ({
       id: ecosystem.id,
       title: ecosystem.title,
@@ -230,6 +299,7 @@ function getDynamicCorpus(settings: ChatSettings): NaturalistContextHit[] {
       excerpt: `${ecosystem.title} • ${ecosystem.climate} • ${ecosystem.region}`,
       payload: [
         `Biome: ${ecosystem.title}`,
+        `Biblos Link: /ecosystems/${ecosystem.id}`,
         `Subtitle: ${ecosystem.subtitle}`,
         `Climate: ${ecosystem.climate}`,
         `Region: ${ecosystem.region}`,
@@ -237,7 +307,8 @@ function getDynamicCorpus(settings: ChatSettings): NaturalistContextHit[] {
         `Highlights: ${ecosystem.highlights.join(", ")}`,
         `Field notes: ${ecosystem.fieldNotes.join(" ")}`,
         `Habitat keys: ${ecosystem.habitatFilters.join(", ")}`,
-      ].join("\n"),
+        settings.useImages ? `Image: ${getHabitatAssetUrl(ecosystem.id)}` : "",
+      ].filter(Boolean).join("\n"),
     })),
     ...flattenTree(treeOfLife)
       .filter((node) => node.id !== "life")
@@ -407,10 +478,10 @@ export async function askNaturalist(params: {
     );
   }
 
-  // Instruct LLM to render images from the reference background, one per species/subject discussed
+  // Instruct LLM to render images and clean links (web + local Biblos assets/routes)
   const imageInstruction = settings.useImages
-    ? "System Instruction: You LOVE illustrating your educational responses visually! Whenever reference images or image URLs (e.g. 'Image: https://...' or 'Images: https://...') exist in the context for any species or subject mentioned, ALWAYS embed a markdown image: ![Species Name](URL) under its section/heading. Ensure you display images for every species discussed when valid URLs are present in context. Only use exact URLs from the context. Never hallucinate invalid external image URLs. NEVER mention 'context', 'provided data', or 'system instructions' in your answer."
-    : "System Instruction: DO NOT display or embed any images in your response.";
+    ? "System Instruction: You LOVE illustrating your educational responses visually! Whenever reference images or local atlas plates (e.g. 'Image: https://...', 'Image: /asset-pack/...', or 'Images: ...') exist in the context for any species, biome, or subject mentioned, ALWAYS embed a markdown image: `![Descriptive caption](URL)` right under its section/heading. Only use exact URLs or `/asset-pack/...` paths from the reference background—never invent or guess image URLs. Whenever a `Biblos Link:` (e.g. `/species/...` or `/ecosystems/...`) or a web source URL (e.g. Wikipedia) is present, weave in clean Markdown links like `[African Lion](/species/african-lion)` or `[Wikipedia — Escherichia coli](https://...)` rather than bare URLs. NEVER mention 'context', 'provided data', or 'system instructions' in your answer."
+    : "System Instruction: DO NOT display or embed any images in your response. You may still use clean Markdown links for any `Biblos Link:` routes or web source URLs provided.";
 
   const followupInstruction = "System Instruction: At the very end of your response, you must propose exactly 3 natural, specific follow-up questions that the user might want to ask next based on your answer. Format them exactly like this:\n[FOLLOWUP]\n1. First question?\n2. Second question?\n3. Third question?";
 
@@ -434,12 +505,14 @@ export async function askNaturalist(params: {
 
     return { answer, contextHits, offlineFallback: false };
   } catch (err) {
+    console.warn("[Naturalist] Groq request failed, falling back to local mode:", err);
     if (allowOfflineFallback) {
       return {
         answer: buildOfflineNaturalistResponse(
           params.question,
           contextHits,
           classifyFallbackReason(err),
+          summarizeProviderError(err),
         ),
         contextHits,
         offlineFallback: true,

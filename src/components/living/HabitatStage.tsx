@@ -44,7 +44,7 @@ export function HabitatStage({ ecosystemId, title, children, className = "", gro
       </div>
 
       <div className="absolute inset-0 z-10">
-        <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={ground ?? scene.ground} haze={scene.haze} className="h-36 lg:h-44" />
+        <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={ground ?? scene.ground} haze={scene.haze} rise={160} low={0.36} />
       </div>
       {scene.resident && (
         <img

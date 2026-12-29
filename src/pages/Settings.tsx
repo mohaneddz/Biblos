@@ -10,9 +10,12 @@ import {
   normalizeGroqModel,
 } from "../data/groqModels";
 import type { AppSettings } from "../types/animal";
+import { ServiceKey } from "../components/models/ServiceKey";
 import { confirmService } from "../services/confirmService";
 import { toastService } from "../services/toastService";
 import { FloraBand } from "../components/living/FloraBand";
+import { modelIcon } from "../components/optionIcons";
+import { Select } from "../components/Select";
 import { listOut } from "../utils/measures";
 
 type KeyTestState = {
@@ -206,7 +209,7 @@ export default function Settings() {
     <div>
       <header className="relative overflow-clip px-6 pb-20 pt-8 sm:px-10 lg:px-14">
         <div className="absolute inset-0">
-          <FloraBand kind="grass" seed={23} ground="var(--settings-ground)" haze="#9DAF92" className="h-24" stature={0.5} soil={16} />
+          <FloraBand kind="grass" seed={23} ground="var(--settings-ground)" haze="#9DAF92" rise={72} low={0.45} soil={10} />
         </div>
         <h1 className="relative font-display text-[clamp(2.6rem,4.6vw,4.4rem)] font-medium leading-[0.96] tracking-[-0.028em]">Settings</h1>
       </header>
@@ -218,7 +221,7 @@ export default function Settings() {
               <button key={id} type="button" aria-pressed={theme === id} onClick={() => applyTheme(id)} className="group cursor-pointer text-left">
                 <span className={`theme-scene relative block h-44 overflow-hidden ${theme === id ? "is-chosen" : ""}`} style={{ background: sky }}>
                   <span className={`absolute rounded-full ${sunClass}`} style={{ background: sun }} />
-                  <FloraBand kind="ferns" seed={id === "light" ? 12 : 19} ground={ground} haze={haze} className="h-24" stature={0.7} />
+                  <FloraBand kind="ferns" seed={id === "light" ? 12 : 19} ground={ground} haze={haze} rise={138} low={0.55} />
                 </span>
                 <span className={`mt-3 block font-display text-[1.2rem] font-medium group-hover:text-[var(--accent-primary)] ${theme === id ? "text-[var(--accent-primary)]" : ""}`}>{name}</span>
               </button>
@@ -251,24 +254,16 @@ export default function Settings() {
             <Toggle label="Use the Naturalist" checked={settings.aiEnabled} onChange={(aiEnabled) => apply({ aiEnabled })} />
             <label className="grid gap-1.5">
               <span className="font-semibold">Model</span>
-              <select value={normalizeGroqModel(settings.aiModel)} onChange={(event) => apply({ aiModel: event.target.value })} className="underlined-select max-w-md">
-                <optgroup label="Recommended">
-                  {GROQ_CHAT_MODELS.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.label}
-                    </option>
-                  ))}
-                </optgroup>
-                {extraModels.length > 0 && (
-                  <optgroup label="Others on your account">
-                    {extraModels.map((id) => (
-                      <option key={id} value={id}>
-                        {id}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+              <Select
+                aria-label="Model"
+                value={normalizeGroqModel(settings.aiModel)}
+                options={[
+                  ...GROQ_CHAT_MODELS.map((model) => ({ value: model.id, label: model.label, icon: modelIcon, group: "Recommended" })),
+                  ...extraModels.map((id) => ({ value: id, label: id, icon: modelIcon, group: "Others on your account" })),
+                ]}
+                onChange={(aiModel) => apply({ aiModel })}
+                className="max-w-lg"
+              />
               <span className="text-[0.88rem] text-[var(--ink-muted)]">{modelInfo ? modelInfo.notes : "Not in the recommended list. Test your key to check it is available."}</span>
             </label>
             <KeyField
@@ -299,6 +294,14 @@ export default function Settings() {
             }}
             onTest={() => void testYoutubeKey()}
           />
+        </Section>
+
+        <Section title="3D models" note="Scans from open collections, and models built from photos.">
+          <div className="grid gap-9">
+            <ServiceKey service="sketchfab" />
+            <ServiceKey service="huggingFace" />
+            <ServiceKey service="tripo" />
+          </div>
         </Section>
 
         <Section title="When something breaks" note="Helpful if you are reporting a problem.">

@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Copy, LayoutGrid, List, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
+import { optionIcon } from "../components/optionIcons";
+import { Select } from "../components/Select";
 import { LineageFrame } from "../components/living/LineageFrame";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { FilterRail } from "../components/species/FilterRail";
 import { RealmShelf } from "../components/species/RealmShelf";
 import { SpecimenInspector } from "../components/species/SpecimenInspector";
 import { activityPatterns } from "../data/discovery";
+import { GEOLOGICAL_PERIODS } from "../data/geologicalPeriods";
 import { realmById } from "../data/realms";
 import { animals } from "../data/animals";
 import {
@@ -31,6 +34,11 @@ import { assetUrl } from "../services/assetPackLoader";
 import { binomialOf, displayNameOf, lineageShapeOf } from "../utils/lineage";
 
 const PAGE_SIZE = 36;
+const SORTS = [
+  { value: "relevance", label: "Best known" },
+  { value: "name-asc", label: "Name" },
+  { value: "class", label: "Class" },
+].map((sort) => ({ ...sort, icon: optionIcon(sort.value) }));
 
 export default function Species() {
   const navigate = useNavigate();
@@ -80,9 +88,12 @@ export default function Species() {
         | ""
         | (typeof animals)[number]["conservationStatus"],
       continent: (searchParams.get("continent") ?? "") as Continent | "",
+      era: searchParams.get("era") ?? "",
     }),
     [searchParams],
   );
+
+  const period = GEOLOGICAL_PERIODS.find((entry) => entry.id === filters.era);
 
   const localFilters: LocalSearchFilters = useMemo(() => {
     const base: LocalSearchFilters = {
@@ -99,6 +110,7 @@ export default function Species() {
       activityPattern: filters.activityPattern || undefined,
       conservationStatus: filters.conservationStatus || undefined,
       continent: filters.continent || undefined,
+      eraTokens: period?.matchTokens,
     };
     if (filters.realm === "Prehistoric") {
       base.extinctOnly = true;
@@ -108,7 +120,7 @@ export default function Species() {
       base.realm = filters.realm;
     }
     return base;
-  }, [filters]);
+  }, [filters, period]);
 
   useEffect(() => {
     setQueryDraft(filters.query);
@@ -222,6 +234,7 @@ export default function Species() {
       next.set("realm", realmId);
       next.delete("kingdom");
       next.delete("class");
+      next.delete("era");
       return next;
     });
   }
@@ -259,6 +272,7 @@ export default function Species() {
 
   const totalPages = Math.max(1, Math.ceil(totalIndexedCount / PAGE_SIZE));
   const activeFilterChips = [
+    period ? { key: "era", label: period.name } : null,
     filters.className ? { key: "class", label: `${filters.className}` } : null,
     filters.kingdom ? { key: "kingdom", label: `${filters.kingdom}` } : null,
     filters.phylum ? { key: "phylum", label: `${filters.phylum}` } : null,
@@ -326,11 +340,7 @@ export default function Species() {
           </button>
           <label className="flex items-center gap-2 text-[0.86rem]">
             <span className="text-[#F2F0E6]/65">Sort</span>
-            <select value={sortMode} onChange={(event) => setSortMode(event.target.value as typeof sortMode)} className="ground-select">
-              <option value="relevance">Best known</option>
-              <option value="name-asc">Name</option>
-              <option value="class">Class</option>
-            </select>
+            <Select variant="ground" aria-label="Sort" value={sortMode} options={SORTS} onChange={(value) => setSortMode(value as typeof sortMode)} />
           </label>
           <div className="flex items-center" role="group" aria-label="Layout">
             {(

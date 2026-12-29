@@ -140,8 +140,7 @@
   }
 
   input:focus-visible,
-  textarea:focus-visible,
-  select:focus-visible {
+  textarea:focus-visible {
     outline: none;
   }
 
@@ -188,8 +187,8 @@
   }
 
   ::selection {
-    background: var(--accent-primary-soft);
-    color: var(--ink-primary);
+    background: #F4CDBF;
+    color: #18211F;
   }
 
   ::-webkit-scrollbar {
@@ -214,8 +213,7 @@
 
   button,
   input,
-  textarea,
-  select {
+  textarea {
     font: inherit;
   }
 
@@ -225,24 +223,10 @@
   }
 
   input,
-  textarea,
-  select,
-  option {
+  textarea {
     color: var(--ink-primary);
     background-color: var(--bg-surface);
     caret-color: var(--accent-primary);
-  }
-
-  select {
-    appearance: none;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2368756F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'></polyline></svg>");
-    background-repeat: no-repeat;
-    background-position: right 0.85rem center;
-    background-size: 0.95rem;
-    padding-right: 2.4rem !important;
-    cursor: pointer;
   }
 
   a {

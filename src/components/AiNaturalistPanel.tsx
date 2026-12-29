@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, CircleHelp, Copy, History, Maximize2, Minimize2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, CircleHelp, Copy, ExternalLink, History, Maximize2, Minimize2, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { askNaturalist, getChatSettings, type ChatSettings } from "../services/aiNaturalist";
 import { GROQ_CHAT_MODELS, normalizeGroqModel } from "../data/groqModels";
-import { getSettings } from "../services/cache";
+import { getSettings, updateSettings } from "../services/cache";
 import { animals } from "../data/animals";
 import type { Animal } from "../types/animal";
-import { marked } from "marked";
-import katex from "katex";
+import { openExternal } from "../services/openExternal";
+import { renderNaturalistMarkdown } from "../utils/naturalistMarkdown";
 import { toastService } from "../services/toastService";
 import {
   type ChatEntry,
@@ -24,6 +24,8 @@ import {
 import { assetUrl } from "../services/assetPackLoader";
 import { lineageShapeOf } from "../utils/lineage";
 import { Dialog } from "./Dialog";
+import { modelIcon } from "./optionIcons";
+import { Select } from "./Select";
 import { FloraBand } from "./living/FloraBand";
 import { LineageFrame } from "./living/LineageFrame";
 import { SpeciesImage } from "./SpeciesImage";
@@ -52,72 +54,12 @@ const promptChips = [
   "Show me mountain species and explain how their habitats differ.",
 ];
 
-function renderMarkdownAndMath(text: string): string {
-  const mathBlocks: string[] = [];
-  let processed = text;
-
-  // 1. Extract block math $$...$$
-  processed = processed.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
-    try {
-      const rendered = katex.renderToString(math.trim(), {
-        displayMode: true,
-        throwOnError: false,
-      });
-      const placeholder = `__MATH_BLOCK_${mathBlocks.length}__`;
-      mathBlocks.push(rendered);
-      return placeholder;
-    } catch (err) {
-      return _;
-    }
-  });
-
-  // 2. Extract inline math $...$
-  processed = processed.replace(/\$([^\$\n]+?)\$/g, (_, math) => {
-    try {
-      const rendered = katex.renderToString(math.trim(), {
-        displayMode: false,
-        throwOnError: false,
-      });
-      const placeholder = `__MATH_BLOCK_${mathBlocks.length}__`;
-      mathBlocks.push(rendered);
-      return placeholder;
-    } catch (err) {
-      return _;
-    }
-  });
-
-  // 3. Parse markdown with custom image rendering to prevent broken image urls
-  const renderer = new marked.Renderer();
-  renderer.image = (hrefOrObj: any, title?: any, text?: any) => {
-    let href = "";
-    let altText = "";
-    let imgTitle = "";
-    
-    if (typeof hrefOrObj === "object" && hrefOrObj !== null) {
-      href = hrefOrObj.href || "";
-      altText = hrefOrObj.text || "";
-      imgTitle = hrefOrObj.title || "";
-    } else {
-      href = hrefOrObj || "";
-      altText = text || "";
-      imgTitle = title || "";
-    }
-
-    if (!href || href.includes("undefined") || href.includes("null") || (!href.startsWith("http") && !href.startsWith("/"))) {
-      return "";
-    }
-    return `<img src="${href}" alt="${altText}" title="${imgTitle}" onerror="this.style.display='none'" />`;
-  };
-
-  let html = marked.parse(processed, { renderer, async: false }) as string;
-
-  // 4. Restore math HTML
-  mathBlocks.forEach((mathHtml, index) => {
-    html = html.replace(`__MATH_BLOCK_${index}__`, mathHtml);
-  });
-
-  return html;
-}
+type LightboxImage = {
+  src: string;
+  alt: string;
+  caption: string;
+  source: string;
+};
 
 function parseResponseAndFollowups(text: string): { content: string; followups: string[] } {
   const parts = text.split(/\[FOLLOWUP\]/i);
@@ -146,7 +88,8 @@ export function AiNaturalistPanel({
   speciesName?: string;
   onHelp: () => void;
 }) {
-  const settings = useMemo(() => getSettings(), []);
+  const navigate = useNavigate();
+  const [appSettings, setAppSettings] = useState(() => getSettings());
   const [prompt, setPrompt] = useState(initialPrompt);
   const [history, setHistory] = useState<ChatEntry[]>(() => {
     const active = getActiveSession();
@@ -157,9 +100,14 @@ export function AiNaturalistPanel({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>(() => getChatSessions());
   const [historyFilter, setHistoryFilter] = useState("");
-  const [chatSettings, setChatSettings] = useState<ChatSettings>(() => getChatSettings());
+  const [chatSettings, setChatSettings] = useState<ChatSettings>(() => {
+    const stored = getChatSettings();
+    const globalModel = normalizeGroqModel(getSettings().aiModel);
+    return { ...stored, model: normalizeGroqModel(stored.model || globalModel) };
+  });
   const [activeFollowups, setActiveFollowups] = useState<string[]>(() => {
     const active = getActiveSession();
     if (active && active.messages.length > 0) {
@@ -174,15 +122,74 @@ export function AiNaturalistPanel({
     const handleHistoryUpdate = () => {
       setChatSessions(getChatSessions());
     };
+    const handleCacheUpdate = () => {
+      const fresh = getSettings();
+      setAppSettings(fresh);
+      setChatSettings((prev) => ({ ...prev, model: normalizeGroqModel(fresh.aiModel) }));
+    };
     window.addEventListener("biblos-chat-history-updated", handleHistoryUpdate);
-    return () => window.removeEventListener("biblos-chat-history-updated", handleHistoryUpdate);
+    window.addEventListener("biblos-cache-updated", handleCacheUpdate);
+    return () => {
+      window.removeEventListener("biblos-chat-history-updated", handleHistoryUpdate);
+      window.removeEventListener("biblos-cache-updated", handleCacheUpdate);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLightboxImage(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxImage]);
 
   const saveSettings = (updated: Partial<ChatSettings>) => {
     const next = { ...chatSettings, ...updated };
     setChatSettings(next);
     window.localStorage.setItem("biblos.chat-settings", JSON.stringify(next));
+    if (updated.model) {
+      const normalized = normalizeGroqModel(updated.model);
+      setAppSettings(updateSettings({ aiModel: normalized }));
+    }
   };
+
+  function handleAnswerClick(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+
+    const internalLink = target.closest<HTMLAnchorElement>("a[data-internal-href]");
+    if (internalLink) {
+      event.preventDefault();
+      const href = internalLink.getAttribute("data-internal-href");
+      if (href) navigate(href);
+      return;
+    }
+
+    const externalLink = target.closest<HTMLAnchorElement>("a[data-external-href]");
+    if (externalLink) {
+      event.preventDefault();
+      const href = externalLink.getAttribute("data-external-href");
+      if (href) void openExternal(href);
+      return;
+    }
+
+    const lightboxTrigger = target.closest<HTMLButtonElement>("button[data-naturalist-lightbox-src]");
+    if (lightboxTrigger) {
+      event.preventDefault();
+      const src = lightboxTrigger.getAttribute("data-naturalist-lightbox-src") ?? "";
+      if (src) {
+        setLightboxImage({
+          src,
+          alt: lightboxTrigger.getAttribute("data-naturalist-lightbox-alt") ?? "",
+          caption: lightboxTrigger.getAttribute("data-naturalist-lightbox-caption") ?? "",
+          source: lightboxTrigger.getAttribute("data-naturalist-lightbox-source") ?? "",
+        });
+      }
+    }
+  }
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -301,11 +308,12 @@ export function AiNaturalistPanel({
     updateCurrentSessionMessages(updatedWithUser, speciesName);
 
     try {
+      const freshSettings = getSettings();
       const response = await askNaturalist({
         question: clean,
         history: history.map(({ role, content }) => ({ role, content })),
-        apiKey: settings.groqApiKey,
-        model: settings.aiModel,
+        apiKey: freshSettings.groqApiKey || appSettings.groqApiKey,
+        model: normalizeGroqModel(chatSettings.model || freshSettings.aiModel),
         extraContext: matchedAnimalContext,
       });
 
@@ -417,7 +425,8 @@ export function AiNaturalistPanel({
                   <article key={index} className="group/answer relative border-l-2 border-[var(--accent-eucalyptus)] pl-7">
                     <div
                       className={`naturalist-answer font-display leading-[1.72] ${textSize}`}
-                      dangerouslySetInnerHTML={{ __html: renderMarkdownAndMath(entry.content) }}
+                      onClick={handleAnswerClick}
+                      dangerouslySetInnerHTML={{ __html: renderNaturalistMarkdown(entry.content) }}
                     />
                     <button
                       type="button"
@@ -495,7 +504,7 @@ export function AiNaturalistPanel({
 
       <div className="relative z-10 shrink-0">
         <div className="pointer-events-none absolute inset-x-0 bottom-full h-24">
-          <FloraBand kind="reeds" seed={71} ground={NATURALIST_GROUND} haze="#7E9C80" className="h-24" stature={0.42} soil={12} />
+          <FloraBand kind="reeds" seed={71} ground={NATURALIST_GROUND} haze="#7E9C80" rise={64} low={0.5} soil={8} />
         </div>
         <form
           className="relative px-6 pb-5 pt-3 text-[#F2F0E6] sm:px-10 lg:px-14"
@@ -538,13 +547,12 @@ export function AiNaturalistPanel({
           <div className="grid gap-6">
             <label className="grid gap-1.5">
               <span className="font-semibold">Model</span>
-              <select value={normalizeGroqModel(chatSettings.model)} onChange={(event) => saveSettings({ model: event.target.value })} className="underlined-select">
-                {GROQ_CHAT_MODELS.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.shortLabel}
-                  </option>
-                ))}
-              </select>
+              <Select
+                aria-label="Model"
+                value={normalizeGroqModel(chatSettings.model)}
+                options={GROQ_CHAT_MODELS.map((model) => ({ value: model.id, label: model.shortLabel, icon: modelIcon }))}
+                onChange={(model) => saveSettings({ model })}
+              />
             </label>
             <fieldset>
               <legend className="font-semibold">Text size</legend>
@@ -610,6 +618,56 @@ export function AiNaturalistPanel({
             </ul>
           )}
         </Dialog>
+      )}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImage.caption || lightboxImage.alt || "Image preview"}
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="relative flex max-h-[90vh] max-w-[min(92vw,68rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[var(--bg-surface)] shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              aria-label="Close image preview"
+              className="absolute right-3 top-3 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={lightboxImage.src}
+              alt={lightboxImage.alt}
+              referrerPolicy="no-referrer"
+              className="max-h-[76vh] w-auto max-w-full object-contain bg-black/20"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-hairline)] px-5 py-3 text-[0.9rem]">
+              <div className="min-w-0">
+                {(lightboxImage.caption || lightboxImage.alt) && (
+                  <p className="truncate font-display text-[1rem] text-[var(--ink-primary)]">
+                    {lightboxImage.caption || lightboxImage.alt}
+                  </p>
+                )}
+                {lightboxImage.source && (
+                  <p className="text-[0.8rem] text-[var(--ink-muted)]">{lightboxImage.source}</p>
+                )}
+              </div>
+              {lightboxImage.src.startsWith("http") && (
+                <button
+                  type="button"
+                  onClick={() => void openExternal(lightboxImage.src)}
+                  className="ghost-button !py-1.5 !text-[0.84rem]"
+                >
+                  Open original <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

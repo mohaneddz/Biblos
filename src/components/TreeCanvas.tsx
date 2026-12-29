@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Maximize2, Minus, Plus } from "lucide-react";
-import type { TreeNode } from "../data/treeOfLife";
+import { Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { flattenTree, type TreeNode } from "../data/treeOfLife";
 import { assetUrl } from "../services/assetPackLoader";
+import { cameraFlight } from "../utils/cameraFlight";
 import { lineageByShape } from "../utils/lineage";
 import { computeTreeLayout, getAncestorIdSet, type TreeLayoutMode } from "../utils/treeLayout";
 import { shapeOfNode } from "../utils/treeLineage";
@@ -17,9 +18,13 @@ type TreeCanvasProps = {
   showImages: boolean;
   showRanks: boolean;
   highlightLineage: boolean;
-  focusRequest: { id: string; nonce: number } | null;
-  onSelect: (id: string) => void;
+  /** The branch to frame. Null frames the whole tree. */
+  focusRequest: { id: string | null; nonce: number };
+  onOpen: (id: string) => void;
   onToggle: (id: string) => void;
+  onReset: () => void;
+  /** Width on the right that framing leaves clear, on screens wide enough to spare it. */
+  reserveRight: number;
 };
 
 type Camera = { x: number; y: number; scale: number };
@@ -47,16 +52,20 @@ export function TreeCanvas({
   showRanks,
   highlightLineage,
   focusRequest,
-  onSelect,
+  onOpen,
   onToggle,
+  onReset,
+  reserveRight,
 }: TreeCanvasProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; startX: number; startY: number; origin: Camera; moved: boolean } | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 });
-  const [glide, setGlide] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const upright = layoutMode === "cladogram";
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+  const flightRef = useRef(0);
 
   const layout = useMemo(() => {
     const computed = computeTreeLayout(root, expandedIds, layoutMode);
@@ -80,23 +89,61 @@ export function TreeCanvas({
     };
   }, [root, expandedIds, layoutMode, upright]);
 
-  const fit = useCallback(
-    (animate: boolean) => {
-      const { bounds } = layout;
+  const stopFlight = useCallback(() => cancelAnimationFrame(flightRef.current), []);
+
+  const flyTo = useCallback(
+    (target: Camera) => {
+      stopFlight();
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setCamera(target);
+        return;
+      }
+      const { width, height } = viewport;
+      const viewOf = ({ x, y, scale }: Camera) => ({ cx: (width / 2 - x) / scale, cy: (height / 2 - y) / scale, width: width / scale });
+      const flight = cameraFlight(viewOf(cameraRef.current), viewOf(target));
+      let startedAt: number | null = null;
+      const step = (now: number) => {
+        startedAt ??= now;
+        const progress = (now - startedAt) / flight.duration;
+        const view = flight.at(progress);
+        const scale = width / view.width;
+        setCamera({ scale, x: width / 2 - view.cx * scale, y: height / 2 - view.cy * scale });
+        if (progress < 1) flightRef.current = requestAnimationFrame(step);
+      };
+      flightRef.current = requestAnimationFrame(step);
+    },
+    [viewport, stopFlight],
+  );
+
+  /** The camera that shows one branch and everything unfolded under it, or the whole tree. */
+  const frameOf = useCallback(
+    (id: string | null): Camera => {
+      const branch = id ? layout.byId.get(id) : undefined;
       const footer = upright ? 64 : 20;
+      let { bounds } = layout;
+      // A single branch is framed clear of the panel in the top left corner.
+      const inset = branch && viewport.width >= 900 ? 360 : 0;
+      if (branch) {
+        const ids = new Set(flattenTree(branch.node).map((node) => node.id));
+        const shown = layout.nodes.filter((node) => ids.has(node.id));
+        const xs = shown.map((node) => node.x);
+        const ys = shown.map((node) => node.y);
+        bounds = { left: Math.min(...xs) - 70, right: Math.max(...xs) + 70, top: Math.min(...ys) - 52, bottom: Math.max(...ys) + 76 };
+      }
+      const room = viewport.width - inset - (viewport.width >= 1100 ? reserveRight : 0);
       const scale = clamp(
-        Math.min((viewport.width - 40) / (bounds.right - bounds.left), (viewport.height - 24 - footer) / (bounds.bottom - bounds.top), 1.15),
+        Math.min((room - 40) / (bounds.right - bounds.left), (viewport.height - 24 - footer) / (bounds.bottom - bounds.top), branch ? 1.5 : 1.15),
         MIN_SCALE,
         MAX_SCALE,
       );
-      setGlide(animate);
-      setCamera({
+      const middle = (bounds.top + bounds.bottom) / 2;
+      return {
         scale,
-        x: viewport.width / 2 - ((bounds.left + bounds.right) / 2) * scale,
-        y: upright ? viewport.height - footer - bounds.bottom * scale : viewport.height / 2 - ((bounds.top + bounds.bottom) / 2) * scale,
-      });
+        x: inset + room / 2 - ((bounds.left + bounds.right) / 2) * scale,
+        y: branch ? (viewport.height - footer + 24) / 2 - middle * scale : upright ? viewport.height - footer - bounds.bottom * scale : viewport.height / 2 - middle * scale,
+      };
     },
-    [layout, viewport, upright],
+    [layout, viewport, upright, reserveRight],
   );
 
   useLayoutEffect(() => {
@@ -109,28 +156,36 @@ export function TreeCanvas({
     return () => observer.disconnect();
   }, []);
 
-  const fitted = useRef(false);
-  useEffect(() => {
+  const previous = useRef<{ layout: typeof layout; viewport: typeof viewport; request: typeof focusRequest } | null>(null);
+  useLayoutEffect(() => {
     if (viewport.width === 0) return;
-    fit(fitted.current);
-    fitted.current = true;
-  }, [fit, viewport.width]);
+    const before = previous.current;
+    previous.current = { layout, viewport, request: focusRequest };
+    const target = frameOf(focusRequest.id);
+    if (!before || before.viewport !== viewport) {
+      stopFlight();
+      setCamera(target);
+      return;
+    }
+    if (before.layout === layout && before.request === focusRequest) return;
+    // Unfolding moves every branch, so first pin the one in hand where it was on screen.
+    const id = focusRequest.id ?? root.id;
+    const was = before.layout.byId.get(id);
+    const is = layout.byId.get(id);
+    if (was && is && before.layout !== layout) {
+      const { x, y, scale } = cameraRef.current;
+      cameraRef.current = { scale, x: x + (was.x - is.x) * scale, y: y + (was.y - is.y) * scale };
+      setCamera(cameraRef.current);
+    }
+    flyTo(target);
+  }, [layout, viewport, focusRequest, frameOf, flyTo, stopFlight, root.id]);
 
-  useEffect(() => {
-    const target = focusRequest && layout.byId.get(focusRequest.id);
-    if (!target || viewport.width === 0) return;
-    setGlide(true);
-    setCamera({ scale: 1.15, x: viewport.width * 0.56 - target.x * 1.15, y: viewport.height * 0.5 - target.y * 1.15 });
-    // Only a new request should move the camera, not every relayout.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest]);
+  useEffect(() => stopFlight, [stopFlight]);
 
-  const zoomAround = useCallback((factor: number, px: number, py: number) => {
-    setCamera((current) => {
-      const scale = clamp(current.scale * factor, MIN_SCALE, MAX_SCALE);
-      const ratio = scale / current.scale;
-      return { scale, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio };
-    });
+  const zoomed = useCallback((current: Camera, factor: number, px: number, py: number): Camera => {
+    const scale = clamp(current.scale * factor, MIN_SCALE, MAX_SCALE);
+    const ratio = scale / current.scale;
+    return { scale, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio };
   }, []);
 
   useEffect(() => {
@@ -139,12 +194,12 @@ export function TreeCanvas({
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = shell.getBoundingClientRect();
-      setGlide(false);
-      zoomAround(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - rect.left, event.clientY - rect.top);
+      stopFlight();
+      setCamera((current) => zoomed(current, event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - rect.left, event.clientY - rect.top));
     };
     shell.addEventListener("wheel", handleWheel, { passive: false });
     return () => shell.removeEventListener("wheel", handleWheel);
-  }, [zoomAround]);
+  }, [zoomed, stopFlight]);
 
   const activeId = highlightLineage ? (hoveredId ?? selectedId) : null;
   const lineageIds = useMemo(() => getAncestorIdSet(root, activeId), [root, activeId]);
@@ -154,17 +209,20 @@ export function TreeCanvas({
   const reveal = (id: string) => {
     const node = layout.byId.get(id);
     if (!node) return;
-    const x = camera.x + node.x * camera.scale;
-    const y = camera.y + node.y * camera.scale;
+    const current = cameraRef.current;
+    const x = current.x + node.x * current.scale;
+    const y = current.y + node.y * current.scale;
     if (x > 60 && x < viewport.width - 60 && y > 60 && y < viewport.height - 80) return;
-    setGlide(true);
-    setCamera((current) => ({ ...current, x: viewport.width / 2 - node.x * current.scale, y: viewport.height / 2 - node.y * current.scale }));
+    flyTo({ ...current, x: viewport.width / 2 - node.x * current.scale, y: viewport.height / 2 - node.y * current.scale });
   };
 
+  const zoomBy = (factor: number) => flyTo(zoomed(cameraRef.current, factor, viewport.width / 2, viewport.height / 2));
+
   const zoomButtons = [
-    { label: "Zoom in", Icon: Plus, run: () => { setGlide(true); zoomAround(1.25, viewport.width / 2, viewport.height / 2); } },
-    { label: "Zoom out", Icon: Minus, run: () => { setGlide(true); zoomAround(0.8, viewport.width / 2, viewport.height / 2); } },
-    { label: "Fit the whole tree", Icon: Maximize2, run: () => fit(true) },
+    { label: "Zoom in", Icon: Plus, run: () => zoomBy(1.35) },
+    { label: "Zoom out", Icon: Minus, run: () => zoomBy(1 / 1.35) },
+    { label: "Fit the whole tree", Icon: Maximize2, run: () => flyTo(frameOf(null)) },
+    { label: "Back to the default view", Icon: RotateCcw, run: onReset },
   ];
 
   return (
@@ -173,8 +231,8 @@ export function TreeCanvas({
       className="absolute inset-0 cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
-        dragRef.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, origin: camera, moved: false };
-        setGlide(false);
+        stopFlight();
+        dragRef.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, origin: cameraRef.current, moved: false };
       }}
       onPointerMove={(event) => {
         const drag = dragRef.current;
@@ -192,18 +250,14 @@ export function TreeCanvas({
     >
       <div
         className="absolute left-0 top-0 h-0 w-0"
-        style={{
-          transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`,
-          transformOrigin: "0 0",
-          transition: glide ? "transform 520ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
-        }}
+        style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`, transformOrigin: "0 0" }}
       >
         {upright && trunkRoot && (
           <div aria-hidden="true" className="pointer-events-none">
             <div className="absolute w-[10000px]" style={{ left: trunkRoot.x - 5000, top: TRUNK, height: 3000, backgroundColor: SOIL }} />
             {[-1, 0, 1].map((tile) => (
               <div key={tile} className="absolute h-40 w-[2400px]" style={{ left: trunkRoot.x - 1200 + tile * 2400, top: TRUNK - 158 }}>
-                <FloraBand kind="grass" seed={88 + tile} ground={SOIL} haze="#8AA084" className="h-40" stature={0.36} soil={14} />
+                <FloraBand kind="grass" seed={88 + tile} ground={SOIL} haze="#8AA084" rise={76} low={0.6} soil={12} />
               </div>
             ))}
             <img src={assetUrl("botanical/roots")} alt="" draggable={false} className="absolute w-52 max-w-none" style={{ left: trunkRoot.x - 104, top: TRUNK - 12 }} />
@@ -242,9 +296,8 @@ export function TreeCanvas({
                 type="button"
                 aria-pressed={selected}
                 aria-label={`${node.node.label}, ${node.node.rank}`}
-                onClick={() => !dragRef.current?.moved && onSelect(node.id)}
-                onDoubleClick={() => node.hasChildren && onToggle(node.id)}
-                onFocus={() => reveal(node.id)}
+                onClick={() => !dragRef.current?.moved && onOpen(node.id)}
+                onFocus={(event) => event.currentTarget.matches(":focus-visible") && reveal(node.id)}
                 className={`group flex w-[120px] cursor-pointer flex-col items-center ${selected ? "is-selected" : ""}`}
               >
                 {showImages ? (
@@ -280,7 +333,12 @@ export function TreeCanvas({
         })}
       </div>
 
-      <div className="absolute bottom-4 right-6 z-20 flex text-[#F2F0E6]" onPointerDown={(event) => event.stopPropagation()}>
+      {/* The controls are pale, so they need soil behind them once the ground has scrolled away. */}
+      {upright && camera.y + TRUNK * camera.scale > viewport.height - 64 && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16" style={{ backgroundColor: SOIL }} />
+      )}
+
+      <div className={`absolute bottom-4 right-6 z-20 flex ${upright ? "text-[#F2F0E6]" : ""}`} onPointerDown={(event) => event.stopPropagation()}>
         {zoomButtons.map(({ label, Icon, run }) => (
           <button key={label} type="button" onClick={run} aria-label={label} title={label} className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ${upright ? "hover:bg-white/15" : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-hover)]"}`}>
             <Icon className="h-4 w-4" />

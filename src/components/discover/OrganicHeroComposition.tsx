@@ -178,7 +178,7 @@ export function OrganicHeroComposition({
           ))}
 
         {/* CONTENT GRID: Unified max-w-[1800px] Editorial Alignment */}
-        <div className="relative z-30 mx-auto max-w-[1800px] grid min-h-[26rem] lg:min-h-[clamp(27rem,58vh,34rem)] grid-cols-1 lg:grid-cols-[1.06fr_1fr] items-center gap-6 px-6 py-10 sm:px-10 lg:px-14">
+        <div className="relative z-30 mx-auto max-w-[1800px] grid min-h-[26rem] lg:min-h-[clamp(27rem,58vh,34rem)] grid-cols-1 lg:grid-cols-[1.06fr_1fr] items-center gap-6 px-6 py-10 max-lg:pb-24 max-lg:pt-32 sm:px-10 lg:px-14">
           {!isLeftCopy && <div className="hidden lg:block" />}
 
           <div className="flex flex-col items-start text-[#F2F0E6] max-w-lg lg:pl-4">

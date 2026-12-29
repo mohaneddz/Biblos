@@ -11,7 +11,6 @@ import { SoilEdge } from "../components/living/SoilEdge";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { animalMap, animals } from "../data/animals";
 import { generateComparisonSummary } from "../services/aiNaturalist";
-import { assetUrl } from "../services/assetPackLoader";
 import { getCachedSpecies, getSettings } from "../services/cache";
 import { hydrateSpeciesProfile } from "../services/speciesStore";
 import type { Animal } from "../types/animal";
@@ -130,14 +129,13 @@ export default function Compare() {
             <ArrowLeftRight className="h-5 w-5" />
           </button>
           <AncestryFork left={left} right={right} />
-          <img src={assetUrl("botanical/roots")} alt="" aria-hidden="true" className="absolute left-1/2 top-[97%] z-20 w-44 max-w-none -translate-x-1/2" />
         </div>
 
         <Specimen animal={right} side="right" onSelect={(animal) => choose({ right: animal.id })} />
       </section>
 
       <SoilEdge color={DIG_SITE} seed={41} toward="below" className="mt-0 h-12" />
-      <section className="px-6 pb-14 pt-28 text-[#EDE4D0] sm:px-10 lg:px-14" style={{ backgroundColor: DIG_SITE }}>
+      <section className="px-6 pb-14 pt-[7.5rem] text-[#EDE4D0] sm:px-10 lg:px-14" style={{ backgroundColor: DIG_SITE }}>
         <p className="mx-auto mb-12 max-w-[44rem] text-center font-display text-[clamp(1.3rem,1.9vw,1.7rem)] leading-snug text-balance">
           {same
             ? "This is the same species twice. Pick another name above to compare."
