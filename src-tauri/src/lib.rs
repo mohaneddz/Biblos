@@ -1,3 +1,4 @@
+mod local_modeller;
 mod species_store;
 mod tripo;
 
@@ -391,23 +392,25 @@ async fn save_cutout_png(
 
 /// Writes a model to the Downloads folder. The file is the raw body, because models can be large.
 #[tauri::command]
-async fn save_model_glb(
+async fn save_model(
     app: tauri::AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("The model did not arrive as a file.".to_string());
     };
-    if !bytes.starts_with(b"glTF") {
-        return Err("The model is not a GLB file.".to_string());
-    }
+    let extension = match bytes {
+        _ if bytes.starts_with(b"glTF") => "glb",
+        _ if bytes.starts_with(b"ply\n") => "ply",
+        _ => return Err("The file is not a 3D model.".to_string()),
+    };
     let file_name = request
         .headers()
         .get("x-file-name")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| urlencoding::decode(value).ok())
         .ok_or_else(|| "The model has no file name.".to_string())?;
-    let target = free_download_path(&app, &file_name, "glb")?;
+    let target = free_download_path(&app, &file_name, extension)?;
     std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
     Ok(target.display().to_string())
 }
@@ -416,6 +419,7 @@ async fn save_model_glb(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .manage(local_modeller::Running::default())
         .invoke_handler(tauri::generate_handler![
             initialize_species_store,
             seed_species_store,
@@ -432,11 +436,15 @@ pub fn run() {
             has_groq_env_key,
             fetch_image_base64,
             save_cutout_png,
-            save_model_glb,
+            save_model,
             tripo::tripo_balance,
             tripo::tripo_start,
             tripo::tripo_task,
             tripo::tripo_model,
+            local_modeller::local_modeller_status,
+            local_modeller::install_local_modeller,
+            local_modeller::make_local_model,
+            local_modeller::stop_local_modeller,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

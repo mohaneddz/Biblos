@@ -28,7 +28,14 @@
 		"active": true,
 		"targets": "all",
 		"resources": [
-			"biblos.sqlite3"
+			"biblos.sqlite3",
+			"localModeller/generate.py",
+			"localModeller/weights.py",
+			"localModeller/pyproject.toml",
+			"localModeller/uv.lock",
+			"localModeller/configs/*",
+			"localModeller/idol/*",
+			"localModeller/idol/models/*"
 		],
 		"icon": [
 			"icons/32x32.png",
