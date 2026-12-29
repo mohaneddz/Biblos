@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Link2, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
@@ -8,6 +8,7 @@ import { ScaleStrip } from "../components/compare/ScaleStrip";
 import { LineageVine } from "../components/profile/LineageVine";
 import { ProfileHero } from "../components/profile/ProfileHero";
 import { ProfileVideos } from "../components/profile/ProfileVideos";
+import { RecordFetchStatus, type RecordFetch } from "../components/profile/RecordFetchStatus";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import { clearAnimalMediaCache } from "../services/speciesMedia";
 import { animalMap, animals } from "../data/animals";
@@ -28,13 +29,14 @@ import {
   previewAnimalFromHit,
   searchSpeciesLocal,
 } from "../services/speciesStore";
+import { isAiHydrationAvailable } from "../services/aiSpeciesService";
 import { openExternal } from "../services/openExternal";
 import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeService";
 import type { Animal, SpeciesVideo } from "../types/animal";
 import type { SpeciesImageAsset } from "../types/media";
-import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
 import { binomialOf, displayNameOf } from "../utils/lineage";
+import { changedParts } from "../utils/recordChanges";
 import { knownList, knownText, listOut, measuresOf, TRAIT_ICONS, type TraitIcon } from "../utils/measures";
 
 // three.js is large, so it loads only when the tab is opened.
@@ -149,13 +151,15 @@ export default function SpeciesDetail() {
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [isCutoutOpen, setIsCutoutOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [recordFetch, setRecordFetch] = useState<RecordFetch | null>(null);
+  const openId = useRef(id);
+  const fetching = recordFetch?.phase === "sources" || recordFetch?.phase === "ai";
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [similarSpecies, setSimilarSpecies] = useState<Animal[]>([]);
   const [hasYtKey, setHasYtKey] = useState(() => hasYouTubeApiKey());
 
-  const { gallery } = useSpeciesMedia(animal, "full");
+  const { gallery, loading: loadingPhotos } = useSpeciesMedia(animal, "full");
 
   useEffect(() => {
     const sync = () => {
@@ -169,6 +173,8 @@ export default function SpeciesDetail() {
 
   useEffect(() => {
     if (!id) return;
+    openId.current = id;
+    setRecordFetch(null);
     setActiveTab("overview");
     const cached = getCachedSpecies(id);
     // Prefer fresh SQLite preview measurements/ecology when an older localStorage entry has nulls or stale values
@@ -201,27 +207,35 @@ export default function SpeciesDetail() {
 
     let active = true;
     setLoading(!seeded);
+    setRecordFetch({ phase: "sources" });
     void hydrateSpeciesProfile(id)
       .then(async (result) => {
         if (!active) return;
-        const current = result.animal;
+        let current = result.animal;
+        let aiFailed = false;
         setAnimal(current);
         setCachedSpecies(current);
-        if (current.partial || hasUnknownClassification(current)) {
+        if ((current.partial || hasUnknownClassification(current)) && (await isAiHydrationAvailable())) {
+          if (!active) return;
+          setRecordFetch({ phase: "ai" });
           try {
             const hydrated = await hydrateSpeciesWithAI(current);
-            if (active) {
-              setAnimal(hydrated);
-              setCachedSpecies(hydrated);
-            }
+            if (!active) return;
+            current = hydrated;
+            setAnimal(hydrated);
+            setCachedSpecies(hydrated);
           } catch (err) {
+            aiFailed = true;
             console.debug("Optional AI enrichment skipped:", err);
           }
         }
+        if (active) setRecordFetch({ phase: "done", changes: changedParts(seeded, current), aiFailed });
       })
       .catch((err) => {
         reportError(`Failed to load profile for "${id}"`, err);
-        if (active) setAnimal(seeded);
+        if (!active) return;
+        setAnimal(seeded);
+        setRecordFetch({ phase: "failed" });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -279,8 +293,9 @@ export default function SpeciesDetail() {
 
   async function handleResetAndReenrich() {
     if (!animal) return;
-    setRefreshing(true);
     const prevAnimal = animal;
+    const isOpen = () => openId.current === id;
+    setRecordFetch({ phase: "sources" });
     try {
       deleteSpeciesRecordOnly(id);
       clearAnimalMediaCache(id);
@@ -310,9 +325,16 @@ export default function SpeciesDetail() {
         heroImage: prevAnimal.heroImage || next.animal.heroImage || null,
         images: prevAnimal.images.length > 0 ? prevAnimal.images : next.animal.images,
       };
-      setAnimal(merged);
       setCachedSpecies(merged);
+      if (!isOpen()) return;
+      setAnimal(merged);
 
+      if (!(await isAiHydrationAvailable())) {
+        if (isOpen()) setRecordFetch({ phase: "done", changes: changedParts(prevAnimal, merged), aiFailed: false });
+        return;
+      }
+      if (!isOpen()) return;
+      setRecordFetch({ phase: "ai" });
       // AI enrichment is optional — never fail the whole refresh if Groq is unavailable
       try {
         const hydrated = await hydrateSpeciesWithAI(merged);
@@ -321,16 +343,16 @@ export default function SpeciesDetail() {
           heroImage: merged.heroImage || hydrated.heroImage || null,
           images: merged.images.length > 0 ? merged.images : hydrated.images,
         };
-        setAnimal(finalAnimal);
         setCachedSpecies(finalAnimal);
-        toastService.success(`Updated record for "${finalAnimal.commonName}"`);
+        if (!isOpen()) return;
+        setAnimal(finalAnimal);
+        setRecordFetch({ phase: "done", changes: changedParts(prevAnimal, finalAnimal), aiFailed: false });
       } catch {
-        toastService.success(`Refreshed record for "${merged.commonName}"`);
+        if (isOpen()) setRecordFetch({ phase: "done", changes: changedParts(prevAnimal, merged), aiFailed: true });
       }
     } catch (err) {
       reportError(`Failed to refresh profile for "${prevAnimal.commonName}"`, err);
-    } finally {
-      setRefreshing(false);
+      if (isOpen()) setRecordFetch({ phase: "failed" });
     }
   }
 
@@ -394,11 +416,11 @@ export default function SpeciesDetail() {
         <button
           type="button"
           onClick={() => void handleResetAndReenrich()}
-          disabled={refreshing}
+          disabled={fetching}
           title="Fetch this record again from GBIF and Wikipedia"
           className="inline-flex cursor-pointer items-center gap-2 py-3 text-[0.84rem] text-[#F2F0E6]/65 hover:text-white disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing" : "Refresh record"}
+          <RefreshCw className={`h-3.5 w-3.5 ${fetching ? "animate-spin" : ""}`} /> {fetching ? "Fetching" : "Refresh record"}
         </button>
       </ProfileHero>
 
@@ -521,17 +543,17 @@ export default function SpeciesDetail() {
 
         {activeTab === "gallery" &&
           (gallery.length > 0 ? (
-            <div className="gap-x-8 sm:columns-2 lg:columns-3">
+            <div className="grid items-start gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
               {gallery.map((asset) => (
-                <figure key={asset.url} className="mb-9 break-inside-avoid">
-                  <div className="group relative">
-                    <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                <figure key={asset.url}>
+                  <div className="group relative aspect-[4/3] bg-[var(--bg-surface-muted)]" style={{ clipPath: "var(--shape-open)" }}>
+                    <img src={asset.url} alt={asset.alt || name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     <button
                       type="button"
                       onClick={() => void openExternal(sourcePageOf(asset))}
                       aria-label={`Open the source of this photograph on ${hostOf(sourcePageOf(asset))}`}
                       title={sourcePageOf(asset)}
-                      className="group/link absolute right-3 top-3 inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+                      className="group/link absolute bottom-6 right-6 inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
                     >
                       <Link2 className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:-rotate-45 motion-reduce:transition-none" />
                       Link
@@ -559,6 +581,8 @@ export default function SpeciesDetail() {
           </Suspense>
         )}
       </div>
+
+      <RecordFetchStatus key={id} fetch={recordFetch} loadingPhotos={loadingPhotos} />
 
       {isCutoutOpen && <CutoutDialog animal={animal} onClose={() => setIsCutoutOpen(false)} />}
       <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
