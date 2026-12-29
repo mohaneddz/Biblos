@@ -134,6 +134,16 @@ pub struct SearchFilters {
     pub deep_sea_only: Option<bool>,
     /// Any of these, matched inside `geological_era`, so "jurassic" also finds "Late Jurassic".
     pub era_tokens: Option<Vec<String>>,
+    /// Numeric measurement filters (cm, kg, years, km/h)
+    pub min_length_cm: Option<f64>,
+    pub max_length_cm: Option<f64>,
+    pub min_weight_kg: Option<f64>,
+    pub max_weight_kg: Option<f64>,
+    pub min_lifespan_years: Option<f64>,
+    pub max_lifespan_years: Option<f64>,
+    pub min_speed_kmh: Option<f64>,
+    /// Server-side sort order ("relevance" | "name-asc" | "class" | "largest" | "heaviest" | "longest-lived" | "fastest")
+    pub sort_by: Option<String>,
 }
 
 /// Result type for the `parse_query_to_filters` command.
@@ -2212,6 +2222,41 @@ fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>)
     if !contains_ci(record.continents.as_deref(), &f.continent) {
         return false;
     }
+    if let Some(min_l) = f.min_length_cm {
+        if record.length_cm.map(|v| v < min_l).unwrap_or(true) {
+            return false;
+        }
+    }
+    if let Some(max_l) = f.max_length_cm {
+        if record.length_cm.map(|v| v > max_l).unwrap_or(true) {
+            return false;
+        }
+    }
+    if let Some(min_w) = f.min_weight_kg {
+        if record.weight_kg.map(|v| v < min_w).unwrap_or(true) {
+            return false;
+        }
+    }
+    if let Some(max_w) = f.max_weight_kg {
+        if record.weight_kg.map(|v| v > max_w).unwrap_or(true) {
+            return false;
+        }
+    }
+    if let Some(min_lf) = f.min_lifespan_years {
+        if record.lifespan_years.map(|v| v < min_lf).unwrap_or(true) {
+            return false;
+        }
+    }
+    if let Some(max_lf) = f.max_lifespan_years {
+        if record.lifespan_years.map(|v| v > max_lf).unwrap_or(true) {
+            return false;
+        }
+    }
+    if let Some(min_sp) = f.min_speed_kmh {
+        if record.top_speed_kmh.map(|v| v < min_sp).unwrap_or(true) {
+            return false;
+        }
+    }
     true
 }
 
@@ -2299,6 +2344,28 @@ fn build_filter_sql_clauses(
     push_eq(&mut clauses, &mut binds, prefix, "conservation_status", &f.conservation_status);
     push_like(&mut clauses, &mut binds, prefix, "continents", &f.continent);
 
+    if let Some(min_l) = f.min_length_cm {
+        clauses.push(format!("{prefix}length_cm IS NOT NULL AND {prefix}length_cm >= {min_l}"));
+    }
+    if let Some(max_l) = f.max_length_cm {
+        clauses.push(format!("{prefix}length_cm IS NOT NULL AND {prefix}length_cm <= {max_l}"));
+    }
+    if let Some(min_w) = f.min_weight_kg {
+        clauses.push(format!("{prefix}weight_kg IS NOT NULL AND {prefix}weight_kg >= {min_w}"));
+    }
+    if let Some(max_w) = f.max_weight_kg {
+        clauses.push(format!("{prefix}weight_kg IS NOT NULL AND {prefix}weight_kg <= {max_w}"));
+    }
+    if let Some(min_lf) = f.min_lifespan_years {
+        clauses.push(format!("{prefix}lifespan_years IS NOT NULL AND {prefix}lifespan_years >= {min_lf}"));
+    }
+    if let Some(max_lf) = f.max_lifespan_years {
+        clauses.push(format!("{prefix}lifespan_years IS NOT NULL AND {prefix}lifespan_years <= {max_lf}"));
+    }
+    if let Some(min_sp) = f.min_speed_kmh {
+        clauses.push(format!("{prefix}top_speed_kmh IS NOT NULL AND {prefix}top_speed_kmh >= {min_sp}"));
+    }
+
     if clauses.is_empty() {
         (String::new(), binds)
     } else {
@@ -2332,11 +2399,20 @@ fn local_fts_search(
             )
             .unwrap_or(0);
 
+        let order_sql = match filters.and_then(|f| f.sort_by.as_deref()) {
+            Some("name-asc") => "coalesce(common_name, canonical_name) ASC, canonical_name ASC",
+            Some("class") => "coalesce(class_name, 'ZZZ') ASC, popularity_score DESC",
+            Some("largest") => "length_cm IS NULL, length_cm DESC, popularity_score DESC",
+            Some("heaviest") => "weight_kg IS NULL, weight_kg DESC, popularity_score DESC",
+            Some("longest-lived") => "lifespan_years IS NULL, lifespan_years DESC, popularity_score DESC",
+            Some("fastest") => "top_speed_kmh IS NULL, top_speed_kmh DESC, popularity_score DESC",
+            _ => "popularity_score DESC, common_name IS NULL, common_name ASC, canonical_name ASC",
+        };
         let browse_sql = format!(
             "SELECT {SELECT_SPECIES_COLUMNS}
              FROM species_index
              {where_sql}
-             ORDER BY popularity_score DESC, common_name IS NULL, common_name ASC, canonical_name ASC
+             ORDER BY {order_sql}
              LIMIT ? OFFSET ?"
         );
         let mut all_params: Vec<rusqlite::types::Value> = filter_binds
@@ -2771,23 +2847,47 @@ async fn fetch_inaturalist_taxon(
 
 fn infer_conservation_status(raw: &[String], gbif: &GbifSpeciesDetails) -> &'static str {
     let joined = normalize(&raw.join(" "));
-    if joined.contains("critically endangered") {
-        "Critically Endangered"
-    } else if joined.contains("endangered") {
-        "Endangered"
-    } else if joined.contains("vulnerable") {
-        "Vulnerable"
-    } else if joined.contains("near threatened") {
-        "Near Threatened"
-    } else if gbif.extinct.unwrap_or(false) {
+    if gbif.extinct.unwrap_or(false) {
         "Extinct"
+    } else if joined.contains("listed as critically endangered")
+        || joined.contains("classified as critically endangered")
+        || joined.contains("critically endangered species")
+    {
+        "Critically Endangered"
+    } else if joined.contains("listed as endangered")
+        || joined.contains("classified as endangered")
+        || joined.contains("endangered by the iucn")
+    {
+        "Endangered"
+    } else if joined.contains("listed as vulnerable")
+        || joined.contains("classified as vulnerable")
+        || joined.contains("vulnerable by the iucn")
+    {
+        "Vulnerable"
+    } else if joined.contains("listed as near threatened")
+        || joined.contains("classified as near threatened")
+    {
+        "Near Threatened"
     } else {
         "Unknown"
     }
 }
 
 fn infer_diet(text: &str) -> &'static str {
-    let value = normalize(text);
+    let mut value = normalize(text);
+    // Strip passive prey mentions so prey animals (deer, rabbits, squirrels) are never labeled Carnivore
+    for passive in [
+        "predators include",
+        "natural predators",
+        "primary predators",
+        "main predators",
+        "avoid predators",
+        "escape predators",
+        "preyed upon by",
+        "prey for",
+    ] {
+        value = value.replace(passive, " ");
+    }
     // Check specific diet categories before the broad herbivore/omnivore/carnivore
     // buckets — e.g. "frugivore" and "resident frugivore" never contain "herbiv".
     if value.contains("frugivor") {
@@ -2812,7 +2912,9 @@ fn infer_diet(text: &str) -> &'static str {
     } else if value.contains("omniv") {
         "Omnivore"
     } else if value.contains("carniv")
-        || value.contains("predator")
+        || value.contains("apex predator")
+        || value.contains("top predator")
+        || value.contains("is a predator")
         || value.contains("prey on")
         || value.contains("preys on")
     {
@@ -3282,16 +3384,17 @@ async fn hydrate_species_record(
         }
     };
 
-    // Rarely present in GBIF/Wikipedia/iNat raw data — only the AI pass can
-    // reasonably fill these, so they stay null when no key is configured.
+    // Always preserve verified SQLite / Wikidata / Wikipedia measurements even when AI is offline!
     let average_lifespan_years = ai
         .as_ref()
         .and_then(|value| value.get("average_lifespan_years"))
-        .and_then(Value::as_f64);
+        .and_then(Value::as_f64)
+        .or(record.lifespan_years);
     let length_cm = ai
         .as_ref()
         .and_then(|value| value.get("length_cm"))
-        .and_then(Value::as_f64);
+        .and_then(Value::as_f64)
+        .or(record.length_cm);
     let height_cm = ai
         .as_ref()
         .and_then(|value| value.get("height_cm"))
@@ -3299,11 +3402,18 @@ async fn hydrate_species_record(
     let wingspan_cm = ai
         .as_ref()
         .and_then(|value| value.get("wingspan_cm"))
-        .and_then(Value::as_f64);
+        .and_then(Value::as_f64)
+        .or(record.wingspan_cm);
     let weight_kg = ai
         .as_ref()
         .and_then(|value| value.get("weight_kg"))
-        .and_then(Value::as_f64);
+        .and_then(Value::as_f64)
+        .or(record.weight_kg);
+    let top_speed_kmh = ai
+        .as_ref()
+        .and_then(|value| value.get("top_speed_kmh"))
+        .and_then(Value::as_f64)
+        .or(record.top_speed_kmh);
 
     Ok(json!({
         "id": make_species_id(record.gbif_taxon_key),
@@ -3334,6 +3444,12 @@ async fn hydrate_species_record(
             "wingspanCm": wingspan_cm
         },
         "weightKg": weight_kg,
+        "topSpeedKmh": top_speed_kmh,
+        "wikidataId": record.wikidata_id,
+        "isExtinct": record.is_extinct,
+        "realm": record.realm,
+        "depthZone": record.depth_zone,
+        "geologicalEra": record.geological_era,
         "images": hero_image.clone().map(|value| vec![value]).unwrap_or_default(),
         "heroImage": hero_image,
         "has3DModel": false,

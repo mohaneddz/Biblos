@@ -4,7 +4,7 @@ import { toggleBookmark } from "../../services/cache";
 import { toastService } from "../../services/toastService";
 import type { Animal } from "../../types/animal";
 import { binomialOf, displayNameOf, lineageShapeOf } from "../../utils/lineage";
-import { TRAIT_ICONS, type TraitIcon } from "../../utils/measures";
+import { measuresOf, TRAIT_ICONS, type TraitIcon } from "../../utils/measures";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
 
@@ -13,6 +13,7 @@ const known = (value?: string | null) => (value && value !== "Unknown" ? value :
 /** A closer look at the selected specimen, without leaving the catalogue. */
 export function SpecimenInspector({ animal, bookmarked }: { animal: Animal; bookmarked: boolean }) {
   const { kingdom, phylum, className, order, family } = animal.classification;
+  const { known: knownMeasures } = measuresOf(animal);
   const facts: [string, TraitIcon, string | null][] = [
     ["Status", TRAIT_ICONS.status, known(animal.conservationStatus)],
     ["Habitat", TRAIT_ICONS.habitat, known(animal.habitat.filter((entry) => entry !== "Unknown").join(", "))],
@@ -20,6 +21,7 @@ export function SpecimenInspector({ animal, bookmarked }: { animal: Animal; book
     ["Range", TRAIT_ICONS.range, known(animal.continents.filter((entry) => entry !== "Unknown").join(", "))],
     ["Era", TRAIT_ICONS.era, known(animal.geologicalEra)],
     ["Depth", TRAIT_ICONS.depth, known(animal.depthZone)],
+    ...knownMeasures.map((m): [string, TraitIcon, string] => [m.label, m.icon, m.text]),
   ];
 
   return (

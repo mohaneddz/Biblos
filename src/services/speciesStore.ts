@@ -153,9 +153,46 @@ function mockSearch(
           return false;
         }
       }
+      if (filters.minLengthCm != null && (animal.size.lengthCm == null || animal.size.lengthCm < filters.minLengthCm)) {
+        return false;
+      }
+      if (filters.maxLengthCm != null && (animal.size.lengthCm == null || animal.size.lengthCm > filters.maxLengthCm)) {
+        return false;
+      }
+      if (filters.minWeightKg != null && (animal.weightKg == null || animal.weightKg < filters.minWeightKg)) {
+        return false;
+      }
+      if (filters.maxWeightKg != null && (animal.weightKg == null || animal.weightKg > filters.maxWeightKg)) {
+        return false;
+      }
+      if (
+        filters.minLifespanYears != null &&
+        (animal.averageLifespanYears == null || animal.averageLifespanYears < filters.minLifespanYears)
+      ) {
+        return false;
+      }
+      if (
+        filters.maxLifespanYears != null &&
+        (animal.averageLifespanYears == null || animal.averageLifespanYears > filters.maxLifespanYears)
+      ) {
+        return false;
+      }
+      if (filters.minSpeedKmh != null && (animal.topSpeedKmh == null || animal.topSpeedKmh < filters.minSpeedKmh)) {
+        return false;
+      }
     }
     return true;
   });
+
+  if (filters?.sortBy === "largest") {
+    filtered.sort((a, b) => (b.size.lengthCm ?? -1) - (a.size.lengthCm ?? -1));
+  } else if (filters?.sortBy === "heaviest") {
+    filtered.sort((a, b) => (b.weightKg ?? -1) - (a.weightKg ?? -1));
+  } else if (filters?.sortBy === "longest-lived") {
+    filtered.sort((a, b) => (b.averageLifespanYears ?? -1) - (a.averageLifespanYears ?? -1));
+  } else if (filters?.sortBy === "fastest") {
+    filtered.sort((a, b) => (b.topSpeedKmh ?? -1) - (a.topSpeedKmh ?? -1));
+  }
 
   const hits = filtered.slice(offset, offset + limit).map<SpeciesSearchHit>((animal, index) => ({
     id: animal.id,

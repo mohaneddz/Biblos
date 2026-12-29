@@ -171,7 +171,23 @@ export default function SpeciesDetail() {
     if (!id) return;
     setActiveTab("overview");
     const cached = getCachedSpecies(id);
-    const seeded = cached ?? baseAnimal ?? null;
+    // Prefer fresh SQLite preview measurements/ecology when an older localStorage entry has nulls or stale values
+    const seeded = cached && baseAnimal
+      ? {
+          ...cached,
+          diet: baseAnimal.diet !== "Unknown" ? baseAnimal.diet : cached.diet,
+          conservationStatus:
+            baseAnimal.conservationStatus !== "Unknown" ? baseAnimal.conservationStatus : cached.conservationStatus,
+          weightKg: cached.weightKg ?? baseAnimal.weightKg,
+          averageLifespanYears: cached.averageLifespanYears ?? baseAnimal.averageLifespanYears,
+          topSpeedKmh: cached.topSpeedKmh ?? baseAnimal.topSpeedKmh,
+          size: {
+            lengthCm: cached.size?.lengthCm ?? baseAnimal.size.lengthCm,
+            heightCm: cached.size?.heightCm ?? baseAnimal.size.heightCm,
+            wingspanCm: cached.size?.wingspanCm ?? baseAnimal.size.wingspanCm,
+          },
+        }
+      : (cached ?? baseAnimal ?? null);
     setAnimal(seeded);
     pushRecentlyViewed(id);
 

@@ -6,7 +6,13 @@ import { optionIcon } from "../components/optionIcons";
 import { Select } from "../components/Select";
 import { LineageFrame } from "../components/living/LineageFrame";
 import { SpeciesImage } from "../components/SpeciesImage";
-import { FilterRail } from "../components/species/FilterRail";
+import {
+  FilterRail,
+  LIFESPAN_BUCKETS,
+  SIZE_BUCKETS,
+  SPEED_BUCKETS,
+  WEIGHT_BUCKETS,
+} from "../components/species/FilterRail";
 import { RealmShelf } from "../components/species/RealmShelf";
 import { SpecimenInspector } from "../components/species/SpecimenInspector";
 import { activityPatterns } from "../data/discovery";
@@ -36,6 +42,10 @@ import { binomialOf, displayNameOf, lineageShapeOf } from "../utils/lineage";
 const PAGE_SIZE = 36;
 const SORTS = [
   { value: "relevance", label: "Best known" },
+  { value: "largest", label: "Largest" },
+  { value: "heaviest", label: "Heaviest" },
+  { value: "longest-lived", label: "Longest-lived" },
+  { value: "fastest", label: "Fastest" },
   { value: "name-asc", label: "Name" },
   { value: "class", label: "Class" },
 ].map((sort) => ({ ...sort, icon: optionIcon(sort.value) }));
@@ -52,7 +62,9 @@ export default function Species() {
   const [totalIndexedCount, setTotalIndexedCount] = useState(0);
   const [refreshToken, setRefreshToken] = useState(0);
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
-  const [sortMode, setSortMode] = useState<"relevance" | "name-asc" | "class">("relevance");
+  const [sortMode, setSortMode] = useState<
+    "relevance" | "name-asc" | "class" | "largest" | "heaviest" | "longest-lived" | "fastest"
+  >("relevance");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterCounts, setFilterCounts] = useState<SpeciesFilterCounts | null>(null);
@@ -89,6 +101,10 @@ export default function Species() {
         | (typeof animals)[number]["conservationStatus"],
       continent: (searchParams.get("continent") ?? "") as Continent | "",
       era: searchParams.get("era") ?? "",
+      size: searchParams.get("size") ?? "",
+      weight: searchParams.get("weight") ?? "",
+      lifespan: searchParams.get("lifespan") ?? "",
+      speed: searchParams.get("speed") ?? "",
     }),
     [searchParams],
   );
@@ -96,6 +112,13 @@ export default function Species() {
   const period = GEOLOGICAL_PERIODS.find((entry) => entry.id === filters.era);
 
   const localFilters: LocalSearchFilters = useMemo(() => {
+    const sizeBucket = filters.size ? SIZE_BUCKETS[filters.size as keyof typeof SIZE_BUCKETS] : undefined;
+    const weightBucket = filters.weight ? WEIGHT_BUCKETS[filters.weight as keyof typeof WEIGHT_BUCKETS] : undefined;
+    const lifespanBucket = filters.lifespan
+      ? LIFESPAN_BUCKETS[filters.lifespan as keyof typeof LIFESPAN_BUCKETS]
+      : undefined;
+    const speedBucket = filters.speed ? SPEED_BUCKETS[filters.speed as keyof typeof SPEED_BUCKETS] : undefined;
+
     const base: LocalSearchFilters = {
       kingdom: filters.kingdom || undefined,
       phylum: filters.phylum || undefined,
@@ -111,6 +134,16 @@ export default function Species() {
       conservationStatus: filters.conservationStatus || undefined,
       continent: filters.continent || undefined,
       eraTokens: period?.matchTokens,
+      minLengthCm: sizeBucket && "minLengthCm" in sizeBucket ? sizeBucket.minLengthCm : undefined,
+      maxLengthCm: sizeBucket && "maxLengthCm" in sizeBucket ? sizeBucket.maxLengthCm : undefined,
+      minWeightKg: weightBucket && "minWeightKg" in weightBucket ? weightBucket.minWeightKg : undefined,
+      maxWeightKg: weightBucket && "maxWeightKg" in weightBucket ? weightBucket.maxWeightKg : undefined,
+      minLifespanYears:
+        lifespanBucket && "minLifespanYears" in lifespanBucket ? lifespanBucket.minLifespanYears : undefined,
+      maxLifespanYears:
+        lifespanBucket && "maxLifespanYears" in lifespanBucket ? lifespanBucket.maxLifespanYears : undefined,
+      minSpeedKmh: speedBucket ? speedBucket.minSpeedKmh : undefined,
+      sortBy: sortMode,
     };
     if (filters.realm === "Prehistoric") {
       base.extinctOnly = true;
@@ -120,7 +153,7 @@ export default function Species() {
       base.realm = filters.realm;
     }
     return base;
-  }, [filters, period]);
+  }, [filters, period, sortMode]);
 
   useEffect(() => {
     setQueryDraft(filters.query);
@@ -187,6 +220,17 @@ export default function Species() {
       if (cached) {
         out.push({
           ...cached,
+          diet: preview.diet !== "Unknown" ? preview.diet : cached.diet,
+          conservationStatus:
+            preview.conservationStatus !== "Unknown" ? preview.conservationStatus : cached.conservationStatus,
+          weightKg: cached.weightKg ?? preview.weightKg,
+          averageLifespanYears: cached.averageLifespanYears ?? preview.averageLifespanYears,
+          topSpeedKmh: cached.topSpeedKmh ?? preview.topSpeedKmh,
+          size: {
+            lengthCm: cached.size?.lengthCm ?? preview.size.lengthCm,
+            heightCm: cached.size?.heightCm ?? preview.size.heightCm,
+            wingspanCm: cached.size?.wingspanCm ?? preview.size.wingspanCm,
+          },
           heroImage: cached.heroImage || preview.heroImage,
           images: cached.images.length > 0 ? cached.images : preview.images,
           geologicalEra: cached.geologicalEra || preview.geologicalEra,
@@ -283,6 +327,18 @@ export default function Species() {
     filters.diet ? { key: "diet", label: `${filters.diet}` } : null,
     filters.continent ? { key: "continent", label: `${filters.continent}` } : null,
     filters.activityPattern ? { key: "activity", label: `${filters.activityPattern}` } : null,
+    filters.size && filters.size in SIZE_BUCKETS
+      ? { key: "size", label: SIZE_BUCKETS[filters.size as keyof typeof SIZE_BUCKETS].label }
+      : null,
+    filters.weight && filters.weight in WEIGHT_BUCKETS
+      ? { key: "weight", label: WEIGHT_BUCKETS[filters.weight as keyof typeof WEIGHT_BUCKETS].label }
+      : null,
+    filters.lifespan && filters.lifespan in LIFESPAN_BUCKETS
+      ? { key: "lifespan", label: LIFESPAN_BUCKETS[filters.lifespan as keyof typeof LIFESPAN_BUCKETS].label }
+      : null,
+    filters.speed && filters.speed in SPEED_BUCKETS
+      ? { key: "speed", label: SPEED_BUCKETS[filters.speed as keyof typeof SPEED_BUCKETS].label }
+      : null,
   ].filter((c): c is { key: string; label: string } => Boolean(c));
 
   const realm = realmById(filters.realm);
@@ -391,6 +447,10 @@ export default function Species() {
               habitat: filters.habitat,
               diet: filters.diet,
               activity: filters.activityPattern,
+              size: filters.size,
+              weight: filters.weight,
+              lifespan: filters.lifespan,
+              speed: filters.speed,
             }}
           />
         </aside>

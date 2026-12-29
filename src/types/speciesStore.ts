@@ -100,6 +100,14 @@ export type LocalSearchFilters = {
   extinctOnly?: boolean;
   deepSeaOnly?: boolean;
   eraTokens?: string[];
+  minLengthCm?: number;
+  maxLengthCm?: number;
+  minWeightKg?: number;
+  maxWeightKg?: number;
+  minLifespanYears?: number;
+  maxLifespanYears?: number;
+  minSpeedKmh?: number;
+  sortBy?: "relevance" | "name-asc" | "class" | "largest" | "heaviest" | "longest-lived" | "fastest";
 };
 
 export type SearchResponse = {
