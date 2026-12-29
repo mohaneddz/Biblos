@@ -59,8 +59,18 @@ export type Animal = {
     wingspanCm?: number | null;
   };
   weightKg?: number | null;
+  topSpeedKmh?: number | null;
+  wikidataId?: string | null;
   images: string[];
   heroImage?: string | null;
+  imageLicense?: string | null;
+  imageCredit?: string | null;
+  imageSource?: string | null;
+  imageCommercialOk?: boolean;
+  isExtinct?: boolean;
+  realm?: string | null;
+  depthZone?: string | null;
+  geologicalEra?: string | null;
   has3DModel: boolean;
   sourceUrls?: string[];
   lastFetchedAt?: string;

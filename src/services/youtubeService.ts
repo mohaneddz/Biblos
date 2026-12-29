@@ -176,36 +176,18 @@ function scoreVideoRelevance(
   return score;
 }
 
-function getFallbackVideos(commonName: string): SpeciesVideo[] {
-  return [
-    {
-      title: `BBC Earth: Spectacular Wild Encounters - ${commonName}`,
-      duration: "15:20",
-      type: "BBC Earth",
-      description: `A stunning look at the natural habitat, survival strategies, and behaviors of the ${commonName} and related species in the wild. Presented by BBC Earth.`,
-      youtubeId: "7A3V6nSMzCg", // High-quality wildlife documentary video
-    },
-    {
-      title: `National Geographic: The Secret Life of the ${commonName}`,
-      duration: "24:45",
-      type: "National Geographic",
-      description: `Exploring the remote ecosystems, daily routines, and extraordinary characteristics of the ${commonName}. An in-depth wildlife documentary by National Geographic.`,
-      youtubeId: "w80-z1S1fG0", // High-quality wildlife video
-    },
-    {
-      title: `Nature Documentary: Predators & Prey (featuring ${commonName})`,
-      duration: "45:10",
-      type: "Documentary",
-      description: `Deep dive into the ecological relationships, predatory tactics, and defensive instincts of the ${commonName} in its native habitat.`,
-      youtubeId: "_38C0-28rSw",
-    }
-  ];
+/**
+ * Returns true when the user has configured a non-empty YouTube Data API v3 key in Settings.
+ */
+export function hasYouTubeApiKey(): boolean {
+  const settings = getSettings();
+  return Boolean(settings.youtubeApiKey?.trim());
 }
 
 /**
  * Search YouTube Data API v3 for real videos about a species.
  * Returns verified video objects with real IDs, titles, and descriptions.
- * Applies a custom relevance heuristic to filter and rank search results.
+ * Returns an empty list immediately without network requests when no YouTube API key is configured.
  */
 export async function searchSpeciesVideos(
   commonName: string,
@@ -216,7 +198,7 @@ export async function searchSpeciesVideos(
   const apiKey = settings.youtubeApiKey?.trim();
 
   if (!apiKey) {
-    return getFallbackVideos(commonName);
+    return [];
   }
 
   // Check cache first

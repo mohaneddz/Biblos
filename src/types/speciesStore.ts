@@ -7,6 +7,7 @@ export type SpeciesSearchHit = {
   canonical_name: string;
   common_name: string | null;
   rank: string;
+  realm?: string | null;
   kingdom: string | null;
   phylum: string | null;
   class_name: string | null;
@@ -22,8 +23,42 @@ export type SpeciesSearchHit = {
   aliases?: string[];
   /** iNaturalist taxon ID — set when the hit was resolved via iNaturalist */
   inat_taxon_id?: number;
-  /** Normalised observation popularity score (0–1), derived from iNat observations count */
+  /** Global iNaturalist observation count */
+  observations_count?: number;
+  /** Normalised global observation popularity score (0–1) */
   popularity_score?: number;
+  /** True for extinct / prehistoric fauna */
+  is_extinct?: boolean;
+  /** Ocean depth zone for deep-sea / Abyssal species */
+  depth_zone?: string | null;
+  /** Geological era for extinct / prehistoric fauna */
+  geological_era?: string | null;
+  /** Wikidata entity Q-ID */
+  wikidata_id?: string | null;
+  /** Adult mass in kilograms (Wikidata) */
+  weight_kg?: number | null;
+  /** Body length in centimeters (Wikidata) */
+  length_cm?: number | null;
+  /** Wingspan in centimeters (Wikidata) */
+  wingspan_cm?: number | null;
+  /** Lifespan in years (Wikidata) */
+  lifespan_years?: number | null;
+  /** Top speed in km/h (Wikidata) */
+  top_speed_kmh?: number | null;
+  /** Concise 1-2 sentence species description */
+  summary?: string | null;
+  /** Verified English Wikipedia article URL */
+  wikipedia_url?: string | null;
+  /** Checked medium-size image URL stored in SQLite */
+  image_url?: string | null;
+  /** Explicit open license string for image_url */
+  image_license?: string | null;
+  /** Attribution credit for image_url */
+  image_credit?: string | null;
+  /** Image source name (iNaturalist, Wikimedia Commons, etc.) */
+  image_source?: string | null;
+  /** True when image_license permits commercial use */
+  image_commercial_ok?: boolean;
   source: string;
   updated_at: string;
   score: number;
@@ -44,6 +79,26 @@ export type StructuredFilters = {
   continent?: string;
   className?: string;
   textRemainder?: string;
+};
+
+export type LocalSearchFilters = {
+  realm?: string;
+  kingdom?: string;
+  phylum?: string;
+  className?: string;
+  order?: string;
+  family?: string;
+  genus?: string;
+  species?: string;
+  taxon?: string;
+  habitat?: string;
+  diet?: string;
+  activityPattern?: string;
+  conservationStatus?: string;
+  continent?: string;
+  depthZone?: string;
+  extinctOnly?: boolean;
+  deepSeaOnly?: boolean;
 };
 
 export type SearchResponse = {
@@ -67,8 +122,10 @@ export type GbifVernacularName = {
 
 export type GbifSearchItem = {
   key?: number;
+  nubKey?: number;
   taxonKey?: number;
   acceptedTaxonKey?: number;
+  acceptedKey?: number;
   scientificName?: string;
   canonicalName?: string;
   vernacularName?: string;
@@ -87,6 +144,8 @@ export type GbifSearchPayload = {
 };
 
 export type GbifSpeciesDetails = {
+  key?: number;
+  nubKey?: number;
   taxonKey?: number;
   scientificName?: string;
   canonicalName?: string;

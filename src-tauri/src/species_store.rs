@@ -3,6 +3,7 @@ use std::{
     collections::{HashMap, HashSet},
     env, fs,
     path::{Path, PathBuf},
+    sync::{Mutex, OnceLock},
 };
 
 use anyhow::{anyhow, Context, Result};
@@ -14,6 +15,16 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 const SEED_PAGE_SIZE: usize = 100;
+const BIBLOS_USER_AGENT: &str = "Biblos/0.9.0 (contact@biblos.app)";
+const GBIF_BACKBONE_DATASET_KEY: &str = "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c";
+
+fn build_http_client(timeout_secs: u64) -> Result<Client> {
+    Client::builder()
+        .user_agent(BIBLOS_USER_AGENT)
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .build()
+        .map_err(Into::into)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeciesSearchHit {
@@ -23,6 +34,8 @@ pub struct SpeciesSearchHit {
     pub canonical_name: String,
     pub common_name: Option<String>,
     pub rank: String,
+    #[serde(default)]
+    pub realm: Option<String>,
     pub kingdom: Option<String>,
     pub phylum: Option<String>,
     pub class_name: Option<String>,
@@ -38,13 +51,87 @@ pub struct SpeciesSearchHit {
     pub aliases: Vec<String>,
     /// iNaturalist taxon ID — None when the hit was not sourced from iNaturalist
     pub inat_taxon_id: Option<i64>,
-    /// Popularity score normalised to 0-1 from iNat observations count
+    /// Global observation count (from iNaturalist)
+    #[serde(default)]
+    pub observations_count: i64,
+    /// Popularity score normalised to 0-1 globally
     pub popularity_score: f64,
+    /// Whether the species is extinct / prehistoric
+    #[serde(default)]
+    pub is_extinct: bool,
+    /// Ocean depth zone for deep-sea / Abyssal species
+    #[serde(default)]
+    pub depth_zone: Option<String>,
+    /// Geological era for extinct/prehistoric species (e.g. Late Cretaceous)
+    #[serde(default)]
+    pub geological_era: Option<String>,
+    /// Wikidata entity Q-ID (e.g. Q140)
+    #[serde(default)]
+    pub wikidata_id: Option<String>,
+    /// Adult mass in kilograms (Wikidata)
+    #[serde(default)]
+    pub weight_kg: Option<f64>,
+    /// Body length in centimeters (Wikidata)
+    #[serde(default)]
+    pub length_cm: Option<f64>,
+    /// Wingspan in centimeters (Wikidata)
+    #[serde(default)]
+    pub wingspan_cm: Option<f64>,
+    /// Lifespan in years (Wikidata)
+    #[serde(default)]
+    pub lifespan_years: Option<f64>,
+    /// Top speed in km/h (Wikidata)
+    #[serde(default)]
+    pub top_speed_kmh: Option<f64>,
+    /// Concise 1-2 sentence species description
+    #[serde(default)]
+    pub summary: Option<String>,
+    /// Verified English Wikipedia article URL
+    #[serde(default)]
+    pub wikipedia_url: Option<String>,
+    /// Checked medium-size image URL (life photo or paleoart reconstruction)
+    #[serde(default)]
+    pub image_url: Option<String>,
+    /// Open license string for image_url
+    #[serde(default)]
+    pub image_license: Option<String>,
+    /// Attribution credit for image_url
+    #[serde(default)]
+    pub image_credit: Option<String>,
+    /// Source of image_url (e.g. iNaturalist, Wikimedia Commons)
+    #[serde(default)]
+    pub image_source: Option<String>,
+    /// True if image_license permits commercial use (CC0, PD, CC BY, CC BY-SA, CC BY-ND)
+    #[serde(default)]
+    pub image_commercial_ok: bool,
     pub source: String,
     pub updated_at: String,
     pub score: f64,
     pub match_reason: String,
     pub is_live_fallback: bool,
+}
+
+/// Optional server-side filters for `search_species_local`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchFilters {
+    pub realm: Option<String>,
+    pub kingdom: Option<String>,
+    pub phylum: Option<String>,
+    pub class_name: Option<String>,
+    pub order: Option<String>,
+    pub family: Option<String>,
+    pub genus: Option<String>,
+    pub species: Option<String>,
+    pub taxon: Option<String>,
+    pub habitat: Option<String>,
+    pub diet: Option<String>,
+    pub activity_pattern: Option<String>,
+    pub conservation_status: Option<String>,
+    pub continent: Option<String>,
+    pub depth_zone: Option<String>,
+    pub extinct_only: Option<bool>,
+    pub deep_sea_only: Option<bool>,
 }
 
 /// Result type for the `parse_query_to_filters` command.
@@ -74,6 +161,13 @@ pub struct SearchResponse {
     pub total_count: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct FilterCounts {
+    pub realms: HashMap<String, usize>,
+    pub classes: HashMap<String, usize>,
+    pub statuses: HashMap<String, usize>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeciesProfilePayload {
     pub id: String,
@@ -93,10 +187,14 @@ struct GbifSearchResponse {
 struct GbifSpeciesSearchItem {
     #[serde(rename = "key")]
     key: Option<i64>,
+    #[serde(rename = "nubKey")]
+    nub_key: Option<i64>,
     #[serde(rename = "taxonKey")]
     taxon_key: Option<i64>,
     #[serde(rename = "acceptedTaxonKey")]
     accepted_taxon_key: Option<i64>,
+    #[serde(rename = "acceptedKey")]
+    accepted_key: Option<i64>,
     #[serde(rename = "scientificName")]
     scientific_name: Option<String>,
     #[serde(rename = "canonicalName")]
@@ -124,12 +222,14 @@ struct GbifVernacularName {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 struct GbifSpeciesDetails {
-    #[serde(rename = "taxonKey")]
+    #[serde(rename = "taxonKey", alias = "key")]
     taxon_key: Option<i64>,
     #[serde(rename = "scientificName")]
     scientific_name: Option<String>,
     #[serde(rename = "canonicalName")]
     canonical_name: Option<String>,
+    #[serde(rename = "vernacularName")]
+    vernacular_name: Option<String>,
     rank: Option<String>,
     kingdom: Option<String>,
     phylum: Option<String>,
@@ -233,8 +333,10 @@ struct IndexRecord {
     /// Tab-separated alternate names stored in DB, split on read
     aliases: Vec<String>,
     inat_taxon_id: Option<i64>,
+    observations_count: i64,
     popularity_score: f64,
     rank: String,
+    realm: Option<String>,
     kingdom: Option<String>,
     phylum: Option<String>,
     class_name: Option<String>,
@@ -246,6 +348,22 @@ struct IndexRecord {
     activity_pattern: Option<String>,
     conservation_status: Option<String>,
     continents: Option<String>,
+    is_extinct: bool,
+    depth_zone: Option<String>,
+    geological_era: Option<String>,
+    wikidata_id: Option<String>,
+    weight_kg: Option<f64>,
+    length_cm: Option<f64>,
+    wingspan_cm: Option<f64>,
+    lifespan_years: Option<f64>,
+    top_speed_kmh: Option<f64>,
+    summary: Option<String>,
+    wikipedia_url: Option<String>,
+    image_url: Option<String>,
+    image_license: Option<String>,
+    image_credit: Option<String>,
+    image_source: Option<String>,
+    image_commercial_ok: bool,
     source: String,
     updated_at: String,
 }
@@ -333,12 +451,30 @@ fn open_connection(path: &Path) -> Result<Connection> {
     for sql in [
         "ALTER TABLE species_index ADD COLUMN aliases TEXT",
         "ALTER TABLE species_index ADD COLUMN inat_taxon_id INTEGER",
+        "ALTER TABLE species_index ADD COLUMN observations_count INTEGER DEFAULT 0",
         "ALTER TABLE species_index ADD COLUMN popularity_score REAL DEFAULT 0.0",
         "ALTER TABLE species_index ADD COLUMN habitat TEXT",
         "ALTER TABLE species_index ADD COLUMN diet TEXT",
         "ALTER TABLE species_index ADD COLUMN activity_pattern TEXT",
         "ALTER TABLE species_index ADD COLUMN conservation_status TEXT",
         "ALTER TABLE species_index ADD COLUMN continents TEXT",
+        "ALTER TABLE species_index ADD COLUMN realm TEXT DEFAULT 'Animals'",
+        "ALTER TABLE species_index ADD COLUMN depth_zone TEXT",
+        "ALTER TABLE species_index ADD COLUMN is_extinct INTEGER DEFAULT 0",
+        "ALTER TABLE species_index ADD COLUMN geological_era TEXT",
+        "ALTER TABLE species_index ADD COLUMN wikidata_id TEXT",
+        "ALTER TABLE species_index ADD COLUMN weight_kg REAL",
+        "ALTER TABLE species_index ADD COLUMN length_cm REAL",
+        "ALTER TABLE species_index ADD COLUMN wingspan_cm REAL",
+        "ALTER TABLE species_index ADD COLUMN lifespan_years REAL",
+        "ALTER TABLE species_index ADD COLUMN top_speed_kmh REAL",
+        "ALTER TABLE species_index ADD COLUMN summary TEXT",
+        "ALTER TABLE species_index ADD COLUMN wikipedia_url TEXT",
+        "ALTER TABLE species_index ADD COLUMN image_url TEXT",
+        "ALTER TABLE species_index ADD COLUMN image_license TEXT",
+        "ALTER TABLE species_index ADD COLUMN image_credit TEXT",
+        "ALTER TABLE species_index ADD COLUMN image_source TEXT",
+        "ALTER TABLE species_index ADD COLUMN image_commercial_ok INTEGER DEFAULT 0",
     ] {
         let _ = connection.execute(sql, []);
     }
@@ -382,21 +518,81 @@ fn open_connection(path: &Path) -> Result<Connection> {
         END;
         ",
     )?;
+
+    // Self-heal FTS5 table if rows were inserted before FTS triggers existed or got out of sync.
+    let index_count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM species_index", [], |row| row.get(0))
+        .unwrap_or(0);
+    let fts_count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM species_index_fts", [], |row| row.get(0))
+        .unwrap_or(0);
+    if index_count != fts_count {
+        connection.execute_batch(
+            "
+            DELETE FROM species_index_fts
+            WHERE rowid NOT IN (SELECT rowid FROM species_index);
+
+            INSERT INTO species_index_fts (rowid, id, scientific_name, canonical_name, common_name, aliases, class_name, family, genus)
+            SELECT rowid, id, scientific_name, canonical_name,
+                   coalesce(common_name, ''), coalesce(aliases, ''),
+                   coalesce(class_name, ''), coalesce(family, ''), coalesce(genus, '')
+            FROM species_index
+            WHERE rowid NOT IN (SELECT rowid FROM species_index_fts);
+            ",
+        )?;
+    }
     Ok(connection)
 }
 
-/// HTTP GET with exponential back-off on 429 / 503 responses.
-/// Attempts: immediate, +1 s, +3 s.
+static CONNECTION_POOL: OnceLock<Mutex<HashMap<PathBuf, Connection>>> = OnceLock::new();
+
+/// Runs `f` against a cached SQLite connection for `path`, initializing schema
+/// and FTS5 triggers only once per database path instead of on every query.
+fn with_cached_connection<T>(
+    path: &Path,
+    f: impl FnOnce(&Connection) -> Result<T>,
+) -> Result<T> {
+    let pool = CONNECTION_POOL.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = pool
+        .lock()
+        .map_err(|_| anyhow!("species_store connection pool lock poisoned"))?;
+    if !guard.contains_key(path) {
+        let conn = open_connection(path)?;
+        guard.insert(path.to_path_buf(), conn);
+    }
+    let conn = guard
+        .get(path)
+        .ok_or_else(|| anyhow!("missing cached connection"))?;
+    f(conn)
+}
+
+/// HTTP GET with exponential back-off on transient 429 / 502 / 503 / 504 responses.
+/// Honors numeric `Retry-After` headers (capped at 5s) when provided.
 async fn get_with_retry(client: &Client, url: &str) -> Result<reqwest::Response> {
     let delays_ms: &[u64] = &[0, 1000, 3000];
     let mut last_err: anyhow::Error = anyhow!("no attempts made");
-    for (attempt, &delay) in delays_ms.iter().enumerate() {
+    let mut next_retry_after_ms: Option<u64> = None;
+    for (attempt, &default_delay) in delays_ms.iter().enumerate() {
+        let delay = next_retry_after_ms.take().unwrap_or(default_delay);
         if delay > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
         }
         match client.get(url).send().await {
-            Ok(resp) if resp.status().as_u16() == 429 || resp.status().as_u16() == 503 => {
-                last_err = anyhow!("rate-limited (attempt {}): {}", attempt + 1, resp.status());
+            Ok(resp)
+                if matches!(resp.status().as_u16(), 429 | 502 | 503 | 504)
+                    && attempt + 1 < delays_ms.len() =>
+            {
+                next_retry_after_ms = resp
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .map(|secs| (secs * 1000).min(5000));
+                last_err = anyhow!(
+                    "transient HTTP {} (attempt {})",
+                    resp.status(),
+                    attempt + 1
+                );
                 continue;
             }
             Ok(resp) => return Ok(resp),
@@ -406,6 +602,73 @@ async fn get_with_retry(client: &Client, url: &str) -> Result<reqwest::Response>
         }
     }
     Err(last_err)
+}
+
+fn resolve_gbif_item_key(item: &GbifSpeciesSearchItem) -> Option<i64> {
+    item.accepted_taxon_key
+        .or(item.accepted_key)
+        .or(item.taxon_key)
+        .or(item.nub_key)
+        .or(item.key)
+        .filter(|&k| k > 1)
+}
+
+fn is_acceptable_species_rank(rank: Option<&str>) -> bool {
+    match rank.map(|r| r.trim().to_ascii_uppercase()) {
+        None => true,
+        Some(r) if r.is_empty() => true,
+        Some(r) => matches!(
+            r.as_str(),
+            "SPECIES" | "SUBSPECIES" | "VARIETY" | "FORM" | "INFRASPECIFIC_NAME"
+        ),
+    }
+}
+
+/// Validates a GBIF `/v1/species/match` JSON payload for species-level Animalia records.
+/// Rejects `matchType=NONE` and `matchType=HIGHERRANK` (which GBIF returns with
+/// `usageKey=1` / `rank=KINGDOM` when an unknown name is queried with `kingdom=Animalia`).
+fn is_valid_gbif_species_match(data: &Value) -> bool {
+    let match_type = data
+        .get("matchType")
+        .and_then(Value::as_str)
+        .unwrap_or("NONE");
+    if match_type.eq_ignore_ascii_case("NONE") || match_type.eq_ignore_ascii_case("HIGHERRANK") {
+        return false;
+    }
+
+    let kingdom = data
+        .get("kingdom")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if !kingdom.is_empty() && !kingdom.eq_ignore_ascii_case("animalia") {
+        return false;
+    }
+
+    let usage_key = data.get("usageKey").and_then(Value::as_i64).unwrap_or(0);
+    if usage_key <= 1 {
+        return false;
+    }
+
+    let rank = data.get("rank").and_then(Value::as_str);
+    is_acceptable_species_rank(rank)
+}
+
+/// Detects Latin binomial names like `"Panthera leo"` (2 tokens, Titlecase genus + lowercase epithet),
+/// without falsely rejecting capitalized multi-word natural-language queries like
+/// `"Small nocturnal desert mammal"`.
+fn looks_like_binomial(query: &str) -> bool {
+    let words: Vec<&str> = query.split_whitespace().collect();
+    if words.len() != 2 {
+        return false;
+    }
+    let mut first_chars = words[0].chars();
+    let first_ok = matches!(first_chars.next(), Some(c) if c.is_ascii_uppercase())
+        && first_chars.all(|c| c.is_ascii_lowercase());
+    let mut second_chars = words[1].chars();
+    let second_ok = matches!(second_chars.next(), Some(c) if c.is_ascii_lowercase())
+        && second_chars.all(|c| c.is_ascii_lowercase() || c == '-');
+    first_ok && second_ok
 }
 
 fn make_species_id(gbif_taxon_key: i64) -> String {
@@ -436,8 +699,16 @@ fn fts_query(query: &str) -> String {
         .join(" ")
 }
 
+fn has_whole_word(haystack: &str, needle: &str) -> bool {
+    if haystack.is_empty() || needle.is_empty() {
+        return false;
+    }
+    haystack.split_whitespace().any(|word| word == needle)
+}
+
 fn score_local_hit(record: &IndexRecord, query: &str, fts_rank: f64) -> (f64, String) {
     let q = normalize(query);
+    let pop = record.popularity_score.clamp(0.0, 1.0);
     let common = record
         .common_name
         .as_deref()
@@ -447,75 +718,109 @@ fn score_local_hit(record: &IndexRecord, query: &str, fts_rank: f64) -> (f64, St
     let canonical = normalize(&record.canonical_name);
     let normalized_aliases: Vec<String> = record.aliases.iter().map(|a| normalize(a)).collect();
 
+    // Tier 1: Exact common name or exact scientific/canonical name
     if !common.is_empty() && common == q {
-        return (300.0, "exact_common".into());
+        return (1000.0 + pop * 100.0, "exact_common".into());
     }
-    if scientific == q || canonical == q {
-        return (260.0, "exact_scientific".into());
-    }
-
-    // Check alias exact match (synonyms, alternate vernacular names)
-    for alias in &normalized_aliases {
-        if !alias.is_empty() && alias == &q {
-            return (280.0, "exact_alias".into());
-        }
+    if canonical == q || scientific == q {
+        return (960.0 + pop * 100.0, "exact_scientific".into());
     }
 
+    // Tier 2: Exact alias match (e.g. "wolf" -> Gray Wolf, "cat" -> Domestic Cat, "shark" -> Great White Shark)
+    if normalized_aliases.iter().any(|a| !a.is_empty() && a == &q) {
+        return (850.0 + pop * 110.0, "exact_alias".into());
+    }
+
+    // Tier 3: Whole-word or multi-word phrase match in common name (with head-noun
+    // suffix bonus so "Great White Shark" beats "Shark Bay Seasnake")
+    let is_multi_word = q.contains(' ');
+    if !common.is_empty() && (has_whole_word(&common, &q) || (is_multi_word && common.contains(&q))) {
+        let head_noun_bonus = if common.ends_with(&q) { 35.0 } else { 0.0 };
+        return (
+            700.0 + head_noun_bonus + pop * 120.0,
+            "word_common".into(),
+        );
+    }
+
+    // Tier 4: Word-prefix match in common name (e.g. "crocodil" -> "Saltwater Crocodile"
+    // beats "Crocodile Flathead" via head-noun bonus + popularity), or canonical prefix
     if !common.is_empty() && common.starts_with(&q) {
-        return (220.0, "prefix_common".into());
+        return (560.0 + pop * 120.0, "prefix_common".into());
     }
-    if scientific.starts_with(&q) || canonical.starts_with(&q) {
-        return (200.0, "prefix_scientific".into());
-    }
-    // Alias prefix match
-    for alias in &normalized_aliases {
-        if !alias.is_empty() && alias.starts_with(&q) {
-            return (190.0, "prefix_alias".into());
+    if !common.is_empty() && !is_multi_word {
+        let words: Vec<&str> = common.split_whitespace().collect();
+        if words.iter().any(|w| w.starts_with(&q)) {
+            let head_bonus = if words.last().map(|w| w.starts_with(&q)).unwrap_or(false) {
+                40.0
+            } else {
+                0.0
+            };
+            return (
+                560.0 + head_bonus + pop * 120.0,
+                "word_prefix_common".into(),
+            );
         }
     }
-
-    let mut fuzzy_candidates = vec![
-        common.as_str(),
-        scientific.as_str(),
-        canonical.as_str(),
-        record.family.as_deref().unwrap_or(""),
-        record.genus.as_deref().unwrap_or(""),
-        record.class_name.as_deref().unwrap_or(""),
-    ];
-    for alias in &normalized_aliases {
-        fuzzy_candidates.push(alias.as_str());
+    if canonical.starts_with(&q) || scientific.starts_with(&q) {
+        return (540.0 + pop * 120.0, "prefix_scientific".into());
     }
 
-    let fuzzy = best_similarity(&q, &fuzzy_candidates);
-    let token_bonus = q
+    // Tier 5: Whole-word or prefix match in aliases
+    if normalized_aliases
+        .iter()
+        .any(|a| !a.is_empty() && (has_whole_word(a, &q) || a.starts_with(&q)))
+    {
+        return (430.0 + pop * 110.0, "prefix_alias".into());
+    }
+
+    // Tier 6: Multi-word / substring / taxonomy FTS match, strongly guided by popularity
+    let token_hits = q
         .split_whitespace()
         .filter(|token| !token.is_empty())
         .map(|token| {
-            let token = token.trim();
             let alias_hit = normalized_aliases.iter().any(|a| a.contains(token));
             if common.contains(token)
-                || scientific.contains(token)
                 || canonical.contains(token)
+                || scientific.contains(token)
                 || alias_hit
             {
-                0.12
+                25.0
             } else {
                 0.0
             }
         })
         .sum::<f64>();
 
-    (
-        120.0 + fuzzy * 40.0 + token_bonus * 120.0 + fts_rank.max(0.0),
-        "fts".into(),
-    )
+    let bm25_bonus = fts_rank.clamp(0.0, 20.0);
+    (200.0 + pop * 140.0 + token_hits + bm25_bonus, "fts".into())
+}
+
+fn phonetic_fold(value: &str) -> String {
+    let folded = value
+        .replace("ph", "f")
+        .replace("ck", "k")
+        .replace("gh", "g");
+    let mut out = String::with_capacity(folded.len());
+    let mut prev: Option<char> = None;
+    for ch in folded.chars() {
+        if prev != Some(ch) {
+            out.push(ch);
+            prev = Some(ch);
+        }
+    }
+    out
 }
 
 fn best_similarity(query: &str, values: &[&str]) -> f64 {
+    let q_phon = phonetic_fold(query);
     values
         .iter()
         .filter(|value| !value.is_empty())
-        .map(|value| normalized_similarity(query, value))
+        .map(|value| {
+            let raw = normalized_similarity(query, value);
+            let phon = normalized_similarity(&q_phon, &phonetic_fold(value)) * 0.98;
+            raw.max(phon)
+        })
         .fold(0.0, f64::max)
 }
 
@@ -570,12 +875,18 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRecord> {
         common_name: row.get("common_name")?,
         aliases,
         inat_taxon_id: row.get("inat_taxon_id").ok().flatten(),
+        observations_count: row
+            .get::<_, Option<i64>>("observations_count")
+            .ok()
+            .flatten()
+            .unwrap_or(0),
         popularity_score: row
             .get::<_, Option<f64>>("popularity_score")
             .ok()
             .flatten()
             .unwrap_or(0.0),
         rank: row.get("rank")?,
+        realm: row.get("realm").ok().flatten(),
         kingdom: row.get("kingdom")?,
         phylum: row.get("phylum")?,
         class_name: row.get("class_name")?,
@@ -587,6 +898,32 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRecord> {
         activity_pattern: row.get("activity_pattern").ok().flatten(),
         conservation_status: row.get("conservation_status").ok().flatten(),
         continents: row.get("continents").ok().flatten(),
+        is_extinct: row
+            .get::<_, Option<i64>>("is_extinct")
+            .ok()
+            .flatten()
+            .unwrap_or(0)
+            != 0,
+        depth_zone: row.get("depth_zone").ok().flatten(),
+        geological_era: row.get("geological_era").ok().flatten(),
+        wikidata_id: row.get("wikidata_id").ok().flatten(),
+        weight_kg: row.get("weight_kg").ok().flatten(),
+        length_cm: row.get("length_cm").ok().flatten(),
+        wingspan_cm: row.get("wingspan_cm").ok().flatten(),
+        lifespan_years: row.get("lifespan_years").ok().flatten(),
+        top_speed_kmh: row.get("top_speed_kmh").ok().flatten(),
+        summary: row.get("summary").ok().flatten(),
+        wikipedia_url: row.get("wikipedia_url").ok().flatten(),
+        image_url: row.get("image_url").ok().flatten(),
+        image_license: row.get("image_license").ok().flatten(),
+        image_credit: row.get("image_credit").ok().flatten(),
+        image_source: row.get("image_source").ok().flatten(),
+        image_commercial_ok: row
+            .get::<_, Option<i64>>("image_commercial_ok")
+            .ok()
+            .flatten()
+            .unwrap_or(0)
+            != 0,
         source: row.get("source")?,
         updated_at: row.get("updated_at")?,
     })
@@ -606,8 +943,26 @@ fn to_search_hit(
         common_name: record.common_name,
         aliases: record.aliases,
         inat_taxon_id: record.inat_taxon_id,
+        observations_count: record.observations_count,
         popularity_score: record.popularity_score,
+        is_extinct: record.is_extinct,
+        depth_zone: record.depth_zone,
+        geological_era: record.geological_era,
+        wikidata_id: record.wikidata_id,
+        weight_kg: record.weight_kg,
+        length_cm: record.length_cm,
+        wingspan_cm: record.wingspan_cm,
+        lifespan_years: record.lifespan_years,
+        top_speed_kmh: record.top_speed_kmh,
+        summary: record.summary,
+        wikipedia_url: record.wikipedia_url,
+        image_url: record.image_url,
+        image_license: record.image_license,
+        image_credit: record.image_credit,
+        image_source: record.image_source,
+        image_commercial_ok: record.image_commercial_ok,
         rank: record.rank,
+        realm: record.realm,
         kingdom: record.kingdom,
         phylum: record.phylum,
         class_name: record.class_name,
@@ -689,7 +1044,7 @@ fn dedupe_search_hits(hits: Vec<SpeciesSearchHit>) -> Vec<SpeciesSearchHit> {
 
 pub fn initialize_database(app: Option<&AppHandle>) -> Result<PathBuf> {
     let path = db_path_for_app(app)?;
-    let _ = open_connection(&path)?;
+    with_cached_connection(&path, |_| Ok(()))?;
     Ok(path)
 }
 
@@ -699,9 +1054,10 @@ fn upsert_species_index(connection: &Connection, record: &IndexRecord) -> Result
         "
         INSERT INTO species_index (
           id, gbif_taxon_key, scientific_name, canonical_name, common_name, aliases,
-          inat_taxon_id, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus,
-          habitat, diet, activity_pattern, conservation_status, continents, source, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
+          inat_taxon_id, observations_count, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus,
+          habitat, diet, activity_pattern, conservation_status, continents,
+          is_extinct, image_url, image_license, image_credit, image_source, source, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
         ON CONFLICT(gbif_taxon_key) DO UPDATE SET
           id = excluded.id,
           scientific_name = excluded.scientific_name,
@@ -709,6 +1065,7 @@ fn upsert_species_index(connection: &Connection, record: &IndexRecord) -> Result
           common_name = coalesce(excluded.common_name, species_index.common_name),
           aliases = case when excluded.aliases != '' then excluded.aliases else species_index.aliases end,
           inat_taxon_id = coalesce(excluded.inat_taxon_id, species_index.inat_taxon_id),
+          observations_count = case when excluded.observations_count > 0 then excluded.observations_count else species_index.observations_count end,
           popularity_score = case when excluded.popularity_score > 0 then excluded.popularity_score else species_index.popularity_score end,
           rank = excluded.rank,
           kingdom = excluded.kingdom,
@@ -722,6 +1079,11 @@ fn upsert_species_index(connection: &Connection, record: &IndexRecord) -> Result
           activity_pattern = coalesce(excluded.activity_pattern, species_index.activity_pattern),
           conservation_status = coalesce(excluded.conservation_status, species_index.conservation_status),
           continents = coalesce(excluded.continents, species_index.continents),
+          is_extinct = case when excluded.is_extinct != 0 then excluded.is_extinct else species_index.is_extinct end,
+          image_url = coalesce(excluded.image_url, species_index.image_url),
+          image_license = coalesce(excluded.image_license, species_index.image_license),
+          image_credit = coalesce(excluded.image_credit, species_index.image_credit),
+          image_source = coalesce(excluded.image_source, species_index.image_source),
           source = excluded.source,
           updated_at = excluded.updated_at
         ",
@@ -733,6 +1095,7 @@ fn upsert_species_index(connection: &Connection, record: &IndexRecord) -> Result
             record.common_name,
             if aliases_str.is_empty() { None } else { Some(aliases_str) },
             record.inat_taxon_id,
+            record.observations_count,
             record.popularity_score,
             record.rank,
             record.kingdom,
@@ -746,6 +1109,11 @@ fn upsert_species_index(connection: &Connection, record: &IndexRecord) -> Result
             record.activity_pattern,
             record.conservation_status,
             record.continents,
+            if record.is_extinct { 1_i64 } else { 0_i64 },
+            record.image_url,
+            record.image_license,
+            record.image_credit,
+            record.image_source,
             record.source,
             record.updated_at,
         ],
@@ -757,7 +1125,15 @@ fn gbif_item_to_record(
     item: &GbifSpeciesSearchItem,
     common_name: Option<String>,
 ) -> Option<IndexRecord> {
-    let gbif_taxon_key = item.accepted_taxon_key.or(item.taxon_key).or(item.key)?;
+    let gbif_taxon_key = resolve_gbif_item_key(item)?;
+    if let Some(kingdom) = item.kingdom.as_deref() {
+        if !kingdom.trim().is_empty() && !kingdom.eq_ignore_ascii_case("animalia") {
+            return None;
+        }
+    }
+    if !is_acceptable_species_rank(item.rank.as_deref()) {
+        return None;
+    }
     let scientific_name = item.scientific_name.clone()?;
     let canonical_name = item
         .canonical_name
@@ -789,8 +1165,10 @@ fn gbif_item_to_record(
         common_name,
         aliases,
         inat_taxon_id: None,
+        observations_count: 0,
         popularity_score: 0.0,
         rank: item.rank.clone().unwrap_or_else(|| "SPECIES".into()),
+        realm: Some("Animals".into()),
         kingdom: item.kingdom.clone(),
         phylum: item.phylum.clone(),
         class_name: item.class_name.clone(),
@@ -802,6 +1180,22 @@ fn gbif_item_to_record(
         activity_pattern: None,
         conservation_status: None,
         continents: None,
+        is_extinct: false,
+        depth_zone: None,
+        geological_era: None,
+        wikidata_id: None,
+        weight_kg: None,
+        length_cm: None,
+        wingspan_cm: None,
+        lifespan_years: None,
+        top_speed_kmh: None,
+        summary: None,
+        wikipedia_url: None,
+        image_url: None,
+        image_license: None,
+        image_credit: None,
+        image_source: None,
+        image_commercial_ok: false,
         source: "GBIF".into(),
         updated_at: Utc::now().to_rfc3339(),
     })
@@ -1038,23 +1432,11 @@ async fn seed_fossils(
             Err(_) => continue,
         };
 
-        let match_type = gbif_data
-            .get("matchType")
-            .and_then(|v| v.as_str())
-            .unwrap_or("NONE");
-        if match_type == "NONE" {
-            continue;
-        }
-        let gbif_kingdom = gbif_data
-            .get("kingdom")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_lowercase();
-        if !gbif_kingdom.is_empty() && gbif_kingdom != "animalia" {
+        if !is_valid_gbif_species_match(&gbif_data) {
             continue;
         }
         let gbif_taxon_key = match gbif_data.get("usageKey").and_then(|v| v.as_i64()) {
-            Some(k) if k > 0 => k,
+            Some(k) if k > 1 => k,
             _ => continue,
         };
         let is_new_key = seen.insert(gbif_taxon_key);
@@ -1103,8 +1485,10 @@ async fn seed_fossils(
             common_name: Some(common_name),
             aliases: Vec::new(),
             inat_taxon_id: None,
+            observations_count: 0,
             popularity_score: 0.0,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: gbif_data
                 .get("kingdom")
                 .and_then(|v| v.as_str())
@@ -1152,6 +1536,22 @@ async fn seed_fossils(
             activity_pattern: None,
             conservation_status: Some("Extinct".into()),
             continents: None,
+            is_extinct: true,
+            depth_zone: None,
+            geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
+            summary: None,
+            wikipedia_url: None,
+            image_url: None,
+            image_license: None,
+            image_credit: None,
+            image_source: None,
+            image_commercial_ok: false,
             source: config.source.into(),
             updated_at: Utc::now().to_rfc3339(),
         };
@@ -1184,10 +1584,7 @@ async fn seed_fossils(
 pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> {
     let path = initialize_database(app)?;
     let connection = open_connection(&path)?;
-    let client = Client::builder()
-        .user_agent("Biblos/0.7 (contact@biblos.app)")
-        .timeout(std::time::Duration::from_secs(20))
-        .build()?;
+    let client = build_http_client(20)?;
     let mut seen = HashSet::new();
     let mut seen_names = HashSet::new();
     let mut inserted: usize;
@@ -1369,25 +1766,12 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 Err(_) => continue,
             };
 
-            let match_type = gbif_data
-                .get("matchType")
-                .and_then(|v| v.as_str())
-                .unwrap_or("NONE");
-            if match_type == "NONE" {
-                continue;
-            }
-
-            let gbif_kingdom = gbif_data
-                .get("kingdom")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_lowercase();
-            if !gbif_kingdom.is_empty() && gbif_kingdom != "animalia" {
+            if !is_valid_gbif_species_match(&gbif_data) {
                 continue;
             }
 
             let gbif_taxon_key = match gbif_data.get("usageKey").and_then(|v| v.as_i64()) {
-                Some(k) if k > 0 => k,
+                Some(k) if k > 1 => k,
                 _ => continue,
             };
 
@@ -1481,8 +1865,10 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 common_name: Some(c_name.clone()),
                 aliases,
                 inat_taxon_id: taxon.id,
+                observations_count: taxon.observations_count.unwrap_or(0),
                 popularity_score: popularity,
                 rank: "SPECIES".into(),
+                realm: Some("Animals".into()),
                 kingdom: gbif_data
                     .get("kingdom")
                     .and_then(|v| v.as_str())
@@ -1509,6 +1895,22 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
                 activity_pattern: None,
                 conservation_status: None,
                 continents: None,
+                is_extinct: false,
+                depth_zone: None,
+                geological_era: None,
+                wikidata_id: None,
+                weight_kg: None,
+                length_cm: None,
+                wingspan_cm: None,
+                lifespan_years: None,
+                top_speed_kmh: None,
+                summary: None,
+                wikipedia_url: None,
+                image_url: None,
+                image_license: None,
+                image_credit: None,
+                image_source: None,
+                image_commercial_ok: false,
                 source: "iNaturalist".into(),
                 updated_at: Utc::now().to_rfc3339(),
             };
@@ -1534,7 +1936,7 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
     while inserted < limit {
         let batch_limit = SEED_PAGE_SIZE.min(limit - inserted);
         let url = format!(
-            "https://api.gbif.org/v1/species/search?kingdom=Animalia&rank=SPECIES&status=ACCEPTED&limit={batch_limit}&offset={offset}"
+            "https://api.gbif.org/v1/species/search?datasetKey={GBIF_BACKBONE_DATASET_KEY}&highertaxon_key=1&rank=SPECIES&status=ACCEPTED&limit={batch_limit}&offset={offset}"
         );
         let response = match get_with_retry(&client, &url).await {
             Ok(r) if r.status().is_success() => r,
@@ -1558,7 +1960,7 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
         let fetched_count = payload.results.len();
 
         for item in payload.results {
-            let Some(taxon_key) = item.accepted_taxon_key.or(item.taxon_key) else {
+            let Some(taxon_key) = resolve_gbif_item_key(&item) else {
                 continue;
             };
             if !seen.insert(taxon_key) {
@@ -1616,81 +2018,327 @@ pub async fn seed_index(app: Option<&AppHandle>, limit: usize) -> Result<usize> 
     Ok(inserted)
 }
 
+const SELECT_SPECIES_COLUMNS: &str =
+    "gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, observations_count, popularity_score, rank, realm, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, is_extinct, depth_zone, geological_era, wikidata_id, weight_kg, length_cm, wingspan_cm, lifespan_years, top_speed_kmh, summary, wikipedia_url, image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at";
+
+const SELECT_SPECIES_COLUMNS_ALIASED: &str =
+    "si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.observations_count, si.popularity_score, si.rank, si.realm, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.is_extinct, si.depth_zone, si.geological_era, si.wikidata_id, si.weight_kg, si.length_cm, si.wingspan_cm, si.lifespan_years, si.top_speed_kmh, si.summary, si.wikipedia_url, si.image_url, si.image_license, si.image_credit, si.image_source, si.image_commercial_ok, si.source, si.updated_at";
+
+fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>) -> bool {
+    let Some(f) = filters else {
+        return true;
+    };
+    let eq_ci = |field: Option<&str>, target: &Option<String>| -> bool {
+        match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            None => true,
+            Some(want) => field
+                .map(|v| v.trim().eq_ignore_ascii_case(want))
+                .unwrap_or(false),
+        }
+    };
+    let contains_ci = |field: Option<&str>, target: &Option<String>| -> bool {
+        match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            None => true,
+            Some(want) => field
+                .map(|v| v.to_ascii_lowercase().contains(&want.to_ascii_lowercase()))
+                .unwrap_or(false),
+        }
+    };
+
+    if let Some(ref want_realm) = f.realm.as_deref().map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("All")) {
+        if !record.realm.as_deref().unwrap_or("Animals").eq_ignore_ascii_case(want_realm) {
+            return false;
+        }
+    }
+    if f.extinct_only == Some(true) && !record.is_extinct {
+        return false;
+    }
+    if f.deep_sea_only == Some(true) && record.depth_zone.is_none() {
+        return false;
+    }
+    if !eq_ci(record.depth_zone.as_deref(), &f.depth_zone) {
+        return false;
+    }
+    if !eq_ci(record.kingdom.as_deref(), &f.kingdom) {
+        return false;
+    }
+    if !eq_ci(record.phylum.as_deref(), &f.phylum) {
+        return false;
+    }
+    if !eq_ci(record.class_name.as_deref(), &f.class_name) {
+        return false;
+    }
+    if !eq_ci(record.order_name.as_deref(), &f.order) {
+        return false;
+    }
+    if !eq_ci(record.family.as_deref(), &f.family) {
+        return false;
+    }
+    if !eq_ci(record.genus.as_deref(), &f.genus) {
+        return false;
+    }
+    if let Some(sp) = f.species.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if !record.canonical_name.eq_ignore_ascii_case(sp)
+            && !record.scientific_name.eq_ignore_ascii_case(sp)
+        {
+            return false;
+        }
+    }
+    if let Some(taxon) = f.taxon.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let t = taxon.to_ascii_lowercase();
+        let matched = [
+            record.kingdom.as_deref(),
+            record.phylum.as_deref(),
+            record.class_name.as_deref(),
+            record.order_name.as_deref(),
+            record.family.as_deref(),
+            record.genus.as_deref(),
+            Some(record.canonical_name.as_str()),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|val| val.to_ascii_lowercase() == t);
+        if !matched {
+            return false;
+        }
+    }
+    if !contains_ci(record.habitat.as_deref(), &f.habitat) {
+        return false;
+    }
+    if !contains_ci(record.diet.as_deref(), &f.diet) {
+        return false;
+    }
+    if !eq_ci(record.activity_pattern.as_deref(), &f.activity_pattern) {
+        return false;
+    }
+    if !eq_ci(record.conservation_status.as_deref(), &f.conservation_status) {
+        return false;
+    }
+    if !contains_ci(record.continents.as_deref(), &f.continent) {
+        return false;
+    }
+    true
+}
+
+fn build_filter_sql_clauses(
+    prefix: &str,
+    filters: Option<&SearchFilters>,
+) -> (String, Vec<String>) {
+    let mut clauses: Vec<String> = Vec::new();
+    let mut binds: Vec<String> = Vec::new();
+    let Some(f) = filters else {
+        return (String::new(), binds);
+    };
+
+    fn push_eq(clauses: &mut Vec<String>, binds: &mut Vec<String>, prefix: &str, col: &str, val: &Option<String>) {
+        if let Some(v) = val.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            clauses.push(format!("lower(coalesce({prefix}{col}, '')) = lower(?)"));
+            binds.push(v.to_string());
+        }
+    }
+    fn push_like(clauses: &mut Vec<String>, binds: &mut Vec<String>, prefix: &str, col: &str, val: &Option<String>) {
+        if let Some(v) = val.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            clauses.push(format!("lower(coalesce({prefix}{col}, '')) LIKE lower(?)"));
+            binds.push(format!("%{v}%"));
+        }
+    }
+
+    if let Some(r) = f.realm.as_deref().map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("All")) {
+        clauses.push(format!("lower(coalesce({prefix}realm, 'Animals')) = lower(?)"));
+        binds.push(r.to_string());
+    }
+    if f.extinct_only == Some(true) {
+        clauses.push(format!("coalesce({prefix}is_extinct, 0) = 1"));
+    }
+    if f.deep_sea_only == Some(true) {
+        clauses.push(format!("{prefix}depth_zone IS NOT NULL AND trim({prefix}depth_zone) != ''"));
+    }
+    push_eq(&mut clauses, &mut binds, prefix, "depth_zone", &f.depth_zone);
+    push_eq(&mut clauses, &mut binds, prefix, "kingdom", &f.kingdom);
+    push_eq(&mut clauses, &mut binds, prefix, "phylum", &f.phylum);
+    if let Some(cls) = f.class_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if cls.eq_ignore_ascii_case("Chondrichthyes") {
+            clauses.push(format!(
+                "lower(coalesce({prefix}class_name, '')) IN ('chondrichthyes', 'elasmobranchii', 'holocephali')"
+            ));
+        } else {
+            clauses.push(format!("lower(coalesce({prefix}class_name, '')) = lower(?)"));
+            binds.push(cls.to_string());
+        }
+    }
+    if let Some(ord) = f.order.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if ord.eq_ignore_ascii_case("Urodela") || ord.eq_ignore_ascii_case("Caudata") {
+            clauses.push(format!(
+                "lower(coalesce({prefix}order_name, '')) IN ('urodela', 'caudata')"
+            ));
+        } else {
+            clauses.push(format!("lower(coalesce({prefix}order_name, '')) = lower(?)"));
+            binds.push(ord.to_string());
+        }
+    }
+    push_eq(&mut clauses, &mut binds, prefix, "family", &f.family);
+    push_eq(&mut clauses, &mut binds, prefix, "genus", &f.genus);
+    if let Some(sp) = f.species.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push(format!(
+            "(lower({prefix}canonical_name) = lower(?) OR lower({prefix}scientific_name) = lower(?))"
+        ));
+        binds.push(sp.to_string());
+        binds.push(sp.to_string());
+    }
+    if let Some(taxon) = f.taxon.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        clauses.push(format!(
+            "(lower(coalesce({prefix}kingdom,'')) = lower(?) OR lower(coalesce({prefix}phylum,'')) = lower(?) OR lower(coalesce({prefix}class_name,'')) = lower(?) OR lower(coalesce({prefix}order_name,'')) = lower(?) OR lower(coalesce({prefix}family,'')) = lower(?) OR lower(coalesce({prefix}genus,'')) = lower(?) OR lower({prefix}canonical_name) = lower(?))"
+        ));
+        for _ in 0..7 {
+            binds.push(taxon.to_string());
+        }
+    }
+    push_like(&mut clauses, &mut binds, prefix, "habitat", &f.habitat);
+    push_like(&mut clauses, &mut binds, prefix, "diet", &f.diet);
+    push_eq(&mut clauses, &mut binds, prefix, "activity_pattern", &f.activity_pattern);
+    push_eq(&mut clauses, &mut binds, prefix, "conservation_status", &f.conservation_status);
+    push_like(&mut clauses, &mut binds, prefix, "continents", &f.continent);
+
+    if clauses.is_empty() {
+        (String::new(), binds)
+    } else {
+        (clauses.join(" AND "), binds)
+    }
+}
+
 fn local_fts_search(
     connection: &Connection,
     query: &str,
     limit: usize,
     offset: usize,
+    filters: Option<&SearchFilters>,
 ) -> Result<(Vec<SpeciesSearchHit>, usize)> {
-    let total_count: usize = connection
-        .query_row("SELECT COUNT(*) FROM species_index", [], |row| row.get(0))
-        .unwrap_or(0);
+    let clamped_limit = limit.clamp(1, 200);
 
     if query.trim().is_empty() {
-        let mut stmt = connection.prepare(
-            "
-            SELECT gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, source, updated_at
-            FROM species_index
-            ORDER BY popularity_score DESC, common_name IS NULL, common_name ASC, scientific_name ASC
-            LIMIT ?1 OFFSET ?2
-            ",
-        )?;
+        let (where_clause, filter_binds) = build_filter_sql_clauses("", filters);
+        let where_sql = if where_clause.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {where_clause}")
+        };
 
-        let rows = stmt.query_map(params![limit as i64, offset as i64], row_to_record)?;
+        let count_sql = format!("SELECT COUNT(*) FROM species_index {where_sql}");
+        let total_count: usize = connection
+            .query_row(
+                &count_sql,
+                rusqlite::params_from_iter(filter_binds.iter()),
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+
+        let browse_sql = format!(
+            "SELECT {SELECT_SPECIES_COLUMNS}
+             FROM species_index
+             {where_sql}
+             ORDER BY popularity_score DESC, common_name IS NULL, common_name ASC, canonical_name ASC
+             LIMIT ? OFFSET ?"
+        );
+        let mut all_params: Vec<rusqlite::types::Value> = filter_binds
+            .into_iter()
+            .map(rusqlite::types::Value::Text)
+            .collect();
+        all_params.push(rusqlite::types::Value::Integer(clamped_limit as i64));
+        all_params.push(rusqlite::types::Value::Integer(offset as i64));
+
+        let mut stmt = connection.prepare(&browse_sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(all_params), row_to_record)?;
         let mut hits = Vec::new();
         for row in rows {
             let record = row?;
-            hits.push(to_search_hit(record, 0.0, "browse".into(), false));
+            let score = record.popularity_score * 100.0;
+            hits.push(to_search_hit(record, score, "browse".into(), false));
         }
         return Ok((hits, total_count));
     }
 
     let mut results = Vec::new();
     let fts = fts_query(query);
-    let mut stmt = connection.prepare(
-        "
-        SELECT si.gbif_taxon_key, si.scientific_name, si.canonical_name, si.common_name, si.aliases, si.inat_taxon_id, si.popularity_score, si.rank, si.kingdom, si.phylum, si.class_name, si.order_name, si.family, si.genus, si.habitat, si.diet, si.activity_pattern, si.conservation_status, si.continents, si.source, si.updated_at, bm25(species_index_fts) AS rank_score
-        FROM species_index_fts
-        JOIN species_index si ON si.rowid = species_index_fts.rowid
-        WHERE species_index_fts MATCH ?1
-        LIMIT ?2
-        ",
-    )?;
+    if !fts.is_empty() {
+        let (filter_clause, filter_binds) = build_filter_sql_clauses("si.", filters);
+        let extra_where = if filter_clause.is_empty() {
+            String::new()
+        } else {
+            format!("AND {filter_clause}")
+        };
 
-    let rows = stmt.query_map(params![fts, (limit * 3) as i64], |row| {
-        Ok((row_to_record(row)?, row.get::<_, f64>("rank_score")?))
-    })?;
+        // Order candidate pool by popularity_score DESC so popular species are never
+        // truncated out when a short query matches hundreds of rows.
+        let search_sql = format!(
+            "SELECT {SELECT_SPECIES_COLUMNS_ALIASED}, bm25(species_index_fts) AS rank_score
+             FROM species_index_fts
+             JOIN species_index si ON si.rowid = species_index_fts.rowid
+             WHERE species_index_fts MATCH ?
+             {extra_where}
+             ORDER BY si.popularity_score DESC
+             LIMIT 2000"
+        );
+        let mut sql_params: Vec<rusqlite::types::Value> =
+            vec![rusqlite::types::Value::Text(fts)];
+        sql_params.extend(filter_binds.into_iter().map(rusqlite::types::Value::Text));
 
-    for row in rows {
-        let (record, rank_score) = row?;
-        let (score, match_reason) = score_local_hit(&record, query, -rank_score);
-        results.push(to_search_hit(record, score, match_reason, false));
+        let mut stmt = connection.prepare(&search_sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(sql_params), |row| {
+            Ok((row_to_record(row)?, row.get::<_, f64>("rank_score")?))
+        })?;
+
+        for row in rows {
+            let (record, rank_score) = row?;
+            let (score, match_reason) = score_local_hit(&record, query, -rank_score);
+            results.push(to_search_hit(record, score, match_reason, false));
+        }
     }
 
+    // Typo-tolerant fuzzy fallback only when FTS returns zero matches
     if results.is_empty() {
-        let mut fallback_stmt = connection.prepare(
-            "
-            SELECT gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, source, updated_at
-            FROM species_index
-            ",
-        )?;
+        let fallback_sql = format!(
+            "SELECT {SELECT_SPECIES_COLUMNS} FROM species_index ORDER BY popularity_score DESC LIMIT 2500"
+        );
+        let mut fallback_stmt = connection.prepare(&fallback_sql)?;
         let rows = fallback_stmt.query_map([], row_to_record)?;
+        let norm_q = normalize(query);
         for row in rows {
             let record = row?;
-            let similarity = best_similarity(
-                &normalize(query),
-                &[
-                    record.common_name.as_deref().unwrap_or(""),
-                    &record.scientific_name,
-                    &record.canonical_name,
-                    record.genus.as_deref().unwrap_or(""),
-                    record.family.as_deref().unwrap_or(""),
-                ],
-            );
-            if similarity >= 0.45 {
+            if !record_matches_filters(&record, filters) {
+                continue;
+            }
+            let common_norm = record
+                .common_name
+                .as_deref()
+                .map(normalize)
+                .unwrap_or_default();
+            let canon_norm = normalize(&record.canonical_name);
+            let alias_norms: Vec<String> = record.aliases.iter().map(|a| normalize(a)).collect();
+            let mut candidates: Vec<&str> = vec![
+                common_norm.as_str(),
+                canon_norm.as_str(),
+                record.genus.as_deref().unwrap_or(""),
+                record.family.as_deref().unwrap_or(""),
+            ];
+            for word in common_norm.split_whitespace() {
+                if word.len() >= 3 {
+                    candidates.push(word);
+                }
+            }
+            for alias in &alias_norms {
+                candidates.push(alias.as_str());
+                for word in alias.split_whitespace() {
+                    if word.len() >= 3 {
+                        candidates.push(word);
+                    }
+                }
+            }
+            let similarity = best_similarity(&norm_q, &candidates);
+            if similarity >= 0.72 {
+                let pop = record.popularity_score.clamp(0.0, 1.0);
                 results.push(to_search_hit(
                     record,
-                    80.0 + similarity * 50.0,
+                    100.0 + similarity * 120.0 + pop * 90.0,
                     "fuzzy".into(),
                     false,
                 ));
@@ -1701,7 +2349,7 @@ fn local_fts_search(
     let mut results = dedupe_search_hits(results);
     let search_total = results.len();
     if offset < results.len() {
-        results = results.into_iter().skip(offset).take(limit).collect();
+        results = results.into_iter().skip(offset).take(clamped_limit).collect();
     } else {
         results.clear();
     }
@@ -1713,14 +2361,105 @@ pub fn search_index(
     query: &str,
     limit: usize,
     offset: usize,
+    filters: Option<&SearchFilters>,
 ) -> Result<SearchResponse> {
-    let path = initialize_database(app)?;
-    let connection = open_connection(&path)?;
-    let (hits, total_count) = local_fts_search(&connection, query, limit, offset)?;
+    let path = db_path_for_app(app)?;
+    let (hits, total_count) = with_cached_connection(&path, |connection| {
+        local_fts_search(connection, query, limit, offset, filters)
+    })?;
     Ok(SearchResponse {
         hits,
         used_live_fallback: false,
         total_count,
+    })
+}
+
+pub fn get_filter_counts(
+    app: Option<&AppHandle>,
+    realm: Option<&str>,
+) -> Result<FilterCounts> {
+    let path = db_path_for_app(app)?;
+    with_cached_connection(&path, |connection| {
+        let mut counts = FilterCounts::default();
+
+        // 1. Realm counts
+        let total: usize = connection
+            .query_row("SELECT COUNT(*) FROM species_index", [], |r| r.get(0))
+            .unwrap_or(0);
+        counts.realms.insert("All".into(), total);
+
+        let mut stmt = connection.prepare(
+            "SELECT coalesce(realm, 'Animals'), COUNT(*) FROM species_index GROUP BY coalesce(realm, 'Animals')",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, usize>(1)?)))?;
+        for row in rows.flatten() {
+            counts.realms.insert(row.0, row.1);
+        }
+
+        let extinct_cnt: usize = connection
+            .query_row(
+                "SELECT COUNT(*) FROM species_index WHERE coalesce(is_extinct, 0) = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        counts.realms.insert("Prehistoric".into(), extinct_cnt);
+
+        let deep_sea_cnt: usize = connection
+            .query_row(
+                "SELECT COUNT(*) FROM species_index WHERE depth_zone IS NOT NULL AND trim(depth_zone) != ''",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        counts.realms.insert("DeepSea".into(), deep_sea_cnt);
+
+        // 2. Animal class counts (including Chondrichthyes rollup)
+        let mut cls_stmt = connection.prepare(
+            "SELECT class_name, COUNT(*) FROM species_index WHERE coalesce(realm, 'Animals') = 'Animals' AND class_name IS NOT NULL GROUP BY class_name",
+        )?;
+        let cls_rows =
+            cls_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, usize>(1)?)))?;
+        let mut chondrichthyes_sum = 0usize;
+        for (cls, cnt) in cls_rows.flatten() {
+            if cls.eq_ignore_ascii_case("Elasmobranchii")
+                || cls.eq_ignore_ascii_case("Holocephali")
+                || cls.eq_ignore_ascii_case("Chondrichthyes")
+            {
+                chondrichthyes_sum += cnt;
+            }
+            counts.classes.insert(cls, cnt);
+        }
+        if chondrichthyes_sum > 0 {
+            counts.classes.insert("Chondrichthyes".into(), chondrichthyes_sum);
+        }
+
+        // 3. Conservation status counts scoped to active realm
+        let status_where = match realm.map(str::trim) {
+            Some("Prehistoric") => "WHERE coalesce(is_extinct, 0) = 1".to_string(),
+            Some("DeepSea") => "WHERE depth_zone IS NOT NULL AND trim(depth_zone) != ''".to_string(),
+            Some("All") | None | Some("") => String::new(),
+            Some(r) => format!(
+                "WHERE lower(coalesce(realm, 'Animals')) = lower('{}')",
+                r.replace('\'', "''")
+            ),
+        };
+        let status_sql = format!(
+            "SELECT conservation_status, COUNT(*) FROM species_index {status_where} GROUP BY conservation_status"
+        );
+        let mut st_stmt = connection.prepare(&status_sql)?;
+        let st_rows = st_stmt.query_map([], |r| {
+            Ok((r.get::<_, Option<String>>(0)?, r.get::<_, usize>(1)?))
+        })?;
+        for (st_opt, cnt) in st_rows.flatten() {
+            if let Some(st) = st_opt {
+                if !st.trim().is_empty() {
+                    counts.statuses.insert(st, cnt);
+                }
+            }
+        }
+
+        Ok(counts)
     })
 }
 
@@ -1731,14 +2470,12 @@ fn ingest_gbif_results(
     let mut inserted = Vec::new();
 
     for item in payload.results {
-        let Some(taxon_key) = item.accepted_taxon_key.or(item.taxon_key) else {
+        if resolve_gbif_item_key(&item).is_none() {
             continue;
-        };
+        }
         if let Some(record) = gbif_item_to_record(&item, preferred_common_name(&item)) {
             upsert_species_index(connection, &record)?;
             inserted.push(record);
-        } else {
-            let _ = taxon_key;
         }
     }
 
@@ -1759,7 +2496,7 @@ pub async fn live_search_fallback(
         });
     }
 
-    let local = search_index(app, trimmed, limit, 0)?;
+    let local = search_index(app, trimmed, limit, 0, None)?;
     let strong_local = local
         .hits
         .first()
@@ -1771,14 +2508,14 @@ pub async fn live_search_fallback(
 
     let path = initialize_database(app)?;
     let connection = open_connection(&path)?;
-    let client = Client::builder().user_agent("Biblos/0.7").build()?;
+    let client = build_http_client(20)?;
     let url = format!(
-        "https://api.gbif.org/v1/species/search?q={}&kingdom=Animalia&status=ACCEPTED&limit={}",
+        "https://api.gbif.org/v1/species/search?q={}&datasetKey={GBIF_BACKBONE_DATASET_KEY}&highertaxon_key=1&rank=SPECIES&status=ACCEPTED&limit={}",
         urlencoding::encode(trimmed),
         limit
     );
 
-    let response = client.get(url).send().await?;
+    let response = get_with_retry(&client, &url).await?;
     if !response.status().is_success() {
         return Ok(local);
     }
@@ -1818,15 +2555,15 @@ pub async fn lookup_and_store_species(
 
     let path = initialize_database(app)?;
     let connection = open_connection(&path)?;
-    let client = Client::builder().user_agent("Biblos/0.7").build()?;
+    let client = build_http_client(20)?;
     let url = format!(
-        "https://api.gbif.org/v1/species/search?q={}&kingdom=Animalia&status=ACCEPTED&limit={}",
+        "https://api.gbif.org/v1/species/search?q={}&datasetKey={GBIF_BACKBONE_DATASET_KEY}&highertaxon_key=1&rank=SPECIES&status=ACCEPTED&limit={}",
         urlencoding::encode(trimmed),
         limit.max(20)
     );
-    let response = client.get(url).send().await?;
+    let response = get_with_retry(&client, &url).await?;
     if !response.status().is_success() {
-        return search_index(app, trimmed, limit, 0);
+        return search_index(app, trimmed, limit, 0, None);
     }
 
     let payload: GbifSearchResponse = response.json().await?;
@@ -1883,7 +2620,7 @@ fn open_profile_cache(
 }
 
 async fn fetch_json<T: for<'de> Deserialize<'de>>(client: &Client, url: &str) -> Option<T> {
-    let response = client.get(url).send().await.ok()?;
+    let response = get_with_retry(client, url).await.ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -2098,6 +2835,68 @@ fn infer_continents(parts: &[String]) -> Vec<String> {
     found
 }
 
+/// Normalizes retired/deprecated Groq model IDs onto active supported production models.
+pub fn normalize_groq_model(model: Option<&str>) -> String {
+    let trimmed = model.map(str::trim).unwrap_or("");
+    if trimmed.is_empty() {
+        return "openai/gpt-oss-120b".to_string();
+    }
+    match trimmed {
+        "mixtral-8x7b-32768"
+        | "llama-3.2-90b-vision-preview"
+        | "meta-llama/llama-4-scout-17b-16e-instruct"
+        | "meta-llama/llama-4-maverick-17b-128e-instruct"
+        | "moonshotai/kimi-k2-instruct"
+        | "moonshotai/kimi-k2-instruct-0905"
+        | "groq/compound"
+        | "deepseek-r1-distill-llama-70b" => "openai/gpt-oss-120b".to_string(),
+        "groq/compound-mini" => "openai/gpt-oss-20b".to_string(),
+        "gemma2-9b-it" | "gemma-7b-it" | "llama3-8b-8192" => "llama-3.1-8b-instant".to_string(),
+        "llama3-70b-8192" | "llama-3.1-70b-versatile" => "llama-3.3-70b-versatile".to_string(),
+        "qwen/qwen3-32b" | "qwen/qwen3.6-27b" | "qwen-qwq-32b" => "qwen/qwen3.8-27b".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Applies current Groq API conventions (`max_completion_tokens` instead of deprecated `max_tokens`,
+/// plus mutually-exclusive model-family reasoning parameters so JSON mode and chat responses stay clean).
+pub fn apply_groq_model_params(
+    body: &mut serde_json::Map<String, serde_json::Value>,
+    model: &str,
+    json_mode: bool,
+    max_completion_tokens: u32,
+) {
+    body.insert("max_completion_tokens".to_string(), json!(max_completion_tokens));
+
+    if model.starts_with("openai/gpt-oss") {
+        body.insert("include_reasoning".to_string(), json!(false));
+        body.insert(
+            "reasoning_effort".to_string(),
+            json!(if json_mode { "low" } else { "medium" }),
+        );
+    } else if model.starts_with("qwen/qwen3") {
+        body.insert("reasoning_format".to_string(), json!("hidden"));
+        body.insert(
+            "reasoning_effort".to_string(),
+            json!(if json_mode { "none" } else { "default" }),
+        );
+    }
+}
+
+/// Defensively strips any stray `<think>...</think>` blocks emitted by custom/preview reasoning models.
+pub fn strip_think_tags(raw: &str) -> String {
+    let mut output = raw.to_string();
+    while let Some(start) = output.find("<think>") {
+        if let Some(end_rel) = output[start..].find("</think>") {
+            let end = start + end_rel + "</think>".len();
+            output.replace_range(start..end, "");
+        } else {
+            break;
+        }
+    }
+    output.trim().to_string()
+}
+
 async fn groq_enrich(
     raw: &Value,
     api_key_override: Option<&str>,
@@ -2115,7 +2914,7 @@ async fn groq_enrich(
         return None;
     }
 
-    let client = Client::builder().user_agent("Biblos/0.7").build().ok()?;
+    let client = build_http_client(45).ok()?;
     // Mirrors the schema used by the manual "Enrich with AI" action (aiSpeciesService.ts)
     // so the automatic, on-open hydration reaches the same completeness — including the
     // numeric fields (lifespan/size/weight) the raw APIs rarely provide directly.
@@ -2139,15 +2938,20 @@ async fn groq_enrich(
         raw
     );
 
-    let body = json!({
-        "model": model.filter(|value| !value.trim().is_empty()).unwrap_or("openai/gpt-oss-120b"),
-        "temperature": 0.2,
-        "response_format": { "type": "json_object" },
-        "messages": [
+    let selected_model = normalize_groq_model(model);
+    let mut body_map = serde_json::Map::new();
+    body_map.insert("model".to_string(), json!(selected_model));
+    body_map.insert("temperature".to_string(), json!(0.2));
+    body_map.insert("response_format".to_string(), json!({ "type": "json_object" }));
+    body_map.insert(
+        "messages".to_string(),
+        json!([
             {"role": "system", "content": "Return only a single valid JSON object matching the requested schema. No markdown, no commentary, no code fences."},
             {"role": "user", "content": prompt}
-        ]
-    });
+        ]),
+    );
+    apply_groq_model_params(&mut body_map, &selected_model, true, 2048);
+    let body = serde_json::Value::Object(body_map);
 
     for (attempt, delay_ms) in [0_u64, 1000, 3000].into_iter().enumerate() {
         if delay_ms > 0 {
@@ -2168,8 +2972,8 @@ async fn groq_enrich(
             return None;
         }
         let payload: GroqChatResponse = response.json().await.ok()?;
-        let content = payload.choices.first()?.message.content.as_ref()?;
-        return serde_json::from_str(content).ok();
+        let content = strip_think_tags(payload.choices.first()?.message.content.as_deref()?);
+        return serde_json::from_str(&content).ok();
     }
     None
 }
@@ -2192,7 +2996,7 @@ async fn hydrate_species_record(
     groq_api_key: Option<&str>,
     groq_model: Option<&str>,
 ) -> Result<Value> {
-    let client = Client::builder().user_agent("Biblos/0.7").build()?;
+    let client = build_http_client(20)?;
     let gbif_details: GbifSpeciesDetails = fetch_json(
         &client,
         &format!("https://api.gbif.org/v1/species/{}", record.gbif_taxon_key),
@@ -2579,9 +3383,7 @@ pub async fn search_inat_autocomplete(
 
     let path = initialize_database(app)?;
     let connection = open_connection(&path)?;
-    let client = Client::builder()
-        .user_agent("Biblos/0.7 (contact@biblos.app)")
-        .build()?;
+    let client = build_http_client(20)?;
 
     // 1. Query iNaturalist autocomplete — ordered by observations_count descending
     let inat_url = format!(
@@ -2636,26 +3438,13 @@ pub async fn search_inat_autocomplete(
             Err(_) => continue,
         };
 
-        // Reject unresolved matches
-        let match_type = gbif_data
-            .get("matchType")
-            .and_then(|v| v.as_str())
-            .unwrap_or("NONE");
-        if match_type == "NONE" {
-            continue;
-        }
-
-        let gbif_kingdom = gbif_data
-            .get("kingdom")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_lowercase();
-        if !gbif_kingdom.is_empty() && gbif_kingdom != "animalia" {
+        // Reject unresolved or higher-rank matches (e.g. HIGHERRANK / usageKey=1 Animalia)
+        if !is_valid_gbif_species_match(&gbif_data) {
             continue;
         }
 
         let gbif_taxon_key = match gbif_data.get("usageKey").and_then(|v| v.as_i64()) {
-            Some(k) if k > 0 => k,
+            Some(k) if k > 1 => k,
             _ => continue,
         };
 
@@ -2689,8 +3478,10 @@ pub async fn search_inat_autocomplete(
             common_name: common_name.clone(),
             aliases: aliases.clone(),
             inat_taxon_id: inat_id,
+            observations_count: taxon.observations_count.unwrap_or(0),
             popularity_score: popularity,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: gbif_data
                 .get("kingdom")
                 .and_then(|v| v.as_str())
@@ -2720,6 +3511,22 @@ pub async fn search_inat_autocomplete(
             activity_pattern: None,
             conservation_status: None,
             continents: None,
+            is_extinct: false,
+            depth_zone: None,
+            geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
+            summary: None,
+            wikipedia_url: None,
+            image_url: None,
+            image_license: None,
+            image_credit: None,
+            image_source: None,
+            image_commercial_ok: false,
             source: "iNaturalist".into(),
             updated_at: Utc::now().to_rfc3339(),
         };
@@ -2738,8 +3545,26 @@ pub async fn search_inat_autocomplete(
             common_name: common_name.clone(),
             aliases,
             inat_taxon_id: inat_id,
+            observations_count: record.observations_count,
             popularity_score: popularity,
+            is_extinct: false,
+            depth_zone: None,
+            geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
+            summary: None,
+            wikipedia_url: None,
+            image_url: None,
+            image_license: None,
+            image_credit: None,
+            image_source: None,
+            image_commercial_ok: false,
             rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
             kingdom: record.kingdom,
             phylum: record.phylum,
             class_name: record.class_name,
@@ -2782,13 +3607,7 @@ pub async fn parse_query_to_filters(
     let trimmed = query.trim();
     // Only activate for phrases that look like natural language (>= 3 words, no binomial)
     let word_count = trimmed.split_whitespace().count();
-    let looks_binomial = trimmed.contains(' ')
-        && trimmed
-            .chars()
-            .next()
-            .map(|c| c.is_uppercase())
-            .unwrap_or(false);
-    if word_count < 3 || looks_binomial {
+    if word_count < 3 || looks_like_binomial(trimmed) {
         return Ok(StructuredFilters {
             text_remainder: Some(trimmed.to_owned()),
             ..Default::default()
@@ -2808,9 +3627,7 @@ pub async fn parse_query_to_filters(
         });
     };
 
-    let selected_model = model
-        .filter(|m| !m.trim().is_empty())
-        .unwrap_or_else(|| "openai/gpt-oss-120b".to_owned());
+    let selected_model = normalize_groq_model(model.as_deref());
 
     let system_prompt = "You are a taxonomy filter parser. Your ONLY job is to extract filter constraints from the user query. \
         You MUST NOT suggest, invent, or name any species. Return ONLY a JSON object with these optional string keys: \
@@ -2821,17 +3638,21 @@ pub async fn parse_query_to_filters(
         className (e.g. 'Mammalia', 'Aves', 'Reptilia'), \
         text_remainder (any part of the query not mapped to a filter). Omit keys you are not confident about.";
 
-    let body = json!({
-        "model": selected_model,
-        "temperature": 0.0,
-        "response_format": { "type": "json_object" },
-        "messages": [
+    let mut body_map = serde_json::Map::new();
+    body_map.insert("model".to_string(), json!(selected_model));
+    body_map.insert("temperature".to_string(), json!(0.0));
+    body_map.insert("response_format".to_string(), json!({ "type": "json_object" }));
+    body_map.insert(
+        "messages".to_string(),
+        json!([
             { "role": "system", "content": system_prompt },
             { "role": "user", "content": format!("Parse this query into filters: \"{}\"", trimmed) }
-        ]
-    });
+        ]),
+    );
+    apply_groq_model_params(&mut body_map, &selected_model, true, 512);
+    let body = serde_json::Value::Object(body_map);
 
-    let client = Client::builder().user_agent("Biblos/0.7").build()?;
+    let client = build_http_client(30)?;
     let resp = client
         .post("https://api.groq.com/openai/v1/chat/completions")
         .bearer_auth(&api_key)
@@ -2856,6 +3677,7 @@ pub async fn parse_query_to_filters(
         .into_iter()
         .next()
         .and_then(|c| c.message.content)
+        .map(|s| strip_think_tags(&s))
         .unwrap_or_default();
 
     let data: serde_json::Value = serde_json::from_str(&content).unwrap_or_default();
@@ -2876,4 +3698,447 @@ pub async fn parse_query_to_filters(
         class_name: opt_str(&data, "className"),
         text_remainder: opt_str(&data, "text_remainder").or_else(|| Some(trimmed.to_owned())),
     })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_db_path(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "biblos_test_{label}_{}_{nanos}.sqlite3",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn normalize_and_fts_query_strip_punctuation_and_diacritics() {
+        assert_eq!(normalize("  Panthera   leo (Linnaeus, 1758)! "), "panthera leo linnaeus 1758");
+        assert_eq!(fts_query("African-Lion!"), "african* lion*");
+        assert_eq!(fts_query("   "), "");
+    }
+
+    #[test]
+    fn looks_like_binomial_distinguishes_species_names_from_nl_sentences() {
+        assert!(looks_like_binomial("Panthera leo"));
+        assert!(looks_like_binomial("Tyrannosaurus rex"));
+        assert!(looks_like_binomial("Canis lupus-familiaris"));
+        // Capitalized 3+ word NL sentences must NOT be treated as binomials
+        assert!(!looks_like_binomial("Small nocturnal desert mammal"));
+        assert!(!looks_like_binomial("Endangered marine apex predator"));
+        assert!(!looks_like_binomial("african lion"));
+        assert!(!looks_like_binomial("Lion"));
+        assert!(!looks_like_binomial("African Lion"));
+    }
+
+    #[test]
+    fn gbif_species_match_validator_rejects_higherrank_and_none() {
+        let bogus_higherrank = json!({
+            "usageKey": 1,
+            "scientificName": "Animalia",
+            "canonicalName": "Animalia",
+            "rank": "KINGDOM",
+            "matchType": "HIGHERRANK",
+            "kingdom": "Animalia"
+        });
+        assert!(!is_valid_gbif_species_match(&bogus_higherrank));
+
+        let genus_fallback = json!({
+            "usageKey": 3242735,
+            "scientificName": "Astur Lacepède, 1799",
+            "canonicalName": "Astur",
+            "rank": "GENUS",
+            "matchType": "HIGHERRANK",
+            "kingdom": "Animalia"
+        });
+        assert!(!is_valid_gbif_species_match(&genus_fallback));
+
+        let none_match = json!({ "matchType": "NONE" });
+        assert!(!is_valid_gbif_species_match(&none_match));
+
+        let plant_match = json!({
+            "usageKey": 2878688,
+            "canonicalName": "Quercus robur",
+            "rank": "SPECIES",
+            "matchType": "EXACT",
+            "kingdom": "Plantae"
+        });
+        assert!(!is_valid_gbif_species_match(&plant_match));
+
+        let valid_lion = json!({
+            "usageKey": 5219404,
+            "scientificName": "Panthera leo (Linnaeus, 1758)",
+            "canonicalName": "Panthera leo",
+            "rank": "SPECIES",
+            "matchType": "EXACT",
+            "kingdom": "Animalia"
+        });
+        assert!(is_valid_gbif_species_match(&valid_lion));
+    }
+
+    #[test]
+    fn gbif_search_and_details_schema_deserialization_uses_key_and_nubkey() {
+        // Real GBIF /v1/species/search returns `key` and `nubKey` (not `taxonKey`)
+        let search_json = json!({
+            "offset": 0,
+            "limit": 3,
+            "endOfRecords": false,
+            "results": [
+                {
+                    "key": 5219404,
+                    "nubKey": 5219404,
+                    "kingdom": "Animalia",
+                    "phylum": "Chordata",
+                    "class": "Mammalia",
+                    "order": "Carnivora",
+                    "family": "Felidae",
+                    "genus": "Panthera",
+                    "scientificName": "Panthera leo (Linnaeus, 1758)",
+                    "canonicalName": "Panthera leo",
+                    "rank": "SPECIES",
+                    "vernacularNames": [
+                        { "vernacularName": "Lion", "language": "eng" },
+                        { "vernacularName": "African Lion", "language": "eng" }
+                    ]
+                },
+                {
+                    "key": 2435099,
+                    "nubKey": 2435099,
+                    "kingdom": "Animalia",
+                    "scientificName": "Panthera Oken, 1816",
+                    "canonicalName": "Panthera",
+                    "rank": "GENUS"
+                }
+            ]
+        });
+
+        let payload: GbifSearchResponse = serde_json::from_value(search_json).unwrap();
+        assert_eq!(payload.results.len(), 2);
+        assert_eq!(resolve_gbif_item_key(&payload.results[0]), Some(5219404));
+
+        let path = temp_db_path("ingest");
+        let conn = open_connection(&path).unwrap();
+        let records = ingest_gbif_results(&conn, payload).unwrap();
+        // Species ingested; GENUS filtered out
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].gbif_taxon_key, 5219404);
+        assert_eq!(records[0].common_name.as_deref(), Some("Lion"));
+        assert!(records[0].aliases.contains(&"African Lion".to_string()));
+        drop(conn);
+        let _ = fs::remove_file(&path);
+
+        // Real GBIF /v1/species/{key} returns `key`, not `taxonKey`
+        let details_json = json!({
+            "key": 5219404,
+            "scientificName": "Panthera leo (Linnaeus, 1758)",
+            "canonicalName": "Panthera leo",
+            "rank": "SPECIES",
+            "kingdom": "Animalia",
+            "phylum": "Chordata",
+            "class": "Mammalia",
+            "order": "Carnivora",
+            "family": "Felidae",
+            "genus": "Panthera",
+            "species": "Panthera leo"
+        });
+        let details: GbifSpeciesDetails = serde_json::from_value(details_json).unwrap();
+        assert_eq!(details.taxon_key, Some(5219404));
+        assert_eq!(details.class_name.as_deref(), Some("Mammalia"));
+    }
+
+    #[test]
+    fn ecology_and_taxonomy_inference_helpers_handle_known_cases() {
+        assert_eq!(infer_diet("A nocturnal frugivore of rainforest canopies"), "Frugivore");
+        assert_eq!(infer_diet("Primarily piscivorous diving bird"), "Piscivore");
+        assert_eq!(infer_diet("Filter feeding marine giant"), "Filter Feeder");
+        assert_eq!(infer_diet("Apex predator that preys on ungulates"), "Carnivore");
+        assert_eq!(infer_activity("Most active at dawn and dusk"), "Crepuscular");
+        assert_eq!(infer_activity("Strictly nocturnal hunter"), "Nocturnal");
+
+        let continents = infer_continents(&["Native to sub-Saharan Africa and Madagascar".into()]);
+        assert_eq!(continents, vec!["Africa".to_string()]);
+
+        let extinct_gbif = GbifSpeciesDetails {
+            taxon_key: Some(3708911),
+            scientific_name: Some("Tyrannosaurus rex".into()),
+            canonical_name: Some("Tyrannosaurus rex".into()),
+            vernacular_name: None,
+            rank: Some("SPECIES".into()),
+            kingdom: Some("Animalia".into()),
+            phylum: Some("Chordata".into()),
+            class_name: Some("Reptilia".into()),
+            order: Some("Saurischia".into()),
+            family: Some("Tyrannosauridae".into()),
+            genus: Some("Tyrannosaurus".into()),
+            species: Some("Tyrannosaurus rex".into()),
+            habitat: None,
+            threat: None,
+            native: None,
+            extinct: Some(true),
+        };
+        assert_eq!(infer_conservation_status(&[], &extinct_gbif), "Extinct");
+
+        let synapsid = FossilSeed {
+            name: "Dimetrodon grandis".into(),
+            common: None,
+            clade: None,
+            group: Some("Synapsida".into()),
+            phylum: Some("Chordata".into()),
+            class_name: Some("Reptilia".into()),
+            order: Some("Cotylosauria".into()),
+            family: Some("Sphenacodontidae".into()),
+        };
+        assert_eq!(
+            synapsid_overrides(&synapsid),
+            (Some("Synapsida".into()), Some("Sphenacodontia".into()))
+        );
+    }
+
+    #[test]
+    fn sqlite_fts_self_heals_missing_rows_and_supports_search_and_delete() {
+        let path = temp_db_path("fts_heal");
+        {
+            let conn = open_connection(&path).unwrap();
+            let record = IndexRecord {
+                gbif_taxon_key: 5219404,
+                scientific_name: "Panthera leo (Linnaeus, 1758)".into(),
+                canonical_name: "Panthera leo".into(),
+                common_name: Some("African Lion".into()),
+                aliases: vec!["King of Beasts".into()],
+                inat_taxon_id: Some(41964),
+                observations_count: 15000,
+                popularity_score: 0.95,
+                rank: "SPECIES".into(),
+                realm: Some("Animals".into()),
+                kingdom: Some("Animalia".into()),
+                phylum: Some("Chordata".into()),
+                class_name: Some("Mammalia".into()),
+                order_name: Some("Carnivora".into()),
+                family: Some("Felidae".into()),
+                genus: Some("Panthera".into()),
+                habitat: Some("Savannah".into()),
+                diet: Some("Carnivore".into()),
+                activity_pattern: Some("Cathemeral".into()),
+                conservation_status: Some("Vulnerable".into()),
+                continents: Some("Africa".into()),
+                is_extinct: false,
+                depth_zone: None,
+                geological_era: None,
+                wikidata_id: Some("Q140".into()),
+                weight_kg: Some(188.0),
+                length_cm: Some(250.0),
+                wingspan_cm: None,
+                lifespan_years: Some(14.0),
+                top_speed_kmh: Some(80.0),
+                summary: Some("Large social felid of African savannahs.".into()),
+                wikipedia_url: Some("https://en.wikipedia.org/wiki/Lion".into()),
+                image_url: Some("https://example.org/lion_medium.jpg".into()),
+                image_license: Some("CC BY 4.0".into()),
+                image_credit: Some("Test Photographer".into()),
+                image_source: Some("iNaturalist".into()),
+                image_commercial_ok: true,
+                source: "GBIF".into(),
+                updated_at: Utc::now().to_rfc3339(),
+            };
+            upsert_species_index(&conn, &record).unwrap();
+
+            // Simulate out-of-sync FTS index (as observed in legacy seeded databases)
+            conn.execute("DELETE FROM species_index_fts", []).unwrap();
+            let fts_before: i64 = conn
+                .query_row("SELECT COUNT(*) FROM species_index_fts", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(fts_before, 0);
+        }
+
+        // Re-opening connection should automatically heal FTS5 entries
+        let conn = open_connection(&path).unwrap();
+        let fts_after: i64 = conn
+            .query_row("SELECT COUNT(*) FROM species_index_fts", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fts_after, 1);
+
+        let (hits, total) = local_fts_search(&conn, "African Lion", 10, 0, None).unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(hits[0].id, "gbif-5219404");
+        assert_eq!(hits[0].match_reason, "exact_common");
+        assert_eq!(hits[0].image_url.as_deref(), Some("https://example.org/lion_medium.jpg"));
+
+        // Alias search works via FTS5
+        let (alias_hits, _) = local_fts_search(&conn, "King of Beasts", 10, 0, None).unwrap();
+        assert_eq!(alias_hits.len(), 1);
+        assert_eq!(alias_hits[0].match_reason, "exact_alias");
+
+        // Profile save + cache read
+        let profile = json!({
+            "id": "gbif-5219404",
+            "commonName": "African Lion",
+            "partial": false
+        });
+        save_profile(&conn, 5219404, &profile).unwrap();
+        let cached = open_profile_cache(&conn, 5219404).unwrap().unwrap();
+        assert!(cached.cached);
+        assert!(!cached.partial);
+        assert_eq!(cached.id, "gbif-5219404");
+
+        drop(conn);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn search_ranking_prioritizes_head_noun_and_popularity_over_obscure_prefixes() {
+        let path = temp_db_path("ranking");
+        let conn = open_connection(&path).unwrap();
+
+        let make_rec = |key: i64, canonical: &str, common: &str, aliases: Vec<&str>, class_name: &str, pop: f64| IndexRecord {
+            gbif_taxon_key: key,
+            scientific_name: canonical.into(),
+            canonical_name: canonical.into(),
+            common_name: Some(common.into()),
+            aliases: aliases.into_iter().map(String::from).collect(),
+            inat_taxon_id: None,
+            observations_count: (pop * 100_000.0) as i64,
+            popularity_score: pop,
+            rank: "SPECIES".into(),
+            realm: Some("Animals".into()),
+            kingdom: Some("Animalia".into()),
+            phylum: Some("Chordata".into()),
+            class_name: Some(class_name.into()),
+            order_name: None,
+            family: None,
+            genus: Some(canonical.split_whitespace().next().unwrap_or("").into()),
+            habitat: Some("Ocean".into()),
+            diet: Some("Carnivore".into()),
+            activity_pattern: Some("Diurnal".into()),
+            conservation_status: Some("Least Concern".into()),
+            continents: Some("Oceans".into()),
+            is_extinct: false,
+            depth_zone: None,
+            geological_era: None,
+            wikidata_id: None,
+            weight_kg: None,
+            length_cm: None,
+            wingspan_cm: None,
+            lifespan_years: None,
+            top_speed_kmh: None,
+            summary: None,
+            wikipedia_url: None,
+            image_url: None,
+            image_license: None,
+            image_credit: None,
+            image_source: None,
+            image_commercial_ok: false,
+            source: "iNaturalist+GBIF".into(),
+            updated_at: Utc::now().to_rfc3339(),
+        };
+
+        upsert_species_index(&conn, &make_rec(101, "Aipysurus pooleorum", "Shark Bay Seasnake", vec![], "Reptilia", 0.10)).unwrap();
+        upsert_species_index(&conn, &make_rec(102, "Carcharodon carcharias", "Great White Shark", vec!["Shark"], "Elasmobranchii", 0.85)).unwrap();
+        upsert_species_index(&conn, &make_rec(103, "Chimaera monstrosa", "Rabbit Fish", vec!["Cat Fish"], "Holocephali", 0.15)).unwrap();
+        upsert_species_index(&conn, &make_rec(104, "Felis catus", "Domestic Cat", vec!["Cat"], "Mammalia", 0.92)).unwrap();
+        upsert_species_index(&conn, &make_rec(105, "Canis lupus", "Grey Wolf", vec!["Wolf"], "Mammalia", 0.90)).unwrap();
+        upsert_species_index(&conn, &make_rec(106, "Anarhichas lupus", "Atlantic Wolffish", vec![], "Actinopterygii", 0.20)).unwrap();
+
+        let (shark_hits, _) = local_fts_search(&conn, "shark", 10, 0, None).unwrap();
+        assert_eq!(shark_hits[0].canonical_name, "Carcharodon carcharias");
+
+        let (cat_hits, _) = local_fts_search(&conn, "cat", 10, 0, None).unwrap();
+        assert_eq!(cat_hits[0].canonical_name, "Felis catus");
+
+        let (wolf_hits, _) = local_fts_search(&conn, "wolf", 10, 0, None).unwrap();
+        assert_eq!(wolf_hits[0].canonical_name, "Canis lupus");
+
+        // Server-side filter test
+        let filter = SearchFilters {
+            class_name: Some("Mammalia".into()),
+            ..Default::default()
+        };
+        let (mammal_hits, mammal_total) = local_fts_search(&conn, "", 10, 0, Some(&filter)).unwrap();
+        assert_eq!(mammal_total, 2);
+        assert!(mammal_hits.iter().all(|h| h.class_name.as_deref() == Some("Mammalia")));
+
+        drop(conn);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuilt_catalog_search_smoke_test() {
+        let seed_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("biblos.sqlite3");
+        if !seed_path.exists() {
+            return;
+        }
+        let conn = open_connection(&seed_path).unwrap();
+
+        let animals_filter = SearchFilters {
+            realm: Some("Animals".into()),
+            ..Default::default()
+        };
+
+        for (query, expected_top) in [
+            ("shark", "Shark"),
+            ("cat", "Domestic Cat"),
+            ("wolf", "Grey Wolf"),
+            ("lion", "Lion"),
+            ("orca", "Orca"),
+            ("tyrannosaurus", "Tyrannosaurus Rex"),
+            ("dinosaur", "Tyrannosaurus Rex"),
+            ("crocodil", "Crocodile"),
+            ("bear", "Bear"),
+            ("elefant", "Elephant"),
+            ("pengin", "Penguin"),
+            ("dolfin", "Dolphin"),
+            ("tyranosaurus", "Tyrannosaurus"),
+        ] {
+            let start = std::time::Instant::now();
+            let (hits, total) = local_fts_search(&conn, query, 8, 0, Some(&animals_filter)).unwrap();
+            let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let top5: Vec<String> = hits
+                .iter()
+                .take(5)
+                .map(|h| {
+                    format!(
+                        "{} ({}) [{:.0}]",
+                        h.common_name.as_deref().unwrap_or(&h.canonical_name),
+                        h.canonical_name,
+                        h.score
+                    )
+                })
+                .collect();
+            println!("[smoke:Animals] '{query}' ({total} hits in {elapsed_ms:.2}ms): {top5:?}");
+            assert!(!hits.is_empty(), "Expected hits for '{query}'");
+            let first_label = hits[0]
+                .common_name
+                .as_deref()
+                .unwrap_or(&hits[0].canonical_name);
+            assert!(
+                first_label.to_lowercase().contains(&expected_top.to_lowercase()),
+                "Expected top hit for '{query}' to contain '{expected_top}', got '{first_label}'"
+            );
+        }
+
+        // Verify multi-realm updates (Plants, Fungi, Deep Sea, Microcosmos)
+        let realm_checks: Vec<(SearchFilters, &str, &str)> = vec![
+            (SearchFilters { realm: Some("Plants".into()), ..Default::default() }, "venus flytrap", "Venus Flytrap"),
+            (SearchFilters { realm: Some("Plants".into()), ..Default::default() }, "sequoia", "Sequoia"),
+            (SearchFilters { realm: Some("Fungi".into()), ..Default::default() }, "chanterelle", "Chanterelle"),
+            (SearchFilters { realm: Some("Fungi".into()), ..Default::default() }, "fly agaric", "Fly Agaric"),
+            (SearchFilters { deep_sea_only: Some(true), ..Default::default() }, "squid", "Giant Squid"),
+            (SearchFilters { realm: Some("Microcosmos".into()), ..Default::default() }, "tardigrade", "Water Bear"),
+        ];
+        for (flt, q, expected) in realm_checks {
+            let (hits, total) = local_fts_search(&conn, q, 5, 0, Some(&flt)).unwrap();
+            assert!(!hits.is_empty(), "Expected multi-realm hits for '{q}'");
+            let first = hits[0].common_name.as_deref().unwrap_or(&hits[0].canonical_name);
+            println!("[smoke:Realm] '{q}' ({total} hits) -> #1: {first} ({})", hits[0].canonical_name);
+            assert!(
+                first.to_lowercase().contains(&expected.to_lowercase()),
+                "Expected top hit for '{q}' to contain '{expected}', got '{first}'"
+            );
+        }
+    }
 }

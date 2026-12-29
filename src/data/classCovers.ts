@@ -893,3 +893,8 @@ export function getNodeCoverData(id?: string | null): ClassCoverData {
   }
   return CLASS_COVER_IMAGES.life;
 }
+
+/** False when `getNodeCoverData` would fall back to the generic forest. */
+export function hasNodeCover(id: string): boolean {
+  return id.toLowerCase() in CLASS_COVER_IMAGES;
+}

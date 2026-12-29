@@ -1,0 +1,170 @@
+import type { ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, Bookmark, FolderPlus, GitCompare, Heart, Sparkles } from "lucide-react";
+import { sceneFor } from "../../data/biomeScenes";
+import type { Ecosystem } from "../../data/ecosystems";
+import { assetUrl } from "../../services/assetPackLoader";
+import { toggleBookmark, toggleFavorite } from "../../services/cache";
+import { toastService } from "../../services/toastService";
+import type { Animal } from "../../types/animal";
+import { binomialOf, displayNameOf, lineageOf } from "../../utils/lineage";
+import { knownList, knownText, measuresOf } from "../../utils/measures";
+import { FloraBand } from "../living/FloraBand";
+import { LineageFrame } from "../living/LineageFrame";
+import { SpeciesImage } from "../SpeciesImage";
+import { STATUS_LADDER } from "../species/FilterRail";
+
+type ProfileHeroProps = {
+  animal: Animal;
+  /** Sets the plants and soil. `habitatConfirmed` says whether the record itself names this habitat. */
+  habitat: Ecosystem;
+  habitatConfirmed: boolean;
+  favorite: boolean;
+  bookmarked: boolean;
+  onAddToFolder: () => void;
+  /** Section tabs, set into the soil. */
+  children: ReactNode;
+};
+
+export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, children }: ProfileHeroProps) {
+  const navigate = useNavigate();
+  const lineage = lineageOf(animal);
+  const scene = sceneFor(habitat.id);
+  const name = displayNameOf(animal);
+  const { known } = measuresOf(animal);
+  const { kingdom, phylum, className, order, family, genus } = animal.classification;
+  const ranks = [kingdom, phylum, className, order, family, genus].filter(knownText);
+  const status = STATUS_LADDER.find((tier) => tier.label === animal.conservationStatus);
+  const credit = [animal.imageCredit, animal.imageLicense].filter(Boolean).join(", ");
+
+  const facts: [string, ReactNode][] = [];
+  const habitats = knownList(animal.habitat);
+  if (habitats.length > 0) facts.push(["Habitat", habitats.join(", ")]);
+  const ecology = [animal.diet, animal.activityPattern].filter(knownText).join(", ");
+  if (ecology) facts.push(["Way of life", ecology]);
+  if (status) {
+    facts.push([
+      "Status",
+      <span className="inline-flex items-center gap-2">
+        <span aria-hidden="true" className="h-3 w-3 [border-radius:0_70%_0_70%]" style={{ backgroundColor: status.color }} />
+        {status.label}
+      </span>,
+    ]);
+  }
+  if (animal.geologicalEra) facts.push(["Lived in", animal.geologicalEra]);
+  if (animal.depthZone) facts.push(["Depth", animal.depthZone]);
+
+  return (
+    <>
+      <header className="relative overflow-clip">
+        <div className="absolute inset-0">
+          <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={scene.ground} haze={scene.haze} className="h-40" stature={0.6} soil={20} />
+        </div>
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 text-[0.84rem] sm:px-10 lg:px-14">
+          <button type="button" onClick={() => navigate(-1)} className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-primary)]">
+            <ArrowLeft className="h-4 w-4" /> Back
+          </button>
+          <nav aria-label="Classification" className="flex flex-wrap items-center gap-x-1.5 text-[var(--ink-muted)]">
+            {ranks.map((rank, i) => (
+              <span key={`${rank}-${i}`} className="inline-flex items-center gap-1.5">
+                {i > 0 && <span aria-hidden="true">›</span>}
+                <Link to={`/species?realm=All&taxon=${encodeURIComponent(rank)}`} className="hover:text-[var(--accent-primary)]">
+                  {rank}
+                </Link>
+              </span>
+            ))}
+          </nav>
+        </div>
+
+        <div className="relative z-10 grid items-center gap-x-[clamp(2rem,4vw,4.5rem)] gap-y-8 px-6 pb-16 pt-5 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14">
+          <div className="relative">
+            <img src={assetUrl(lineage.sprig)} alt="" aria-hidden="true" className="profile-sprig" />
+            <LineageFrame shape={lineage.shape} className="h-[clamp(17rem,52vh,31rem)] w-full">
+              <SpeciesImage key={animal.id} animal={animal} allowLiveFetch className="h-full w-full" fitClassName="h-full w-full object-cover" />
+            </LineageFrame>
+          </div>
+
+          <div className="reveal-in">
+            <h1 className="font-display text-[clamp(2.7rem,5.2vw,5rem)] font-medium leading-[0.95] tracking-[-0.03em] text-balance">{name}</h1>
+            <p className="scientific-name mt-3 text-[1.3rem] text-[var(--ink-muted)]">{binomialOf(animal)}</p>
+            <p className="mt-5 line-clamp-5 max-w-[36rem] text-[1.02rem] leading-[1.7] text-[var(--ink-secondary)]">{animal.shortDescription}</p>
+
+            {known.length > 0 && (
+              <dl className="mt-6 flex flex-wrap gap-x-9 gap-y-3">
+                {known.slice(0, 4).map(({ label, text }) => (
+                  <div key={label} className="flex flex-col-reverse">
+                    <dt className="text-[0.8rem] text-[var(--ink-muted)]">{label}</dt>
+                    <dd className="font-display text-[1.7rem] font-medium leading-tight tabular-nums">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <dl className="mt-5 grid max-w-[32rem] grid-cols-[6rem_1fr] gap-y-1.5 text-[0.92rem] leading-snug">
+              {facts.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-[var(--ink-muted)]">{label}</dt>
+                  <dd className="font-medium">{value}</dd>
+                </div>
+              ))}
+              {habitatConfirmed && (
+                <div className="contents">
+                  <dt className="text-[var(--ink-muted)]">See it in</dt>
+                  <dd>
+                    <Link to={`/ecosystems/${habitat.id}`} className="font-semibold text-[var(--accent-primary)] underline-offset-4 hover:underline">
+                      {habitat.title}
+                    </Link>
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="mt-6 flex flex-wrap items-center gap-1.5">
+              <Link to={`/compare?left=${encodeURIComponent(animal.id)}`} className="primary-button mr-1.5">
+                <GitCompare className="h-4 w-4" /> Compare
+              </Link>
+              <button
+                type="button"
+                aria-pressed={favorite}
+                aria-label="Favorite"
+                title={favorite ? "Remove from favorites" : "Add to favorites"}
+                className="quiet-button"
+                onClick={() => {
+                  toggleFavorite(animal.id);
+                  toastService.success(favorite ? "Removed from favorites" : "Added to favorites");
+                }}
+              >
+                <Heart className={`h-[1.15rem] w-[1.15rem] ${favorite ? "fill-current text-[var(--accent-primary)]" : ""}`} />
+              </button>
+              <button
+                type="button"
+                aria-pressed={bookmarked}
+                aria-label="Bookmark"
+                title={bookmarked ? "Remove bookmark" : "Bookmark"}
+                className="quiet-button"
+                onClick={() => {
+                  toggleBookmark(animal.id);
+                  toastService.success(bookmarked ? "Removed bookmark" : "Bookmarked");
+                }}
+              >
+                <Bookmark className={`h-[1.15rem] w-[1.15rem] ${bookmarked ? "fill-current text-[var(--accent-primary)]" : ""}`} />
+              </button>
+              <button type="button" aria-label="Add to a folder" title="Add to a folder" className="quiet-button" onClick={onAddToFolder}>
+                <FolderPlus className="h-[1.15rem] w-[1.15rem]" />
+              </button>
+              <Link to={`/ai?species=${encodeURIComponent(name)}`} aria-label="Ask the Naturalist" title="Ask the Naturalist" className="quiet-button">
+                <Sparkles className="h-[1.15rem] w-[1.15rem]" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-6 px-6 text-[#F2F0E6] sm:px-10 lg:px-14" style={{ backgroundColor: scene.ground, "--tab-accent": scene.accent } as React.CSSProperties}>
+        {children}
+      </div>
+      {credit && <p className="px-6 pt-3 text-right text-[0.76rem] text-[var(--ink-muted)] sm:px-10 lg:px-14">Photo: {credit}</p>}
+    </>
+  );
+}

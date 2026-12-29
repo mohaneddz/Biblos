@@ -4,7 +4,8 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::json;
 use species_store::{
-    InatAutocompleteResponse, SearchResponse, SpeciesProfilePayload, StructuredFilters,
+    FilterCounts, InatAutocompleteResponse, SearchFilters, SearchResponse, SpeciesProfilePayload,
+    StructuredFilters,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -48,8 +49,24 @@ async fn search_species_local(
     query: String,
     limit: Option<usize>,
     offset: Option<usize>,
+    filters: Option<SearchFilters>,
 ) -> Result<SearchResponse, String> {
-    species_store::search_index(Some(&app), &query, limit.unwrap_or(36), offset.unwrap_or(0))
+    species_store::search_index(
+        Some(&app),
+        &query,
+        limit.unwrap_or(36),
+        offset.unwrap_or(0),
+        filters.as_ref(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn get_species_filter_counts(
+    app: tauri::AppHandle,
+    realm: Option<String>,
+) -> Result<FilterCounts, String> {
+    species_store::get_filter_counts(Some(&app), realm.as_deref())
         .map_err(|error| error.to_string())
 }
 
@@ -174,20 +191,57 @@ async fn ask_ai_naturalist(
         "content": question,
     }));
 
-    let response = Client::builder()
-        .user_agent("Biblos/0.7")
+    let client = Client::builder()
+        .user_agent("Biblos/0.9.0 (contact@biblos.app)")
+        .timeout(std::time::Duration::from_secs(45))
         .build()
-        .map_err(|error| error.to_string())?
-        .post("https://api.groq.com/openai/v1/chat/completions")
-        .bearer_auth(api_key)
-        .json(&json!({
-            "model": model.unwrap_or_else(|| "openai/gpt-oss-120b".to_string()),
-            "temperature": 0.2,
-            "messages": messages,
-        }))
-        .send()
-        .await
         .map_err(|error| error.to_string())?;
+
+    let selected_model = species_store::normalize_groq_model(model.as_deref());
+    let mut body_map = serde_json::Map::new();
+    body_map.insert("model".to_string(), json!(selected_model));
+    body_map.insert("temperature".to_string(), json!(0.2));
+    body_map.insert("messages".to_string(), json!(messages));
+    species_store::apply_groq_model_params(&mut body_map, &selected_model, false, 4096);
+    let body = serde_json::Value::Object(body_map);
+
+    let mut response = None;
+    let mut last_err = String::new();
+    for (attempt, delay_ms) in [0_u64, 1000, 3000].into_iter().enumerate() {
+        if delay_ms > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        }
+        match client
+            .post("https://api.groq.com/openai/v1/chat/completions")
+            .bearer_auth(&api_key)
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(resp)
+                if (resp.status().as_u16() == 429 || resp.status().is_server_error())
+                    && attempt < 2 =>
+            {
+                last_err = format!("Groq transient status {}", resp.status());
+                continue;
+            }
+            Ok(resp) => {
+                response = Some(resp);
+                break;
+            }
+            Err(error) => {
+                last_err = error.to_string();
+            }
+        }
+    }
+
+    let response = response.ok_or_else(|| {
+        if last_err.is_empty() {
+            "Groq request failed after retries.".to_string()
+        } else {
+            last_err
+        }
+    })?;
 
     if !response.status().is_success() {
         let status = response.status();
@@ -205,7 +259,9 @@ async fn ask_ai_naturalist(
     payload
         .choices
         .first()
-        .and_then(|choice| choice.message.content.clone())
+        .and_then(|choice| choice.message.content.as_deref())
+        .map(species_store::strip_think_tags)
+        .filter(|text| !text.is_empty())
         .ok_or_else(|| "Groq returned an empty response.".to_string())
 }
 
@@ -221,7 +277,8 @@ fn has_groq_env_key() -> bool {
 async fn fetch_image_base64(url: String) -> Result<String, String> {
     use base64::Engine;
     let client = Client::builder()
-        .user_agent("Biblos/0.7 (Desktop)")
+        .user_agent("Biblos/0.9.0 (contact@biblos.app)")
+        .timeout(std::time::Duration::from_secs(20))
         .build()
         .map_err(|error| error.to_string())?;
 
@@ -251,6 +308,7 @@ pub fn run() {
             initialize_species_store,
             seed_species_store,
             search_species_local,
+            get_species_filter_counts,
             search_species_live_fallback,
             lookup_species_and_store,
             hydrate_species_profile,

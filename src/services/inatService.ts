@@ -13,6 +13,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { SpeciesSearchHit } from "../types/speciesStore";
 import { reportError } from "./errorReporter";
+import { fetchWithRetry } from "./httpClient";
+import { fetchGbifMatchStrict } from "./gbifService";
 
 // ── Session-level stale-while-revalidate cache ─────────────────────────────
 
@@ -24,7 +26,38 @@ type CacheEntry = {
   timestamp: number;
 };
 
+type InatApiTaxon = {
+  id?: number;
+  name?: string;
+  preferred_common_name?: string;
+  iconic_taxon_name?: string;
+  observations_count?: number;
+};
+
+function hasSessionStorage(): boolean {
+  return typeof sessionStorage !== "undefined";
+}
+
+function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function clearInatAutocompleteCache() {
+  if (!hasSessionStorage()) return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(SESSION_CACHE_KEY_PREFIX)) keys.push(k);
+    }
+    keys.forEach((k) => sessionStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
+
 function readCache(query: string): SpeciesSearchHit[] | null {
+  if (!hasSessionStorage()) return null;
   try {
     const raw = sessionStorage.getItem(SESSION_CACHE_KEY_PREFIX + query.toLowerCase());
     if (!raw) return null;
@@ -40,12 +73,69 @@ function readCache(query: string): SpeciesSearchHit[] | null {
 }
 
 function writeCache(query: string, hits: SpeciesSearchHit[]) {
+  if (!hasSessionStorage()) return;
   try {
     const entry: CacheEntry = { hits, timestamp: Date.now() };
     sessionStorage.setItem(SESSION_CACHE_KEY_PREFIX + query.toLowerCase(), JSON.stringify(entry));
   } catch {
     // sessionStorage quota exceeded — ignore
   }
+}
+
+/**
+ * Direct HTTP fallback for iNaturalist autocomplete (used in browser-only / `pnpm dev`
+ * mode when the Tauri backend is unavailable). Canonicalises hits via GBIF strict match.
+ */
+export async function fetchInatAutocompleteDirect(
+  query: string,
+  limit = 20,
+): Promise<SpeciesSearchHit[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  const clampedLimit = Math.min(Math.max(limit, 1), 30);
+  const url =
+    `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(trimmed)}` +
+    `&taxon_id=1&per_page=${clampedLimit}&order_by=observations_count&rank=species,subspecies`;
+
+  const response = await fetchWithRetry(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) return [];
+
+  const payload = (await response.json()) as { results?: InatApiTaxon[] };
+  const taxa = payload.results ?? [];
+  if (taxa.length === 0) return [];
+
+  const maxObs = Math.max(1, ...taxa.map((t) => t.observations_count ?? 0));
+
+  const settled = await Promise.allSettled(
+    taxa.slice(0, clampedLimit).map(async (taxon): Promise<SpeciesSearchHit | null> => {
+      const scientificName = taxon.name?.trim();
+      if (!scientificName) return null;
+      const commonName = taxon.preferred_common_name?.trim() ?? "";
+      const hit = await fetchGbifMatchStrict(scientificName, commonName, trimmed);
+      if (!hit) return null;
+
+      const popularity = Math.min(1, Math.max(0, (taxon.observations_count ?? 0) / maxObs));
+      const aliases = [commonName, taxon.iconic_taxon_name ?? ""]
+        .map((v) => v.trim())
+        .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i);
+
+      return {
+        ...hit,
+        inat_taxon_id: taxon.id,
+        popularity_score: popularity,
+        aliases,
+        source: "iNaturalist",
+        score: hit.score + popularity * 30,
+      } satisfies SpeciesSearchHit;
+    }),
+  );
+
+  return settled
+    .filter((r): r is PromiseFulfilledResult<SpeciesSearchHit | null> => r.status === "fulfilled")
+    .map((r) => r.value)
+    .filter((hit): hit is SpeciesSearchHit => Boolean(hit))
+    .sort((a, b) => b.score - a.score);
 }
 
 // ── Debounced autocomplete ─────────────────────────────────────────────────
@@ -98,12 +188,17 @@ export function searchInatAutocomplete(
   debounceTimer = setTimeout(async () => {
     if (cancelled) return;
     try {
-      const response = await invoke<{ hits: SpeciesSearchHit[] }>("search_inat_autocomplete", {
-        query: trimmed,
-        limit,
-      });
+      let hits: SpeciesSearchHit[];
+      if (isTauriRuntime()) {
+        const response = await invoke<{ hits: SpeciesSearchHit[] }>("search_inat_autocomplete", {
+          query: trimmed,
+          limit,
+        });
+        hits = response.hits ?? [];
+      } else {
+        hits = await fetchInatAutocompleteDirect(trimmed, limit);
+      }
       if (cancelled) return;
-      const hits = response.hits ?? [];
       writeCache(trimmed, hits);
       onResults(hits);
     } catch (err) {

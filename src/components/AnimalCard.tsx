@@ -19,12 +19,26 @@ import { reportError } from "../services/errorReporter";
 import { AddToFolderModal } from "./AddToFolderModal";
 import { getSpeciesMedia } from "../services/speciesMedia";
 import { isLatinText } from "../services/gbifService";
+import { assetUrl } from "../services/assetPackLoader";
+import { binomialOf, lineageOf } from "../utils/lineage";
+import { LineageFrame } from "./living/LineageFrame";
+
+/** Only statuses worth a warning get a mark. Least Concern and Unknown stay quiet. */
+const STATUS_MARKS: Partial<Record<Animal["conservationStatus"], string>> = {
+  "Near Threatened": "#B99A45",
+  Vulnerable: "#CC8438",
+  Endangered: "#CB5A42",
+  "Critically Endangered": "#A32F2A",
+};
 
 type AnimalCardProps = {
   animal: Animal;
+  selected?: boolean;
+  onSelect?: (animal: Animal) => void;
+  compact?: boolean;
 };
 
-export function AnimalCard({ animal }: AnimalCardProps) {
+export function AnimalCard({ animal, selected = false, onSelect, compact = false }: AnimalCardProps) {
   const navigate = useNavigate();
   const [removed, setRemoved] = useState(false);
   const isFavorite = getFavorites().includes(animal.id);
@@ -43,6 +57,10 @@ export function AnimalCard({ animal }: AnimalCardProps) {
     return null;
   }
 
+  const displayName = isLatinText(animal.commonName)
+    ? animal.commonName
+    : animal.classification?.species || animal.scientificName;
+
   const handleRefreshImage = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -58,18 +76,19 @@ export function AnimalCard({ animal }: AnimalCardProps) {
       const candidates = [...new Set([...imageCandidates, ...fetchedImages])];
       const current = selectedImage ?? candidates[0] ?? null;
       const currentIndex = current ? candidates.indexOf(current) : -1;
-      const next = candidates.length > 1
-        ? candidates[(currentIndex + 1 + candidates.length) % candidates.length]
-        : null;
+      const next =
+        candidates.length > 1
+          ? candidates[(currentIndex + 1 + candidates.length) % candidates.length]
+          : null;
 
       setImageCandidates(candidates);
       if (next && next !== current) {
         setSelectedImage(next);
       } else {
-        toastService.info(`No alternate image available for ${animal.commonName}`);
+        toastService.info(`No alternate image available for ${displayName}`);
       }
     } catch (error) {
-      reportError(`Failed to refresh image for "${animal.commonName}"`, error);
+      reportError(`Failed to refresh image for "${displayName}"`, error);
     } finally {
       setImageRefreshing(false);
     }
@@ -91,178 +110,167 @@ export function AnimalCard({ animal }: AnimalCardProps) {
     toastService.success(`${isBookmarked ? "Removed from" : "Added to"} bookmarks`);
   };
 
-  const handleCopyCommonName = () => {
-    navigator.clipboard.writeText(animal.commonName)
-      .then(() => toastService.success("Copied common name to clipboard"))
-      .catch((err) => reportError("Failed to copy common name", err));
-  };
-
-  const handleCopyScientificName = () => {
-    navigator.clipboard.writeText(animal.scientificName)
-      .then(() => toastService.success("Copied scientific name to clipboard"))
-      .catch((err) => reportError("Failed to copy scientific name", err));
-  };
-
-  const handleCopyImageUrl = () => {
-    const imgUrl = animal.heroImage ?? animal.images[0] ?? "";
-    if (imgUrl) {
-      navigator.clipboard.writeText(imgUrl)
-        .then(() => toastService.success("Copied image URL to clipboard"))
-        .catch((err) => reportError("Failed to copy image URL", err));
-    } else {
-      toastService.info("No reference image URL available for this species");
-    }
-  };
-
-  const handleCopyAnimalInfo = () => {
-    navigator.clipboard.writeText(JSON.stringify(animal, null, 2))
-      .then(() => toastService.success("Copied animal information to clipboard"))
-      .catch((err) => reportError("Failed to copy animal information", err));
+  const handleCopy = (label: string, text: string) => {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => toastService.success(`Copied ${label}`))
+      .catch((err) => reportError(`Failed to copy ${label}`, err));
   };
 
   const handleHide = () => {
     setRemoved(true);
     hideSpecies(animal.id);
-    toastService.success(`Hidden "${animal.commonName}" from directory`);
+    toastService.success(`Hidden "${displayName}" from directory`);
   };
 
   const handleDelete = () => {
     confirmService.show({
       title: "Delete Cached Data",
-      message: `Are you sure you want to delete all cached profile data for "${animal.commonName}"?`,
+      message: `Are you sure you want to delete all cached profile data for "${displayName}"?`,
       confirmText: "Delete",
       onConfirm: () => {
         setRemoved(true);
         deleteCachedSpecies(animal.id);
-        toastService.success(`Deleted cached data for "${animal.commonName}"`);
+        toastService.success(`Deleted cached data for "${displayName}"`);
       },
     });
   };
 
   const handleAIEnrich = async () => {
-    toastService.info(`Starting AI enrichment for "${animal.commonName}"...`);
+    toastService.info(`Starting AI enrichment for "${displayName}"...`);
     try {
       await hydrateSpeciesWithAI(animal);
-      toastService.success(`AI enrichment completed for "${animal.commonName}"`);
+      toastService.success(`AI enrichment completed for "${displayName}"`);
     } catch (err) {
-      reportError(`AI enrichment failed for "${animal.commonName}"`, err);
+      reportError(`AI enrichment failed for "${displayName}"`, err);
     }
   };
 
-  // Prevent menu overflow
-  const x = menuPos ? Math.min(menuPos.x, window.innerWidth - 200) : 0;
+  const x = menuPos ? Math.min(menuPos.x, window.innerWidth - 210) : 0;
   const y = menuPos ? Math.min(menuPos.y, window.innerHeight - 380) : 0;
 
-  const btnClass = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[11px] font-medium text-app-text hover:bg-white/10 transition cursor-pointer";
+  const btnClass =
+    "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer";
+
+  const lineage = lineageOf(animal);
+  const { className, order, family } = animal.classification;
+  const taxonomy = [className, order, family].filter((name) => name && name !== "Unknown").slice(-2).join(", ");
+  const status = STATUS_MARKS[animal.conservationStatus];
+  const swallow = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const cardInner = (
+    <>
+      <div className={`relative ${compact ? "aspect-[4/3]" : "aspect-[5/4]"}`}>
+        <img src={assetUrl(lineage.sprig)} alt="" aria-hidden="true" loading="lazy" className="specimen-sprig" />
+        <LineageFrame shape={lineage.shape} className="z-10 h-full w-full">
+          <SpeciesImage
+            animal={animal}
+            imageUrl={selectedImage ?? animal.heroImage ?? animal.images[0] ?? null}
+            className="h-full w-full"
+            fitClassName="h-full w-full object-cover"
+          />
+        </LineageFrame>
+        <button
+          type="button"
+          className="absolute bottom-2 right-2 z-20 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#18211F]/75 text-[#F2F0E6] opacity-0 backdrop-blur-sm transition hover:bg-[var(--accent-primary)] focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-wait"
+          onClick={handleRefreshImage}
+          disabled={imageRefreshing}
+          title="Show another photo"
+          aria-label={`Show another photo of ${displayName}`}
+        >
+          <RefreshIcon className={imageRefreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+        </button>
+      </div>
+
+      <div className="mt-3.5 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-[1.14rem] font-medium leading-[1.2] tracking-[-0.01em]">
+            <span className="specimen-name pb-px group-hover:text-[var(--accent-primary)]">{displayName}</span>
+          </h3>
+          <p className="scientific-name mt-0.5 truncate text-[0.86rem] text-[var(--ink-muted)]" title={animal.scientificName}>
+            {binomialOf(animal)}
+          </p>
+          <p className="mt-1 truncate text-[0.78rem] text-[var(--ink-secondary)]">{taxonomy}</p>
+        </div>
+        <div className="-mr-1 flex shrink-0 flex-col" onClick={swallow}>
+          <button
+            type="button"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:text-[var(--accent-primary)] ${isFavorite ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}
+            onClick={handleToggleFavorite}
+            title={isFavorite ? "Remove favorite" : "Add favorite"}
+            aria-pressed={isFavorite}
+            aria-label={`Favorite ${displayName}`}
+          >
+            {isFavorite ? <HeartSolidIcon className="h-4 w-4" /> : <HeartIcon className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:text-[var(--accent-primary)] ${isBookmarked ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}
+            onClick={handleToggleBookmark}
+            title={isBookmarked ? "Remove bookmark" : "Bookmark species"}
+            aria-pressed={isBookmarked}
+            aria-label={`Bookmark ${displayName}`}
+          >
+            {isBookmarked ? <BookmarkSolidIcon className="h-4 w-4" /> : <BookmarkIcon className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+
+      {(status || animal.isExtinct) && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[0.78rem] font-medium text-[var(--ink-secondary)]">
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-2.5 [border-radius:0_70%_0_70%]"
+            style={{ backgroundColor: status ?? "#8A7B62" }}
+          />
+          {animal.isExtinct ? `Extinct${animal.geologicalEra ? `, ${animal.geologicalEra}` : ""}` : animal.conservationStatus}
+        </p>
+      )}
+
+      {!compact && animal.shortDescription && !animal.shortDescription.toLowerCase().includes("pending") && (
+        <p className="mt-2 line-clamp-2 text-[0.82rem] leading-relaxed text-[var(--ink-muted)]">{animal.shortDescription}</p>
+      )}
+    </>
+  );
+
+  const sharedClassName = `group block h-full cursor-pointer rounded-sm text-left focus-visible:outline-offset-8 ${selected ? "is-selected" : ""}`;
 
   return (
     <>
-      <Link
-        to={`/species/${animal.id}`}
-        className="page-card interactive-card group flex h-full flex-col overflow-hidden rounded-[1.65rem] hover:no-underline cursor-pointer"
-        onContextMenu={handleContextMenu}
-      >
-        <div className="relative h-[13rem] overflow-hidden border-b border-white/8">
-          <SpeciesImage
-            animal={animal}
-            imageUrl={selectedImage}
-            className="h-full w-full"
-            fitClassName="h-full w-full object-cover transition duration-500"
-          />
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(3,6,5,0.02),rgba(3,6,5,0.82))]" />
-
-          <button
-            type="button"
-            className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/80 backdrop-blur-sm transition hover:border-app-accent/50 hover:bg-black/65 hover:text-app-accent disabled:cursor-wait disabled:opacity-70 cursor-pointer"
-            onClick={handleRefreshImage}
-            disabled={imageRefreshing}
-            title="Show another cover image"
-            aria-label={`Show another cover image for ${animal.commonName}`}
-          >
-            <RefreshIcon className={imageRefreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-          </button>
-
-          <div className="absolute inset-x-0 bottom-0 p-5">
-            <div className="mt-2 flex items-end justify-between gap-4">
-              <div>
-                <h3 className="text-2xl font-semibold text-white">
-                  {isLatinText(animal.commonName) ? animal.commonName : (animal.classification?.species || animal.scientificName)}
-                </h3>
-                <p className="mt-1 text-sm italic text-app-muted">{animal.scientificName}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-1 flex-col gap-4 p-5">
-          <p className="line-clamp-3 text-sm leading-7 text-app-muted">{animal.shortDescription}</p>
-          {animal.habitat.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {animal.habitat.slice(0, 3).map((item) => (
-                <span key={item} className="tag-chip">
-                  {item}
-                </span>
-              ))}
-            </div>
-          ) : null}
-          <dl className="grid grid-cols-2 gap-3 text-sm text-app-muted">
-            <div>
-              <dt className="text-app-soft">Diet</dt>
-              <dd className="mt-1 text-app-text">{animal.diet}</dd>
-            </div>
-            <div>
-              <dt className="text-app-soft">Class</dt>
-              <dd className="mt-1 text-app-text">{animal.classification.className}</dd>
-            </div>
-          </dl>
-          <div
-            className="mt-auto flex items-center justify-between border-t border-white/7 pt-4"
-            onClick={(e) => {
-              e.stopPropagation();
+      {onSelect ? (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelect(animal)}
+          onDoubleClick={() => navigate(`/species/${animal.id}`, { state: { preview: animal } })}
+          aria-pressed={selected}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-            }}
-          >
-            <span className="text-[11px] uppercase tracking-wider text-app-soft/85">
-              {animal.classification.family}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-app-soft hover:text-app-accent transition cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  handleToggleFavorite();
-                }}
-                title={isFavorite ? "Remove favorite" : "Add favorite"}
-              >
-                {isFavorite ? (
-                  <HeartSolidIcon className="h-4.5 w-4.5 text-app-accent" />
-                ) : (
-                  <HeartIcon className="h-4.5 w-4.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-app-soft hover:text-app-accent transition cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  handleToggleBookmark();
-                }}
-                title={isBookmarked ? "Remove bookmark" : "Add bookmark"}
-              >
-                {isBookmarked ? (
-                  <BookmarkSolidIcon className="h-4.5 w-4.5 text-app-accent" />
-                ) : (
-                  <BookmarkIcon className="h-4.5 w-4.5" />
-                )}
-              </button>
-            </div>
-          </div>
+              onSelect(animal);
+            }
+          }}
+          onContextMenu={handleContextMenu}
+          className={sharedClassName}
+        >
+          {cardInner}
         </div>
-      </Link>
+      ) : (
+        <Link
+          to={`/species/${animal.id}`}
+          state={{ preview: animal }}
+          onContextMenu={handleContextMenu}
+          className={sharedClassName}
+        >
+          {cardInner}
+        </Link>
+      )}
 
-      {/* Custom Context Menu */}
+      {/* Right-click context menu */}
       {menuPos && (
         <>
           <div
@@ -280,7 +288,7 @@ export function AnimalCard({ animal }: AnimalCardProps) {
           />
           <div
             style={{ top: y, left: x }}
-            className="fixed z-[101] w-48 overflow-hidden rounded-[1.2rem] border border-white/10 bg-black/85 backdrop-blur-md p-1.5 shadow-2xl animate-fade-in"
+            className="fixed z-[101] w-52 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1.5 shadow-2xl animate-fade-in"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -290,21 +298,26 @@ export function AnimalCard({ animal }: AnimalCardProps) {
               type="button"
               className={btnClass}
               onClick={() => {
+                navigate(`/species/${animal.id}`, { state: { preview: animal } });
+                setMenuPos(null);
+              }}
+            >
+              <span>Open full profile</span>
+            </button>
+            <button
+              type="button"
+              className={btnClass}
+              onClick={() => {
                 handleToggleFavorite();
                 setMenuPos(null);
               }}
             >
               {isFavorite ? (
-                <>
-                  <HeartSolidIcon className="h-4 w-4 text-app-accent" />
-                  <span>Remove favorite</span>
-                </>
+                <HeartSolidIcon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               ) : (
-                <>
-                  <HeartIcon className="h-4 w-4 text-app-soft" />
-                  <span>Add to favorites</span>
-                </>
+                <HeartIcon className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
               )}
+              <span>{isFavorite ? "Remove favorite" : "Add to favorites"}</span>
             </button>
             <button
               type="button"
@@ -315,16 +328,11 @@ export function AnimalCard({ animal }: AnimalCardProps) {
               }}
             >
               {isBookmarked ? (
-                <>
-                  <BookmarkSolidIcon className="h-4 w-4 text-app-accent" />
-                  <span>Remove bookmark</span>
-                </>
+                <BookmarkSolidIcon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               ) : (
-                <>
-                  <BookmarkIcon className="h-4 w-4 text-app-soft" />
-                  <span>Bookmark species</span>
-                </>
+                <BookmarkIcon className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
               )}
+              <span>{isBookmarked ? "Remove bookmark" : "Bookmark species"}</span>
             </button>
             <button
               type="button"
@@ -334,94 +342,55 @@ export function AnimalCard({ animal }: AnimalCardProps) {
                 setIsFolderModalOpen(true);
               }}
             >
-              <FolderIcon className="h-4 w-4 text-app-accent" />
+              <FolderIcon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               <span>Organize in Folders...</span>
             </button>
 
-            <hr className="my-1 border-t border-white/10" />
+            <hr className="my-1 border-t border-[var(--border-hairline)]" />
 
             <button
               type="button"
               className={btnClass}
               onClick={() => {
-                const search = new URLSearchParams(window.location.search);
-                const currentRight = search.get("right");
-                const query = new URLSearchParams();
-                query.set("left", animal.id);
-                if (currentRight && currentRight !== animal.id) query.set("right", currentRight);
-                navigate(`/compare?${query.toString()}`);
+                navigate(`/compare?left=${encodeURIComponent(animal.id)}`);
                 setMenuPos(null);
               }}
             >
-              <svg className="h-4 w-4 text-app-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
               <span>Compare as Left species</span>
             </button>
             <button
               type="button"
               className={btnClass}
               onClick={() => {
-                const search = new URLSearchParams(window.location.search);
-                const currentLeft = search.get("left");
-                const query = new URLSearchParams();
-                if (currentLeft && currentLeft !== animal.id) query.set("left", currentLeft);
-                query.set("right", animal.id);
-                navigate(`/compare?${query.toString()}`);
+                navigate(`/compare?right=${encodeURIComponent(animal.id)}`);
                 setMenuPos(null);
               }}
             >
-              <svg className="h-4 w-4 text-app-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
               <span>Compare as Right species</span>
             </button>
 
-            <hr className="my-1 border-t border-white/10" />
+            <hr className="my-1 border-t border-[var(--border-hairline)]" />
 
             <button
               type="button"
               className={btnClass}
               onClick={() => {
-                handleCopyCommonName();
+                handleCopy("common name", displayName);
                 setMenuPos(null);
               }}
             >
-              <svg className="h-4 w-4 text-app-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
               <span>Copy common name</span>
             </button>
             <button
               type="button"
               className={btnClass}
               onClick={() => {
-                handleCopyScientificName();
+                handleCopy("scientific name", animal.scientificName);
                 setMenuPos(null);
               }}
             >
-              <svg className="h-4 w-4 text-app-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
               <span>Copy scientific name</span>
             </button>
-            <button
-              type="button"
-              className={btnClass}
-              onClick={() => {
-                handleCopyImageUrl();
-                setMenuPos(null);
-              }}
-            >
-              <svg className="h-4 w-4 text-app-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg>
-              <span>Copy image URL</span>
-            </button>
-            <button
-              type="button"
-              className={btnClass}
-              onClick={() => {
-                handleCopyAnimalInfo();
-                setMenuPos(null);
-              }}
-            >
-              <svg className="h-4 w-4 text-app-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"/><path d="M14 12a1 1 0 0 1 1 1v1a1 1 0 0 0 1 1 1 1 0 0 0-1 1v1a1 1 0 0 1-1 1"/></svg>
-              <span>Copy animal information</span>
-            </button>
-
-            <hr className="my-1 border-t border-white/10" />
-
             <button
               type="button"
               className={btnClass}
@@ -430,7 +399,6 @@ export function AnimalCard({ animal }: AnimalCardProps) {
                 setMenuPos(null);
               }}
             >
-              <svg className="h-4 w-4 text-app-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" /></svg>
               <span>Enrich with AI</span>
             </button>
             <button
@@ -441,22 +409,19 @@ export function AnimalCard({ animal }: AnimalCardProps) {
                 setMenuPos(null);
               }}
             >
-              <svg className="h-4 w-4 text-app-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
               <span>Hide species</span>
             </button>
-
             {isCached && (
               <>
-                <hr className="my-1 border-t border-white/10" />
+                <hr className="my-1 border-t border-[var(--border-hairline)]" />
                 <button
                   type="button"
-                  className={`${btnClass} text-red-400 hover:bg-red-500/10 hover:text-red-300`}
+                  className={`${btnClass} text-[#CB5A42]`}
                   onClick={() => {
                     handleDelete();
                     setMenuPos(null);
                   }}
                 >
-                  <svg className="h-4 w-4 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></svg>
                   <span>Delete cached data</span>
                 </button>
               </>

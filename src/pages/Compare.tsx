@@ -1,264 +1,167 @@
-import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
-import { CompareTable } from "../components/CompareTable";
-import { BirdIcon, GlobeGridIcon, MammalIcon, BrainSparkIcon } from "../components/icons";
-import { animals, animalMap } from "../data/animals";
-import { PageHeader } from "../components/PageHeader";
-import { getSettings, getCachedSpecies } from "../services/cache";
-import { generateComparisonSummary } from "../services/aiNaturalist";
-import { hydrateSpeciesProfile } from "../services/speciesStore";
-import { CompareSpeciesSelect } from "../components/CompareSpeciesSelect";
-import type { Animal } from "../types/animal";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeftRight, ArrowRight, Sparkles } from "lucide-react";
 import { marked } from "marked";
+import { AncestryFork, divergenceOf } from "../components/compare/AncestryFork";
+import { ScaleStrip } from "../components/compare/ScaleStrip";
+import { SpeciesPicker } from "../components/compare/SpeciesPicker";
+import { TraitSpine } from "../components/compare/TraitSpine";
+import { LineageFrame } from "../components/living/LineageFrame";
+import { SoilEdge } from "../components/living/SoilEdge";
+import { SpeciesImage } from "../components/SpeciesImage";
+import { animalMap, animals } from "../data/animals";
+import { generateComparisonSummary } from "../services/aiNaturalist";
+import { assetUrl } from "../services/assetPackLoader";
+import { getCachedSpecies, getSettings } from "../services/cache";
+import { hydrateSpeciesProfile } from "../services/speciesStore";
+import type { Animal } from "../types/animal";
+import { displayNameOf, lineageShapeOf } from "../utils/lineage";
 
-export default function Compare() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const urlLeft = searchParams.get("left");
-  const urlRight = searchParams.get("right");
+const DIG_SITE = "#241B14";
 
-  const [leftId, setLeftId] = useState(() => urlLeft || animals[0].id);
-  const [rightId, setRightId] = useState(() => urlRight || animals[1].id);
+/** Resolves a species id from the bundled list, the cache, then the index. Keeps the last one while loading. */
+function useSpecimen(id: string, fallback: Animal): Animal {
+  const [animal, setAnimal] = useState(() => animalMap.get(id) ?? getCachedSpecies(id) ?? fallback);
 
-  const [leftAnimal, setLeftAnimal] = useState<Animal | null>(
-    () => animalMap.get(leftId) ?? getCachedSpecies(leftId) ?? animals[0]
-  );
-  const [rightAnimal, setRightAnimal] = useState<Animal | null>(
-    () => animalMap.get(rightId) ?? getCachedSpecies(rightId) ?? animals[1]
-  );
-
-  // Sync state if URL query params change (e.g. via navigation or context menu)
   useEffect(() => {
-    if (urlLeft && urlLeft !== leftId) setLeftId(urlLeft);
-    if (urlRight && urlRight !== rightId) setRightId(urlRight);
-  }, [urlLeft, urlRight, leftId, rightId]);
-
-  // Hydrate Left Animal profile from 21k index / static / cache
-  useEffect(() => {
-    let active = true;
-    const staticOrCached = animalMap.get(leftId) ?? getCachedSpecies(leftId);
-    if (staticOrCached) {
-      setLeftAnimal(staticOrCached);
-    } else {
-      hydrateSpeciesProfile(leftId)
-        .then((res) => {
-          if (active && res.animal) setLeftAnimal(res.animal);
-        })
-        .catch((err) => console.error("Error hydrating left compare species:", err));
+    const found = animalMap.get(id) ?? getCachedSpecies(id);
+    if (found) {
+      setAnimal(found);
+      return;
     }
+    let active = true;
+    void hydrateSpeciesProfile(id)
+      .then((response) => active && response.animal && setAnimal(response.animal))
+      .catch(() => {});
     return () => {
       active = false;
     };
-  }, [leftId]);
+  }, [id]);
 
-  // Hydrate Right Animal profile from 21k index / static / cache
-  useEffect(() => {
-    let active = true;
-    const staticOrCached = animalMap.get(rightId) ?? getCachedSpecies(rightId);
-    if (staticOrCached) {
-      setRightAnimal(staticOrCached);
-    } else {
-      hydrateSpeciesProfile(rightId)
-        .then((res) => {
-          if (active && res.animal) setRightAnimal(res.animal);
-        })
-        .catch((err) => console.error("Error hydrating right compare species:", err));
-    }
-    return () => {
-      active = false;
-    };
-  }, [rightId]);
+  return animal;
+}
 
-  function handleSelectLeft(id: string, animal?: Animal) {
-    setLeftId(id);
-    if (animal) setLeftAnimal(animal);
-    const next = new URLSearchParams(searchParams);
-    next.set("left", id);
-    if (rightId) next.set("right", rightId);
-    setSearchParams(next);
-  }
+function Specimen({ animal, side, onSelect }: { animal: Animal; side: "left" | "right"; onSelect: (animal: Animal) => void }) {
+  return (
+    <div className="min-w-0">
+      <Link to={`/species/${animal.id}`} aria-label={`Open the profile of ${displayNameOf(animal)}`} className="group block focus-visible:outline-offset-8">
+        <LineageFrame shape={lineageShapeOf(animal)} className="h-[clamp(15rem,40vh,25rem)] w-full">
+          <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover" />
+        </LineageFrame>
+      </Link>
+      <div className="mt-6">
+        <SpeciesPicker label={side === "left" ? "Left specimen" : "Right specimen"} animal={animal} align={side} onSelect={onSelect} />
+      </div>
+    </div>
+  );
+}
 
-  function handleSelectRight(id: string, animal?: Animal) {
-    setRightId(id);
-    if (animal) setRightAnimal(animal);
-    const next = new URLSearchParams(searchParams);
-    if (leftId) next.set("left", leftId);
-    next.set("right", id);
-    setSearchParams(next);
-  }
-
-  const left = leftAnimal ?? animals[0];
-  const right = rightAnimal ?? animals[1];
-
-  const settings = getSettings();
+function NaturalistNotes({ left, right }: { left: Animal; right: Animal }) {
   const [summary, setSummary] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    setSummary("");
-    setError("");
-    setLoading(false);
-  }, [leftId, rightId]);
-
-  async function handleGenerateSummary() {
+  const generate = async () => {
     setLoading(true);
     setError("");
     try {
-      const result = await generateComparisonSummary(left, right);
-      setSummary(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate comparison insights.");
+      setSummary(await generateComparisonSummary(left, right));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The Naturalist could not write this comparison.");
     } finally {
       setLoading(false);
     }
-  }
+  };
 
   return (
-    <div className="page-frame">
-      <PageHeader
-        title="Compare"
-        description="Compare any two species side-by-side. Search across all 21,000+ indexed species or right-click any species in search to compare."
-        storageKey="compare"
-      />
-
-      {/* Searchable Species Selectors */}
-      <section className="page-card rounded-[1.75rem] p-5 mt-4 relative z-30 !overflow-visible">
-        <div className="grid gap-4 md:grid-cols-2">
-          <CompareSpeciesSelect
-            label="Left species"
-            selectedId={leftId}
-            selectedAnimal={leftAnimal}
-            onSelect={handleSelectLeft}
-          />
-          <CompareSpeciesSelect
-            label="Right species"
-            selectedId={rightId}
-            selectedAnimal={rightAnimal}
-            onSelect={handleSelectRight}
-          />
-        </div>
-        {left.id === right.id ? (
-          <div className="warning-banner mt-4">
-            You are comparing the same species on both sides. Select a different species in one of the search dropdowns to inspect differences.
-          </div>
-        ) : null}
-      </section>
-
-      {/* Species Profile Cards */}
-      <section className="grid gap-4 xl:grid-cols-2">
-        {[left, right].map((animal, index) => (
-          <article key={animal.id} className="page-card rounded-[1.6rem] p-5">
-            <div className="flex items-center gap-3 text-app-accent">
-              {animal.classification?.className === "Mammalia" ? (
-                <MammalIcon className="h-5 w-5" />
-              ) : (
-                <BirdIcon className="h-5 w-5" />
-              )}
-              <span className="text-xs uppercase tracking-[0.22em]">
-                {index === 0 ? "Left profile" : "Right profile"}
-              </span>
-            </div>
-            <h2 className="mt-3 text-3xl font-semibold text-white">{animal.commonName}</h2>
-            <p className="mt-1 italic text-app-muted">{animal.scientificName}</p>
-            <p className="mt-4 text-sm leading-7 text-app-muted">{animal.shortDescription}</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <span className="tag-chip">{animal.classification?.className || "Unknown Class"}</span>
-              <span className="tag-chip">{animal.conservationStatus}</span>
-              <span className="tag-chip">{animal.diet}</span>
-            </div>
-          </article>
-        ))}
-      </section>
-
-      {/* At a glance summary */}
-      <section className="page-card rounded-[1.6rem] p-5">
-        <div className="flex items-center gap-3 text-app-accent">
-          <GlobeGridIcon className="h-5 w-5" />
-          <span className="text-xs uppercase tracking-[0.22em]">At a glance</span>
-        </div>
-        <p className="mt-3 text-sm leading-7 text-app-muted">
-          {left.commonName} and {right.commonName} overlap in{" "}
-          {left.habitat?.filter((item) => right.habitat?.includes(item)).join(", ") ||
-            "no currently shared habitat labels"}
-          , while their conservation statuses are {left.conservationStatus} and {right.conservationStatus}.
+    <section className="mx-auto max-w-[46rem] text-center">
+      <h2 className="section-heading">What the numbers leave out</h2>
+      <p className="mx-auto mt-3 max-w-[32rem] text-[0.96rem] leading-relaxed text-[var(--ink-secondary)]">
+        The AI Naturalist can read both records and write up how these two live, and where their paths would cross.
+      </p>
+      <button type="button" onClick={() => void generate()} disabled={loading} className="primary-button mt-6">
+        <Sparkles className="h-4 w-4" />
+        {loading ? "Writing" : summary ? "Write it again" : "Write the comparison"}
+      </button>
+      {error && (
+        <p role="alert" className="mt-4 text-[0.9rem] text-[var(--accent-primary)]">
+          {error}
         </p>
-      </section>
+      )}
+      {summary && (
+        <div
+          className="prose reveal-in mt-8 max-w-none text-left font-display text-[1.06rem] leading-[1.75]"
+          dangerouslySetInnerHTML={{ __html: marked.parse(summary) as string }}
+        />
+      )}
+    </section>
+  );
+}
 
-      {/* Detailed Side-by-Side Comparison Table */}
-      <CompareTable left={left} right={right} />
+export default function Compare() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const leftId = searchParams.get("left") || animals[0].id;
+  const rightId = searchParams.get("right") || animals[1].id;
+  const left = useSpecimen(leftId, animals[0]);
+  const right = useSpecimen(rightId, animals[1]);
+  const { rank, name } = divergenceOf(left, right);
+  const same = left.id === right.id;
 
-      {/* AI Naturalist Comparison Insights */}
-      <section className="page-card rounded-[1.75rem] p-6 mt-4">
-        <div className="flex items-center justify-between border-b border-white/5 pb-3 mb-4">
-          <div className="flex items-center gap-3 text-app-accent">
-            <BrainSparkIcon className="h-5 w-5 animate-pulse" />
-            <span className="text-xs uppercase tracking-[0.22em] font-semibold">
-              AI Naturalist Comparison Insights
-            </span>
-          </div>
-          {summary && !loading && (
-            <button
-              onClick={handleGenerateSummary}
-              className="text-xs text-app-accent hover:underline cursor-pointer select-none"
-            >
-              Regenerate Analysis
-            </button>
-          )}
+  const choose = (next: { left?: string; right?: string }) =>
+    setSearchParams({ left: next.left ?? leftId, right: next.right ?? rightId });
+
+  return (
+    <article className="compare-page">
+      <h1 className="sr-only">
+        Compare {displayNameOf(left)} and {displayNameOf(right)}
+      </h1>
+
+      <section className="relative mx-auto grid max-w-[1800px] grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)_minmax(0,1fr)] items-start gap-x-[clamp(1.5rem,4vw,4.5rem)] px-6 pt-8 sm:px-10 lg:px-14">
+        <Specimen animal={left} side="left" onSelect={(animal) => choose({ left: animal.id })} />
+
+        <div className="relative self-end">
+          <button
+            type="button"
+            onClick={() => choose({ left: rightId, right: leftId })}
+            className="quiet-button absolute -top-3 left-1/2 z-10 !h-11 !w-11 -translate-x-1/2"
+            aria-label="Swap sides"
+            title="Swap sides"
+          >
+            <ArrowLeftRight className="h-5 w-5" />
+          </button>
+          <AncestryFork left={left} right={right} />
+          <img src={assetUrl("botanical/roots")} alt="" aria-hidden="true" className="absolute left-1/2 top-[97%] z-20 w-44 max-w-none -translate-x-1/2" />
         </div>
 
-        {!settings.aiEnabled ? (
-          <div className="text-sm leading-6 text-app-muted">
-            AI Comparison Summary is disabled in Settings. Re-enable AI Naturalist in settings to compare these species.
-          </div>
-        ) : loading ? (
-          <div className="space-y-4 py-2">
-            <div className="flex items-center gap-3 text-sm text-app-soft">
-              <div className="spinner-dots shrink-0" aria-hidden="true">
-                <span className="bg-app-accent" />
-                <span className="bg-app-accent" />
-                <span className="bg-app-accent" />
-              </div>
-              <span>
-                Generating comparative analysis for {left.commonName} and {right.commonName}...
-              </span>
-            </div>
-            <div className="space-y-2.5 animate-pulse pt-2">
-              <div className="h-4 w-1/3 bg-white/5 rounded-md" />
-              <div className="h-3 w-full bg-white/5 rounded-md" />
-              <div className="h-3 w-5/6 bg-white/5 rounded-md" />
-              <div className="h-3 w-4/5 bg-white/5 rounded-md" />
-            </div>
-          </div>
-        ) : error ? (
-          <div className="warning-banner">
-            {error}
-            <button
-              onClick={handleGenerateSummary}
-              className="ml-3 underline text-app-text font-semibold hover:text-white cursor-pointer"
-            >
-              Retry
-            </button>
-          </div>
-        ) : summary ? (
-          <div
-            className="prose prose-invert max-w-none text-sm leading-7 text-app-muted [&_h1]:text-white [&_h2]:text-white [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_strong]:text-white [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-1"
-            dangerouslySetInnerHTML={{ __html: marked.parse(summary, { async: false }) as string }}
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center py-6 text-center">
-            <p className="text-sm text-app-muted">
-              Get an in-depth, AI-powered comparison of physical traits, survival mechanisms, evolutionary split, and behaviors for these species.
-            </p>
-            <button
-              onClick={handleGenerateSummary}
-              className="primary-button mt-4 px-6 py-2.5 text-xs rounded-xl flex items-center gap-2 cursor-pointer select-none"
-            >
-              <BrainSparkIcon className="h-4 w-4" />
-              Compare with AI Naturalist
-            </button>
-          </div>
-        )}
+        <Specimen animal={right} side="right" onSelect={(animal) => choose({ right: animal.id })} />
       </section>
-    </div>
+
+      <SoilEdge color={DIG_SITE} seed={41} toward="below" className="mt-0 h-12" />
+      <section className="px-6 pb-14 pt-28 text-[#EDE4D0] sm:px-10 lg:px-14" style={{ backgroundColor: DIG_SITE }}>
+        <p className="mx-auto mb-12 max-w-[44rem] text-center font-display text-[clamp(1.3rem,1.9vw,1.7rem)] leading-snug text-balance">
+          {same
+            ? "This is the same species twice. Pick another name above to compare."
+            : name
+              ? `Their paths split after the ${rank?.toLowerCase()} ${name}.`
+              : "They share no recorded rank. Their paths split near the root of life."}
+        </p>
+        <div className="mx-auto max-w-[74rem]">
+          <TraitSpine left={left} right={right} />
+        </div>
+      </section>
+      <SoilEdge color={DIG_SITE} seed={12} toward="above" />
+
+      <div className="mx-auto grid max-w-[1200px] gap-20 px-6 pb-20 pt-12 sm:px-10">
+        <ScaleStrip animals={same ? [left] : [left, right]} title="Side by side, to scale" />
+        {getSettings().aiEnabled && !same && <NaturalistNotes key={`${left.id}-${right.id}`} left={left} right={right} />}
+        <p className="flex flex-wrap justify-center gap-x-8 gap-y-2">
+          {[left, right].map((animal, side) => (
+            <Link key={side} to={`/species/${animal.id}`} className="text-link">
+              Full profile of {displayNameOf(animal)} <ArrowRight className="h-4 w-4" />
+            </Link>
+          ))}
+        </p>
+      </div>
+    </article>
   );
 }

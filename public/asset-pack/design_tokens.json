@@ -1,0 +1,36 @@
+{
+  "identity": {
+    "name": "Biblos Zoes",
+    "visual_direction": "Living Systems editorial foundation, Nocturnal Atlas feature surfaces",
+    "primary_mark_light_surface": "brand/primary_mark_forest.webp",
+    "primary_mark_dark_surface": "brand/primary_mark_ivory.webp",
+    "app_icon_windows": "brand/app_icon.ico",
+    "alternate_mark": "brand/branch_cell_alternate.webp"
+  },
+  "colors": {
+    "forest": "#18211F",
+    "sage": "#A5B8A2",
+    "ivory": "#F2F0E6",
+    "terracotta": "#CB5A42",
+    "ink": "#101814",
+    "darkSurface": "#26352D",
+    "lightSurface": "#E6E3D6",
+    "gold": "#C0A574"
+  },
+  "typography": {
+    "display": "A high-contrast editorial serif or existing equivalent",
+    "interface": "A legible sans serif or existing equivalent",
+    "scientific_names": "Italic, with the same font as body",
+    "note": "No fonts are bundled. Choose installed or properly licensed type; preserve accessibility."
+  },
+  "layout": {
+    "heroTextMaxWidth": "42%",
+    "heroBackgroundAnchor": "right center",
+    "marginOrnamentMaxOpacity": 0.2,
+    "textureMaxOpacityBehindText": 0.07,
+    "surfaceRadiusPx": 8,
+    "contentGutterPx": 24,
+    "minimumControlTargetPx": 32,
+    "noDefaultCardGrid": "Use editorial layouts, compact lists, meaningful charts, and full-width modules; use grids only when browsing equivalent records."
+  }
+}

@@ -2,9 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { animals } from "../data/animals";
 import { ecosystems } from "../data/ecosystems";
 import { flattenTree, treeOfLife } from "../data/treeOfLife";
+import { DEFAULT_GROQ_MODEL, normalizeGroqModel } from "../data/groqModels";
 import type { Animal } from "../types/animal";
 import { getSpeciesMedia } from "./speciesMedia";
 import { getSettings } from "./cache";
+import { fetchWithRetry } from "./httpClient";
 
 export type NaturalistContextHit = {
   id: string;
@@ -14,6 +16,89 @@ export type NaturalistContextHit = {
   excerpt: string;
   payload: string;
 };
+
+export type NaturalistOfflineReason = "no-api-key" | "offline-runtime" | "provider-error";
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+function classifyFallbackReason(err: unknown): NaturalistOfflineReason {
+  const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+  if (msg.includes("no groq api key") || msg.includes("api key") || msg.includes("401")) {
+    return "no-api-key";
+  }
+  if (msg.includes("__tauri") || msg.includes("invoke") || msg.includes("not running in tauri")) {
+    return "offline-runtime";
+  }
+  return "provider-error";
+}
+
+/**
+ * Builds a structured Markdown field-guide response directly from the local Biblos
+ * retrieval corpus whenever Groq AI is unconfigured, offline, or unavailable.
+ */
+export function buildOfflineNaturalistResponse(
+  question: string,
+  contextHits: NaturalistContextHit[],
+  reason: NaturalistOfflineReason = "no-api-key",
+): string {
+  const notice =
+    reason === "no-api-key"
+      ? "> **Local Naturalist Mode (No Groq API Key):** Showing a grounded synthesis directly from Biblos's local species, biome, and taxonomy records. Add a Groq API key in **Settings** or `.env` for full conversational AI answers."
+      : reason === "offline-runtime"
+      ? "> **Local Naturalist Mode (Offline / Browser Preview):** Desktop AI commands require the Tauri runtime and a Groq API key. Showing matching records directly from the local Biblos directory."
+      : "> **Local Naturalist Mode (Provider Unavailable):** Could not reach Groq right now, so here is a synthesis from Biblos's local biodiversity records.";
+
+  if (contextHits.length === 0) {
+    const fallbackFollowups = [
+      "Tell me about the African Lion.",
+      "Which endangered species live in wetlands or rainforests?",
+      "Explain where Reptilia sits in the Tree of Life.",
+    ];
+    return [
+      `# Local Naturalist Summary`,
+      "",
+      notice,
+      "",
+      `No direct match was found in the bundled local corpus for **"${question.trim()}"**.`,
+      "",
+      "Try searching by a common or scientific name in the **Species** directory, or ask about a featured animal, biome, or taxonomic group.",
+      "",
+      "[FOLLOWUP]",
+      ...fallbackFollowups.map((item, index) => `${index + 1}. ${item}`),
+    ].join("\n");
+  }
+
+  const sections = contextHits.slice(0, 3).map((hit) => {
+    const lines = hit.payload
+      .split("\n")
+      .filter((line) => !line.startsWith("Images:") && !line.startsWith("Image:"))
+      .slice(0, 8);
+    return [`## ${hit.title} (\`${hit.kind}\`)`, "", ...lines.map((line) => `- ${line}`)].join("\n");
+  });
+
+  const primaryTitle = contextHits[0].title;
+  const secondTitle = contextHits[1]?.title;
+  const followups = [
+    `What habitats and conservation threats affect ${primaryTitle}?`,
+    secondTitle
+      ? `How do ${primaryTitle} and ${secondTitle} compare ecologically?`
+      : `Where does ${primaryTitle} sit in the Tree of Life?`,
+    "Which endangered species in Biblos share a similar ecosystem?",
+  ];
+
+  return [
+    `# Local Naturalist Guide`,
+    "",
+    notice,
+    "",
+    sections.join("\n\n---\n\n"),
+    "",
+    "[FOLLOWUP]",
+    ...followups.map((item, index) => `${index + 1}. ${item}`),
+  ].join("\n");
+}
 
 type NaturalistMessage = {
   role: "user" | "assistant";
@@ -43,15 +128,13 @@ export type ChatSettings = {
 };
 
 function currentChatModel(model: string | undefined) {
-  if (model === "llama-3.1-8b-instant") return "openai/gpt-oss-20b";
-  if (!model || model === "llama-3.3-70b-versatile") return "openai/gpt-oss-120b";
-  return model;
+  return normalizeGroqModel(model);
 }
 
 export function getChatSettings(): ChatSettings {
   if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
     return {
-      model: "openai/gpt-oss-120b",
+      model: DEFAULT_GROQ_MODEL,
       useLocal: true,
       useCached: true,
       useWebSearch: true,
@@ -76,7 +159,7 @@ export function getChatSettings(): ChatSettings {
     // ignore
   }
   return {
-    model: "openai/gpt-oss-120b",
+    model: DEFAULT_GROQ_MODEL,
     useLocal: true,
     useCached: true,
     useWebSearch: true,
@@ -173,7 +256,7 @@ async function searchWikipediaSummary(query: string): Promise<{ title: string; e
   try {
     // 1. Search Wikipedia for the term
     const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&origin=*`;
-    const searchRes = await fetch(searchUrl);
+    const searchRes = await fetchWithRetry(searchUrl, { headers: { Accept: "application/json" } });
     if (!searchRes.ok) return null;
     const searchData = await searchRes.json();
     const topResult = searchData.query?.search?.[0];
@@ -183,7 +266,7 @@ async function searchWikipediaSummary(query: string): Promise<{ title: string; e
 
     // 2. Fetch page summary for the top result
     const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
-    const summaryRes = await fetch(summaryUrl);
+    const summaryRes = await fetchWithRetry(summaryUrl, { headers: { Accept: "application/json" } });
     if (!summaryRes.ok) return null;
     const summaryData = await summaryRes.json();
 
@@ -250,7 +333,9 @@ export async function askNaturalist(params: {
   apiKey?: string;
   model?: string;
   extraContext?: string;
+  allowOfflineFallback?: boolean;
 }) {
+  const allowOfflineFallback = params.allowOfflineFallback !== false;
   const settings = getChatSettings();
   const corpusHits = retrieveNaturalistContext(params.question);
   let contextHits = corpusHits;
@@ -282,6 +367,18 @@ export async function askNaturalist(params: {
         contextHits = [wikiHit, ...contextHits];
       }
     }
+  }
+
+  // Graceful fallback when running outside Tauri (e.g. browser preview / tests)
+  if (!isTauriRuntime()) {
+    if (allowOfflineFallback) {
+      return {
+        answer: buildOfflineNaturalistResponse(params.question, contextHits, "offline-runtime"),
+        contextHits,
+        offlineFallback: true,
+      };
+    }
+    throw new Error("AI Naturalist backend requires the Tauri desktop runtime.");
   }
 
   // For any species hits in the context, dynamically resolve their primary/gallery images and append to payload if missing
@@ -324,21 +421,82 @@ export async function askNaturalist(params: {
     context = `${params.extraContext}\n\n${context}`;
   }
 
-  const selectedModel = params.model?.trim() || settings.model.trim();
+  const selectedModel = normalizeGroqModel(params.model?.trim() || settings.model.trim());
 
-  const answer = await invoke<string>("ask_ai_naturalist", {
-    question: params.question,
-    history: params.history,
-    context,
-    groqApiKey: params.apiKey?.trim() || null,
-    model: selectedModel || null,
-  });
+  try {
+    const answer = await invoke<string>("ask_ai_naturalist", {
+      question: params.question,
+      history: params.history,
+      context,
+      groqApiKey: params.apiKey?.trim() || null,
+      model: selectedModel || null,
+    });
 
-  return { answer, contextHits };
+    return { answer, contextHits, offlineFallback: false };
+  } catch (err) {
+    if (allowOfflineFallback) {
+      return {
+        answer: buildOfflineNaturalistResponse(
+          params.question,
+          contextHits,
+          classifyFallbackReason(err),
+        ),
+        contextHits,
+        offlineFallback: true,
+      };
+    }
+    throw err;
+  }
+}
+
+export function buildOfflineComparisonSummary(left: Animal, right: Animal): string {
+  const sharedHabitats = left.habitat.filter((h) =>
+    right.habitat.some((rh) => rh.toLowerCase() === h.toLowerCase()),
+  );
+  const sharedClass =
+    left.classification.className.toLowerCase() === right.classification.className.toLowerCase();
+
+  return [
+    `## ${left.commonName} vs ${right.commonName}`,
+    "",
+    "> **Local Comparison Summary (No Groq API Key / Offline):** Generated directly from Biblos's structured species records. Configure a Groq API key in **Settings** for extended AI essays.",
+    "",
+    `## ${left.commonName} (*${left.scientificName}*)`,
+    `- **Taxonomy:** \`${left.classification.className}\` → \`${left.classification.order}\` → \`${left.classification.family}\``,
+    `- **Diet & Activity:** ${left.diet} · ${left.activityPattern}`,
+    `- **Habitats:** ${left.habitat.join(", ") || "Unknown"}`,
+    `- **Conservation:** ${left.conservationStatus}`,
+    "",
+    "---",
+    "",
+    `## ${right.commonName} (*${right.scientificName}*)`,
+    `- **Taxonomy:** \`${right.classification.className}\` → \`${right.classification.order}\` → \`${right.classification.family}\``,
+    `- **Diet & Activity:** ${right.diet} · ${right.activityPattern}`,
+    `- **Habitats:** ${right.habitat.join(", ") || "Unknown"}`,
+    `- **Conservation:** ${right.conservationStatus}`,
+    "",
+    "---",
+    "",
+    "## Key Ecological Contrasts",
+    `- **Evolutionary Placement:** ${
+      sharedClass
+        ? `Both belong to class \`${left.classification.className}\`.`
+        : `${left.commonName} is placed in \`${left.classification.className}\`, whereas ${right.commonName} belongs to \`${right.classification.className}\`.`
+    }`,
+    `- **Habitat Overlap:** ${
+      sharedHabitats.length > 0
+        ? `Both occur in ${sharedHabitats.join(", ")}.`
+        : "They occupy distinct primary habitats."
+    }`,
+  ].join("\n");
 }
 
 export async function generateComparisonSummary(left: Animal, right: Animal) {
   const settings = getSettings();
+
+  if (!isTauriRuntime()) {
+    return buildOfflineComparisonSummary(left, right);
+  }
   
   const leftContext = [
     `Species: ${left.commonName} (${left.scientificName})`,
@@ -370,15 +528,19 @@ export async function generateComparisonSummary(left: Animal, right: Animal) {
 
   const context = `System Instruction: Compare the two species in an interesting, deeply scientific, and engaging way. Focus on physical adaptations, evolutionary divergence (Tree of Life differences), dietary strategies, and conservation. Make the writing style elegant and structured using markdown headings (##). Keep the comparative insights rich and educational.\n\n[SPECIES 1 DETAILS]\n${leftContext}\n\n[SPECIES 2 DETAILS]\n${rightContext}`;
 
-  const selectedModel = settings.aiModel || "openai/gpt-oss-120b";
+  const selectedModel = normalizeGroqModel(settings.aiModel);
 
-  const answer = await invoke<string>("ask_ai_naturalist", {
-    question,
-    history: [],
-    context,
-    groqApiKey: settings.groqApiKey?.trim() || null,
-    model: selectedModel || null,
-  });
+  try {
+    const answer = await invoke<string>("ask_ai_naturalist", {
+      question,
+      history: [],
+      context,
+      groqApiKey: settings.groqApiKey?.trim() || null,
+      model: selectedModel || null,
+    });
 
-  return answer;
+    return answer;
+  } catch {
+    return buildOfflineComparisonSummary(left, right);
+  }
 }

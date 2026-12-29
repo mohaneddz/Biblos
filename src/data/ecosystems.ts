@@ -1,5 +1,5 @@
 import { animalMap, animals } from "./animals";
-import type { Continent } from "../types/animal";
+import type { Animal, Continent } from "../types/animal";
 
 export type BiomeIcon =
   | "savanna"
@@ -125,7 +125,7 @@ export const ecosystems: Ecosystem[] = [
     atlasLabel: "Dryland Expanse",
     icon: "desert",
     habitatFilters: ["Desert", "Cold Desert", "Dry Forest", "Dry Woodland"],
-    featuredSpeciesIds: ["komodo-dragon", "snow-leopard", "cheetah"],
+    featuredSpeciesIds: ["cheetah", "snow-leopard"],
     highlights: ["Water stress", "Sparse cover", "Strong thermal gradients"],
     fieldNotes: ["Night-day temperature swings shape behavior.", "Patchy productivity creates hotspot feeding grounds."],
   },
@@ -301,7 +301,7 @@ export const ecosystems: Ecosystem[] = [
     atlasLabel: "Ice Margin",
     icon: "tundra",
     habitatFilters: ["Tundra", "Arctic", "Ice Shelf", "Ocean"],
-    featuredSpeciesIds: ["gray-wolf", "emperor-penguin"],
+    featuredSpeciesIds: ["gray-wolf", "red-fox"],
     highlights: ["Permafrost", "Low vegetation", "Brief summer pulse"],
     fieldNotes: ["Seasonality is more intense than habitat structure.", "Sea-ice linked tundra margins behave differently from inland plains."],
   },
@@ -382,4 +382,47 @@ export function findMatchingEcosystem(animal: { id: string; habitat: string[]; c
   }
 
   return bestEcosystem;
+}
+
+/**
+ * Habitat tags in the species index are inferred from keywords and often wrong,
+ * so a record only counts as a resident when its own description names the habitat.
+ */
+const HABITAT_EVIDENCE: Record<string, RegExp> = {
+  "african-savanna": /savann?ah?s?\b/i,
+  "tropical-rainforest": /rain ?forest|tropical (?:moist |wet )?forest/i,
+  "temperate-forest": /deciduous|broadleaf|temperate (?:forest|woodland)|\boak\b|\bbeech\b/i,
+  taiga: /taiga|boreal|conifer|spruce/i,
+  alpine: /alpine|himalaya|\bandes\b|mountain|highland/i,
+  desert: /\bdeserts?\b|\bsahara\b|\barid\b/i,
+  "mediterranean-scrub": /mediterranean|chaparral|maquis|fynbos/i,
+  "freshwater-wetland": /wetland|marsh|swamp|\bbogs?\b|\bponds?\b/i,
+  "river-floodplain": /\brivers?\b|floodplain|\bstreams?\b/i,
+  mangrove: /mangrove/i,
+  estuary: /estuar|brackish|mudflat/i,
+  seagrass: /seagrass|sea grass|eelgrass/i,
+  "coral-reef": /\breefs?\b/i,
+  "kelp-forest": /kelp/i,
+  "open-ocean": /pelagic|open ocean|open sea|oceanic/i,
+  "deep-ocean": /deep[- ]sea|deep ocean|abyssal|bathypelagic|hydrothermal/i,
+  tundra: /tundra|\barctic\b/i,
+  "polar-sea-ice": /sea ice|pack ice|antarctic|polar/i,
+};
+
+export function describesHabitat(ecosystemId: string, description: string | null | undefined): boolean {
+  return Boolean(description && HABITAT_EVIDENCE[ecosystemId]?.test(description));
+}
+
+/**
+ * The habitat a profile is set in. `confirmed` is false when only an inferred tag
+ * supports it: fine for scenery, not for telling the reader where the species lives.
+ */
+export function habitatOf(animal: Animal): { ecosystem: Ecosystem; confirmed: boolean } {
+  const featured = ecosystems.find((ecosystem) => ecosystem.featuredSpeciesIds.includes(animal.id));
+  if (featured) return { ecosystem: featured, confirmed: true };
+
+  const text = `${animal.shortDescription} ${animal.detailedDescription}`;
+  const guess = findMatchingEcosystem(animal);
+  if (describesHabitat(guess.id, text)) return { ecosystem: guess, confirmed: true };
+  return { ecosystem: guess, confirmed: false };
 }

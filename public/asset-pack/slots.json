@@ -1,0 +1,134 @@
+{
+  "schema_version": 2,
+  "note": "Examples of asset IDs and component roles; resolve actual route identifiers against existing desktop app. Generated art is not species-record media.",
+  "featured_editorials": [
+    {
+      "asset_id": "hero/iridescent_beetle",
+      "title": "The architecture of life",
+      "topic": "macro structures",
+      "target": "taxonomy or relevant editorial collection"
+    },
+    {
+      "asset_id": "hero/nocturnal_jaguar",
+      "title": "Life in the shadows",
+      "topic": "nocturnal adaptations",
+      "target": "relevant real species or editorial collection"
+    },
+    {
+      "asset_id": "hero/deep_ocean",
+      "title": "Beneath the surface",
+      "topic": "ocean life",
+      "target": "habitat/open_ocean"
+    },
+    {
+      "asset_id": "hero/prehistoric_world",
+      "title": "Life across time",
+      "topic": "deep time",
+      "target": "deep-time explorer"
+    },
+    {
+      "asset_id": "hero/microcosm",
+      "title": "A world unseen",
+      "topic": "microbes",
+      "target": "real microscopic organisms or editorial collection"
+    },
+    {
+      "asset_id": "hero/botanical_canopy",
+      "title": "The language of leaves",
+      "topic": "plant life",
+      "target": "botany explorer"
+    },
+    {
+      "asset_id": "hero/fungi",
+      "title": "Beneath the forest floor",
+      "topic": "fungi",
+      "target": "fungi explorer"
+    },
+    {
+      "asset_id": "hero/desert",
+      "title": "Life in the drylands",
+      "topic": "desert adaptations",
+      "target": "habitat/desert"
+    }
+  ],
+  "home_margin": {
+    "asset_ids": [
+      "overlay/amber_skeleton_leaf",
+      "overlay/fern_frond"
+    ],
+    "layout": "anchor bottom-right in whitespace, independent decorative layer",
+    "opacity_range": [
+      0.12,
+      0.28
+    ]
+  },
+  "topic_art": {
+    "animals": [
+      "specimen/jewel_beetle",
+      "specimen/kingfisher",
+      "specimen/tree_frog"
+    ],
+    "plants": [
+      "botanical/fern",
+      "botanical/monstera",
+      "specimen/flowering_sprig"
+    ],
+    "fungi": [
+      "specimen/mushroom",
+      "specimen/bracket_fungi"
+    ],
+    "microbes": [
+      "specimen/amoeba",
+      "specimen/radiolarian",
+      "specimen/bacteria"
+    ],
+    "fossils": [
+      "fossil/crinoid_imprint",
+      "fossil/shark_tooth",
+      "specimen/trilobite"
+    ],
+    "marine": [
+      "specimen/manta_ray",
+      "specimen/octopus",
+      "specimen/sea_urchin"
+    ]
+  },
+  "species_detail": {
+    "record_media": "real image associated with current taxon ID, provenance+license required",
+    "special_editorial_overlays": [
+      "feature/octopus",
+      "feature/kingfisher",
+      "feature/beetle"
+    ],
+    "fallback": "neutral missing-photo state; generic illustrations only if explicitly labeled, never an unrelated species"
+  },
+  "browse_catalogue": {
+    "record_media": "authentic thumbnail attached to current record",
+    "fallback": "neutral no-photo state"
+  },
+  "deep_time": {
+    "hero": "hero/prehistoric_world",
+    "decoration": [
+      "fossil/petrified_wood",
+      "fossil/fern_imprint",
+      "engraving/ammonite"
+    ]
+  },
+  "habitats": {
+    "image_lookup": "habitat/<canonical_biome_slug>",
+    "fallback": "neutral colored background or real licensed habitat photo"
+  },
+  "macro_detail_panel": {
+    "lookup": "texture/<matching_topic_slug>",
+    "fallback": "hide decoration"
+  },
+  "ai_naturalist": {
+    "header": "hero/microcosm",
+    "margin": "engraving/leaf_veins"
+  },
+  "brand": {
+    "light_surface": "brand/primary_mark_forest",
+    "dark_surface": "brand/primary_mark_ivory",
+    "window_icon": "brand/app_icon"
+  }
+}

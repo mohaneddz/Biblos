@@ -1,139 +1,48 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
+import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
-import { ClassificationTree } from "../components/ClassificationTree";
-import { FactGrid } from "../components/FactGrid";
-import { SpeciesHero } from "../components/SpeciesHero";
+import { ScaleStrip } from "../components/compare/ScaleStrip";
+import { LineageVine } from "../components/profile/LineageVine";
+import { ProfileHero } from "../components/profile/ProfileHero";
+import { ProfileVideos } from "../components/profile/ProfileVideos";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import { clearAnimalMediaCache } from "../services/speciesMedia";
 import { animalMap, animals } from "../data/animals";
-import { findMatchingEcosystem } from "../data/ecosystems";
-import { getFavorites, getBookmarkedSpecies, getCachedSpecies, getAllCachedSpecies, pushRecentlyViewed, setCachedSpecies, toggleBookmark, toggleFavorite, deleteSpeciesRecordOnly, getSectionStates, saveSectionStates } from "../services/cache";
-import { hydrateSpeciesProfile, hydrateSpeciesWithAI, searchSpeciesLocal, previewAnimalFromHit } from "../services/speciesStore";
-import { searchSpeciesVideos } from "../services/youtubeService";
+import { habitatOf } from "../data/ecosystems";
+import { assetUrl } from "../services/assetPackLoader";
+import {
+  deleteSpeciesRecordOnly,
+  getAllCachedSpecies,
+  getBookmarkedSpecies,
+  getCachedSpecies,
+  getFavorites,
+  pushRecentlyViewed,
+  setCachedSpecies,
+} from "../services/cache";
+import {
+  hydrateSpeciesProfile,
+  hydrateSpeciesWithAI,
+  previewAnimalFromHit,
+  searchSpeciesLocal,
+} from "../services/speciesStore";
+import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeService";
 import type { Animal, SpeciesVideo } from "../types/animal";
 import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
-import {
-  BrainSparkIcon,
-  CompassIcon,
-  HeartIcon,
-  HeartSolidIcon,
-  BookmarkIcon,
-  BookmarkSolidIcon,
-  EyeIcon,
-  BinocularsIcon,
-  ImageIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  PlayIcon,
-  FolderIcon,
-} from "../components/icons";
-import { AddToFolderModal } from "../components/AddToFolderModal";
-import { RefreshCw, Loader2 } from "lucide-react";
+import { binomialOf, displayNameOf } from "../utils/lineage";
+import { knownList, knownText, listOut, measuresOf } from "../utils/measures";
+
+type ProfileTab = "overview" | "measurements" | "lineage" | "gallery" | "videos" | "scan";
 
 function hasUnknownClassification(animal: Animal | null): boolean {
   if (!animal || !animal.classification) return true;
   const c = animal.classification;
   const fields = [c.kingdom, c.phylum, c.className, c.order, c.family, c.genus, c.species];
   return fields.some(
-    (f) => !f || f.toLowerCase().trim() === "unknown" || f.toLowerCase().trim() === "n/a"
-  );
-}
-
-function SpeciesDetailSkeleton() {
-  return (
-    <div className="page-frame space-y-4 animate-fade-in">
-      {/* Go Back button skeleton */}
-      <div className="fixed top-[5.5rem] left-8 lg:left-[20.5rem] z-50">
-        <div className="h-8 w-24 rounded-full bg-white/10 animate-pulse border border-white/10 backdrop-blur-md shadow-lg" />
-      </div>
-
-      {/* Hero Skeleton */}
-      <section className="page-card overflow-hidden rounded-[2rem]">
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,0.82fr)_minmax(22rem,1.18fr)]">
-          <div className="relative min-h-[18rem] md:min-h-[22rem] xl:min-h-[26rem] bg-white/5 animate-pulse overflow-hidden border-b border-white/8 xl:border-b-0 xl:border-r">
-            <div className="absolute bottom-6 left-6 right-6 space-y-3">
-              <div className="h-3 w-28 bg-white/10 rounded animate-pulse" />
-              <div className="h-8 w-3/4 bg-white/15 rounded animate-pulse" />
-              <div className="h-4 w-1/2 bg-white/10 rounded animate-pulse" />
-            </div>
-          </div>
-          <div className="flex flex-col gap-3 p-5 xl:h-full justify-between min-h-0">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="stat-tile min-h-[6.5rem] p-5 flex flex-col justify-between">
-                  <div className="h-3 w-16 bg-white/10 animate-pulse rounded" />
-                  <div className="h-6 w-24 bg-white/15 animate-pulse rounded mt-3" />
-                </div>
-              ))}
-            </div>
-            <div className="space-y-2.5 mt-3 p-1">
-              <div className="h-4 bg-white/10 animate-pulse rounded w-full" />
-              <div className="h-4 bg-white/10 animate-pulse rounded w-11/12" />
-              <div className="h-4 bg-white/10 animate-pulse rounded w-4/5" />
-              <div className="h-4 bg-white/10 animate-pulse rounded w-3/4" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Toolbar Skeleton */}
-      <section className="page-card rounded-[1.75rem] p-6">
-        <div className="flex flex-wrap gap-3">
-          <div className="h-10 w-44 rounded-xl bg-white/5 animate-pulse border border-white/5" />
-          <div className="h-10 w-40 rounded-xl bg-white/5 animate-pulse border border-white/5" />
-          <div className="h-10 w-36 rounded-xl bg-white/5 animate-pulse border border-white/5" />
-          <div className="h-10 w-36 rounded-xl bg-white/5 animate-pulse border border-white/5" />
-        </div>
-      </section>
-
-      {/* Stat Fact Grid Skeleton */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="page-card rounded-[1.5rem] p-5 space-y-3">
-            <div className="h-3 w-20 bg-white/10 animate-pulse rounded" />
-            <div className="h-6 w-28 bg-white/15 animate-pulse rounded" />
-          </div>
-        ))}
-      </div>
-
-      {/* Classification & Notes Skeleton */}
-      <section className="grid gap-4 xl:grid-cols-[minmax(18rem,0.88fr)_minmax(0,1.12fr)]">
-        <div className="page-card rounded-[1.5rem] p-5 space-y-4">
-          <div className="h-5 w-36 bg-white/15 animate-pulse rounded" />
-          <div className="space-y-3 pt-2">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="flex justify-between items-center py-2 border-b border-white/5">
-                <div className="h-4 w-20 bg-white/10 animate-pulse rounded" />
-                <div className="h-4 w-28 bg-white/15 animate-pulse rounded" />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid gap-4">
-          <div className="page-card rounded-[1.5rem] p-5 space-y-3">
-            <div className="h-5 w-32 bg-white/15 animate-pulse rounded" />
-            <div className="space-y-2 pt-2">
-              <div className="h-10 bg-white/5 animate-pulse rounded-[1.2rem] w-full" />
-              <div className="h-10 bg-white/5 animate-pulse rounded-[1.2rem] w-11/12" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Reference Gallery Skeleton */}
-      <section className="page-card rounded-[1.5rem] p-5 space-y-4">
-        <div className="h-5 w-40 bg-white/15 animate-pulse rounded" />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="rounded-[1.25rem] border border-white/8 bg-white/5 animate-pulse h-[15rem]" />
-          ))}
-        </div>
-      </section>
-    </div>
+    (f) => !f || f.toLowerCase().trim() === "unknown" || f.toLowerCase().trim() === "n/a",
   );
 }
 
@@ -147,275 +56,127 @@ async function fetchSimilarSpecies(currentAnimal: Animal): Promise<Animal[]> {
   const currentHabitats = new Set((currentAnimal.habitat ?? []).map((h) => h.toLowerCase()));
   const currentContinents = new Set((currentAnimal.continents ?? []).map((c) => c.toLowerCase()));
 
-  const staticList = animals;
-  const cachedList = getAllCachedSpecies();
-
   let dbHits: Animal[] = [];
   try {
     const queryTerm = currentFamily || currentOrder || currentClass || currentAnimal.commonName;
     if (queryTerm && queryTerm.toLowerCase() !== "unknown") {
-      const searchRes = await searchSpeciesLocal(queryTerm, 40);
+      const searchRes = await searchSpeciesLocal(queryTerm, 30);
       dbHits = searchRes.hits.map(previewAnimalFromHit);
     }
-  } catch (err) {
-    console.debug("Local search for similar species failed", err);
+  } catch {
+    // Graceful local fallback
   }
 
+  // The same species can be both a bundled profile and an index record.
+  const ownLatin = binomialOf(currentAnimal).toLowerCase();
+  const seenLatin = new Set<string>();
   const candidateMap = new Map<string, Animal>();
-  [...staticList, ...cachedList, ...dbHits].forEach((a) => {
-    if (a && a.id && a.id !== currentId && !candidateMap.has(a.id)) {
+  [...animals, ...getAllCachedSpecies(), ...dbHits].forEach((a) => {
+    const latin = a ? binomialOf(a).toLowerCase() : "";
+    if (a?.id && a.id !== currentId && latin !== ownLatin && !seenLatin.has(latin)) {
+      seenLatin.add(latin);
       candidateMap.set(a.id, a);
     }
   });
 
-  const candidates = Array.from(candidateMap.values());
-
-  const scored = candidates.map((cand) => {
+  const scored = [...candidateMap.values()].map((cand) => {
     let score = 0;
-    const cClass = cand.classification?.className?.toLowerCase() ?? "";
-    const cOrder = cand.classification?.order?.toLowerCase() ?? "";
-    const cFamily = cand.classification?.family?.toLowerCase() ?? "";
-    const cGenus = cand.classification?.genus?.toLowerCase() ?? "";
-    const cDiet = cand.diet?.toLowerCase() ?? "";
-
-    if (cGenus && currentGenus && cGenus === currentGenus) score += 100;
-    if (cFamily && currentFamily && cFamily === currentFamily) score += 50;
-    if (cOrder && currentOrder && cOrder === currentOrder) score += 25;
-    if (cClass && currentClass && cClass === currentClass) score += 10;
-    if (cDiet && currentDiet && cDiet === currentDiet) score += 5;
-
-    if (cand.habitat) {
-      cand.habitat.forEach((h) => {
-        if (currentHabitats.has(h.toLowerCase())) score += 3;
-      });
-    }
-
-    if (cand.continents) {
-      cand.continents.forEach((c) => {
-        if (currentContinents.has(c.toLowerCase())) score += 3;
-      });
-    }
-
+    if (cand.classification?.genus?.toLowerCase() === currentGenus && currentGenus) score += 100;
+    if (cand.classification?.family?.toLowerCase() === currentFamily && currentFamily) score += 50;
+    if (cand.classification?.order?.toLowerCase() === currentOrder && currentOrder) score += 25;
+    if (cand.classification?.className?.toLowerCase() === currentClass && currentClass) score += 10;
+    if (cand.diet?.toLowerCase() === currentDiet && currentDiet) score += 5;
+    cand.habitat?.forEach((h) => {
+      if (currentHabitats.has(h.toLowerCase())) score += 3;
+    });
+    cand.continents?.forEach((c) => {
+      if (currentContinents.has(c.toLowerCase())) score += 3;
+    });
     return { animal: cand, score };
   });
 
   scored.sort((a, b) => b.score - a.score);
+  const matched = scored.filter((s) => s.score > 0).map((s) => s.animal);
+  if (matched.length >= 6) return matched;
+  const fallback = animals.filter((a) => a.id !== currentId && !matched.some((m) => m.id === a.id));
+  return [...matched, ...fallback];
+}
 
-  let result = scored.filter((s) => s.score > 0).map((s) => s.animal);
+function ProfileSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the species profile" className="grid items-center gap-14 px-6 pt-20 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14">
+      <div className="h-[clamp(17rem,52vh,31rem)] animate-pulse bg-[var(--bg-surface-muted)]" style={{ clipPath: "var(--shape-bird)" }} />
+      <div className="grid gap-5">
+        <div className="h-16 w-3/4 animate-pulse rounded-sm bg-[var(--bg-surface-muted)]" />
+        <div className="h-6 w-1/2 animate-pulse rounded-sm bg-[var(--bg-surface-muted)]" />
+        <div className="h-28 animate-pulse rounded-sm bg-[var(--bg-surface-muted)]" />
+      </div>
+    </div>
+  );
+}
 
-  if (result.length < 6) {
-    const remaining = staticList.filter((a) => a.id !== currentId && !result.some((r) => r.id === a.id));
-    result = [...result, ...remaining];
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "Source";
   }
-
-  return result;
 }
 
 export default function SpeciesDetail() {
-  const navigate = useNavigate();
   const { id = "" } = useParams();
-  const baseAnimal = animalMap.get(id);
+  // The page that linked here may already hold the index record. Show it while the full profile loads.
+  const handedOver = (useLocation().state as { preview?: Animal } | null)?.preview;
+  const baseAnimal = animalMap.get(id) ?? (handedOver?.id === id ? handedOver : undefined);
+
   const [animal, setAnimal] = useState<Animal | null>(() => getCachedSpecies(id) ?? baseAnimal ?? null);
   const [loading, setLoading] = useState(() => !baseAnimal && (id.startsWith("gbif-") || id.startsWith("wiki-")));
+  const [activeTab, setActiveTab] = useState<ProfileTab>("overview");
   const [favorites, setFavorites] = useState(() => getFavorites());
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
-  const initialSections = getSectionStates();
-  const [showGallerySection, setShowGallerySection] = useState(() => initialSections.gallery);
-  const [showVideosSection, setShowVideosSection] = useState(() => initialSections.videos);
-
-  const toggleGallerySection = () => {
-    setShowGallerySection((prev) => {
-      const next = !prev;
-      saveSectionStates({ gallery: next });
-      return next;
-    });
-  };
-
-  const toggleVideosSection = () => {
-    setShowVideosSection((prev) => {
-      const next = !prev;
-      saveSectionStates({ videos: next });
-      return next;
-    });
-  };
-
-  const [refreshingSection, setRefreshingSection] = useState<string | null>(null);
-  const [, setMediaVersion] = useState(0);
-  const { gallery } = useSpeciesMedia(animal, "full");
-  const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
   const [loadingVideos, setLoadingVideos] = useState(false);
-
   const [similarSpecies, setSimilarSpecies] = useState<Animal[]>([]);
-  const [similarIndex, setSimilarIndex] = useState(0);
-  const [loadingSimilar, setLoadingSimilar] = useState(true);
+  const [hasYtKey, setHasYtKey] = useState(() => hasYouTubeApiKey());
+
+  const { gallery } = useSpeciesMedia(animal, "full");
 
   useEffect(() => {
-    if (!animal) return;
-    let active = true;
-    setLoadingSimilar(true);
-    setSimilarIndex(0);
-
-    fetchSimilarSpecies(animal)
-      .then((list) => {
-        if (active) {
-          setSimilarSpecies(list);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load similar species", err);
-      })
-      .finally(() => {
-        if (active) {
-          setLoadingSimilar(false);
-        }
-      });
-
-    return () => {
-      active = false;
+    const sync = () => {
+      setFavorites(getFavorites());
+      setBookmarks(getBookmarkedSpecies());
+      setHasYtKey(hasYouTubeApiKey());
     };
-  }, [animal]);
-
-  const handleNextSimilar = () => {
-    if (similarSpecies.length === 0) return;
-    setSimilarIndex((prev) => (prev + 3) % similarSpecies.length);
-  };
-
-  const handlePrevSimilar = () => {
-    if (similarSpecies.length === 0) return;
-    setSimilarIndex((prev) => (prev - 3 + similarSpecies.length) % similarSpecies.length);
-  };
-
-  const visibleSimilarSpecies = useMemo(() => {
-    if (similarSpecies.length === 0) return [];
-    if (similarSpecies.length <= 3) return similarSpecies;
-    const res: Animal[] = [];
-    for (let i = 0; i < 3; i++) {
-      res.push(similarSpecies[(similarIndex + i) % similarSpecies.length]);
-    }
-    return res;
-  }, [similarSpecies, similarIndex]);
+    window.addEventListener("biblos-cache-updated", sync);
+    return () => window.removeEventListener("biblos-cache-updated", sync);
+  }, []);
 
   useEffect(() => {
-    setLocalVideos(animal?.videos ?? []);
-    setCurrentVideoIndex(0);
-  }, [animal]);
-
-  useEffect(() => {
-    if (showVideosSection && animal) {
-      if (localVideos.length === 0 && (!animal.videos || animal.videos.length === 0)) {
-        setLoadingVideos(true);
-        searchSpeciesVideos(animal.commonName, animal.scientificName)
-          .then((vids) => {
-            setLocalVideos(vids);
-            if (vids.length > 0) {
-              const updated = { ...animal, videos: vids };
-              setAnimal(updated);
-              setCachedSpecies(updated);
-            }
-          })
-          .catch((err) => {
-            console.error("Failed to load videos on expand:", err);
-          })
-          .finally(() => {
-            setLoadingVideos(false);
-          });
-      }
-    }
-  }, [showVideosSection, animal, localVideos.length]);
-
-  const primaryEcosystem = useMemo(() => {
-    return animal ? findMatchingEcosystem(animal) : null;
-  }, [animal]);
-
-  async function handleRefreshSection(sectionName: string) {
-    if (!animal) return;
-    setRefreshingSection(sectionName);
-
-    if (sectionName === "gallery") {
-      toastService.info(`Re-searching reference media gallery for "${animal.commonName}"...`);
-      clearAnimalMediaCache(animal.id);
-      setMediaVersion((v) => v + 1);
-      toastService.success(`Refreshed media gallery for "${animal.commonName}"`);
-      setRefreshingSection(null);
-      return;
-    }
-
-    if (sectionName === "videos") {
-      toastService.info(`Re-searching natural history videos for "${animal.commonName}"...`);
-      try {
-        const vids = await searchSpeciesVideos(animal.commonName, animal.scientificName);
-        setLocalVideos(vids);
-        const updated = { ...animal, videos: vids };
-        setAnimal(updated);
-        setCachedSpecies(updated);
-        toastService.success(`Refreshed videos for "${animal.commonName}"`);
-      } catch (err) {
-        reportError(`Failed to refresh videos for "${animal.commonName}"`, err);
-      } finally {
-        setRefreshingSection(null);
-      }
-      return;
-    }
-
-    toastService.info(`Re-enriching ${sectionName} data for "${animal.commonName}"...`);
-    try {
-      const hydrated = await hydrateSpeciesWithAI(animal);
-      setAnimal(hydrated);
-      setCachedSpecies(hydrated);
-      toastService.success(`Refreshed ${sectionName} for "${animal.commonName}"`);
-    } catch (err) {
-      reportError(`Failed to refresh ${sectionName} for "${animal.commonName}"`, err);
-    } finally {
-      setRefreshingSection(null);
-    }
-  }
-
-  const videos = useMemo(() => {
-    if (localVideos && localVideos.length > 0) {
-      return localVideos.map((v) => ({
-        title: v.title,
-        duration: v.duration,
-        type: v.type,
-        description: v.description,
-        url: `https://www.youtube.com/watch?v=${v.youtubeId}`,
-        youtubeId: v.youtubeId,
-        views: v.views,
-        channelName: v.channelName,
-      }));
-    }
-    return [];
-  }, [localVideos]);
-
-  useEffect(() => {
-    if (!id) {
-      return;
-    }
-    window.scrollTo({ top: 0, behavior: "instant" });
+    if (!id) return;
+    setActiveTab("overview");
     const cached = getCachedSpecies(id);
-    const seededAnimal = cached ?? animalMap.get(id) ?? null;
-    setAnimal(seededAnimal);
+    const seeded = cached ?? baseAnimal ?? null;
+    setAnimal(seeded);
     pushRecentlyViewed(id);
 
-    const needsClassification = hasUnknownClassification(seededAnimal);
-    const shouldHydrate = !seededAnimal || seededAnimal.partial || needsClassification || id.startsWith("gbif-") || id.startsWith("wiki-");
+    const needsClassification = hasUnknownClassification(seeded);
+    const shouldHydrate =
+      !seeded || seeded.partial || needsClassification || id.startsWith("gbif-") || id.startsWith("wiki-");
     if (!shouldHydrate) {
       setLoading(false);
       return;
     }
 
     let active = true;
-    setLoading(!seededAnimal);
+    setLoading(!seeded);
     void hydrateSpeciesProfile(id)
       .then(async (result) => {
-        if (!active) {
-          return;
-        }
-        let current = result.animal;
+        if (!active) return;
+        const current = result.animal;
         setAnimal(current);
         setCachedSpecies(current);
-
         if (current.partial || hasUnknownClassification(current)) {
           try {
             const hydrated = await hydrateSpeciesWithAI(current);
@@ -424,23 +185,16 @@ export default function SpeciesDetail() {
               setCachedSpecies(hydrated);
             }
           } catch (err) {
-            console.error("AI hydration failed on mount", err);
-            reportError(`AI enrichment failed for "${current.commonName}"`, err);
+            console.debug("Optional AI enrichment skipped:", err);
           }
         }
       })
       .catch((err) => {
-        console.error("Hydration profile failed on mount", err);
-        reportError(`Failed to load profile details for species ID "${id}"`, err);
-        if (!active) {
-          return;
-        }
-        setAnimal(seededAnimal);
+        reportError(`Failed to load profile for "${id}"`, err);
+        if (active) setAnimal(seeded);
       })
       .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       });
 
     return () => {
@@ -448,546 +202,344 @@ export default function SpeciesDetail() {
     };
   }, [id]);
 
+  useEffect(() => {
+    if (!animal) return;
+    let active = true;
+    void fetchSimilarSpecies(animal).then((list) => {
+      if (active) setSimilarSpecies(list.slice(0, 6));
+    });
+    return () => {
+      active = false;
+    };
+  }, [animal]);
 
+  useEffect(() => {
+    setLocalVideos(animal?.videos ?? []);
+  }, [animal]);
+
+  useEffect(() => {
+    if (activeTab !== "videos" || !animal) return;
+    if (localVideos.length > 0 || (animal.videos && animal.videos.length > 0)) return;
+    // Never show a loading state or query YouTube when no YouTube Data API key is configured
+    if (!hasYouTubeApiKey()) {
+      setLoadingVideos(false);
+      return;
+    }
+    let active = true;
+    setLoadingVideos(true);
+    void searchSpeciesVideos(animal.commonName, animal.scientificName)
+      .then((vids) => {
+        if (!active) return;
+        setLocalVideos(vids);
+        if (vids.length > 0) {
+          const updated = { ...animal, videos: vids };
+          setAnimal(updated);
+          setCachedSpecies(updated);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingVideos(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, animal, hasYtKey, localVideos.length]);
+
+  const habitat = useMemo(() => (animal ? habitatOf(animal) : null), [animal]);
 
   async function handleResetAndReenrich() {
-    setLoading(true);
+    if (!animal) return;
+    setRefreshing(true);
+    const prevAnimal = animal;
     try {
-      // Clear target profile from cache to start clean
       deleteSpeciesRecordOnly(id);
-      // Clear target media cache
       clearAnimalMediaCache(id);
-
-      // Hydrate species profile fresh from GBIF (forceRefresh = true)
       const next = await hydrateSpeciesProfile(id, true);
-      let current = next.animal;
-      setAnimal(current);
-      setCachedSpecies(current);
+      const merged: Animal = {
+        ...next.animal,
+        // Preserve verified local DB traits & media if remote hydration returned Unknown/empty
+        habitat:
+          next.animal.habitat.length > 0 && next.animal.habitat[0] !== "Unknown"
+            ? next.animal.habitat
+            : prevAnimal.habitat,
+        diet: next.animal.diet && next.animal.diet !== "Unknown" ? next.animal.diet : prevAnimal.diet,
+        activityPattern:
+          next.animal.activityPattern && next.animal.activityPattern !== "Unknown"
+            ? next.animal.activityPattern
+            : prevAnimal.activityPattern,
+        weightKg: next.animal.weightKg ?? prevAnimal.weightKg ?? null,
+        averageLifespanYears: next.animal.averageLifespanYears ?? prevAnimal.averageLifespanYears ?? null,
+        topSpeedKmh: next.animal.topSpeedKmh ?? prevAnimal.topSpeedKmh ?? null,
+        size: {
+          lengthCm: next.animal.size?.lengthCm ?? prevAnimal.size?.lengthCm ?? null,
+          heightCm: next.animal.size?.heightCm ?? prevAnimal.size?.heightCm ?? null,
+          wingspanCm: next.animal.size?.wingspanCm ?? prevAnimal.size?.wingspanCm ?? null,
+        },
+        geologicalEra: next.animal.geologicalEra ?? prevAnimal.geologicalEra ?? null,
+        depthZone: next.animal.depthZone ?? prevAnimal.depthZone ?? null,
+        heroImage: prevAnimal.heroImage || next.animal.heroImage || null,
+        images: prevAnimal.images.length > 0 ? prevAnimal.images : next.animal.images,
+      };
+      setAnimal(merged);
+      setCachedSpecies(merged);
 
-      // Hydrate with AI fresh
-      const hydrated = await hydrateSpeciesWithAI(current);
-      setAnimal(hydrated);
-      setCachedSpecies(hydrated);
-
-      toastService.success(`Successfully re-enriched profile for "${hydrated.commonName}"`);
+      // AI enrichment is optional — never fail the whole refresh if Groq is unavailable
+      try {
+        const hydrated = await hydrateSpeciesWithAI(merged);
+        const finalAnimal: Animal = {
+          ...hydrated,
+          heroImage: merged.heroImage || hydrated.heroImage || null,
+          images: merged.images.length > 0 ? merged.images : hydrated.images,
+        };
+        setAnimal(finalAnimal);
+        setCachedSpecies(finalAnimal);
+        toastService.success(`Updated record for "${finalAnimal.commonName}"`);
+      } catch {
+        toastService.success(`Refreshed record for "${merged.commonName}"`);
+      }
     } catch (err) {
-      console.error("AI refresh failed", err);
-      reportError(`Failed to re-enrich profile for species ID "${id}"`, err);
+      reportError(`Failed to refresh profile for "${prevAnimal.commonName}"`, err);
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   }
 
-  if (loading && !animal) {
-    return <SpeciesDetailSkeleton />;
+  async function handleOpenExternal(url: string) {
+    try {
+      if ("__TAURI_INTERNALS__" in window) {
+        await openUrl(url);
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
   }
 
-  if (!animal) {
+  if (loading && !animal) return <ProfileSkeleton />;
+
+  if (!animal || !habitat) {
     return (
-      <div className="page-frame">
-        <section className="page-card rounded-[1.75rem] p-6">
-          <h1 className="page-title">Species not found</h1>
-          <p className="page-lede">The requested record is not in the current local index.</p>
-          <Link to="/species" className="primary-button mt-5 inline-flex">
-            Back to directory
-          </Link>
-        </section>
+      <div className="flex flex-col items-center px-6 py-24 text-center">
+        <img src={assetUrl("fossil/fern_imprint")} alt="" className="h-48" />
+        <h1 className="page-title mt-8">No record of this species</h1>
+        <p className="mt-3 max-w-[28rem] text-[var(--ink-secondary)]">It is not in the local index. It may have been deleted, or the link is out of date.</p>
+        <Link to="/species" className="primary-button mt-6">
+          Back to the catalogue
+        </Link>
       </div>
     );
   }
 
+  const name = displayNameOf(animal);
+  const { known, missing } = measuresOf(animal);
+  const continents = knownList(animal.continents);
+  const story = animal.detailedDescription || animal.shortDescription;
+
+  const tabs: [ProfileTab, string][] = [
+    ["overview", "Natural history"],
+    ["measurements", "Measurements"],
+    ["lineage", "Family tree"],
+    ["gallery", gallery.length > 0 ? `Gallery (${gallery.length})` : "Gallery"],
+    ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos"],
+    ["scan", "3D scan"],
+  ];
+
+  const traits: [string, string | null][] = [
+    ["Diet", knownText(animal.diet)],
+    ["Active", knownText(animal.activityPattern)],
+    ["Habitat", knownList(animal.habitat).join(", ") || null],
+    ["Range", continents.join(", ") || null],
+    ["Status", knownText(animal.conservationStatus)],
+    ["Era", knownText(animal.geologicalEra)],
+    ["Depth", knownText(animal.depthZone)],
+  ];
+
   return (
-    <div className="page-frame">
-      <div className="fixed top-[5.5rem] left-8 lg:left-[20.5rem] z-50">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-sm py-1.5 px-3.5 min-h-0 cursor-pointer rounded-full border border-white/12 bg-black/60 backdrop-blur-md text-app-accent hover:text-white hover:border-white/20 transition shadow-lg"
-        >
-          <ChevronLeftIcon className="h-4 w-4" />
-          <span>Go back</span>
-        </button>
-      </div>
-      <SpeciesHero
+    <article>
+      <ProfileHero
         animal={animal}
-        isBookmarked={bookmarks.includes(animal.id)}
-        isFavorite={favorites.includes(animal.id)}
-      />
-
-      <section className="page-card rounded-[1.75rem] p-4 sm:p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 w-full items-center">
-          <Link
-            to={`/ai?species=${encodeURIComponent(animal.commonName)}`}
-            className="ghost-button flex items-center justify-center gap-2 text-center py-2.5 px-3 min-h-0 text-xs sm:text-sm font-medium border border-white/10 bg-white/[0.03] hover:bg-white/10 hover:border-app-accent/40 transition rounded-xl text-app-text cursor-pointer w-full"
-          >
-            <BrainSparkIcon className="h-4 w-4 text-app-accent shrink-0" />
-            <span>Ask AI about species</span>
-          </Link>
-          <Link
-            to={primaryEcosystem ? `/ecosystems/${primaryEcosystem.id}` : `/explorer?continent=${encodeURIComponent(animal.continents[0] ?? "Africa")}`}
-            title={primaryEcosystem ? `Explore ${primaryEcosystem.title} ecosystem` : "Open mapped region"}
-            className="ghost-button flex items-center justify-center gap-2 text-center py-2.5 px-3 min-h-0 text-xs sm:text-sm font-medium border border-white/10 bg-white/[0.03] hover:bg-white/10 hover:border-app-accent/40 transition rounded-xl text-app-text cursor-pointer w-full"
-          >
-            <CompassIcon className="h-4 w-4 text-app-accent shrink-0" />
-            <span>Open mapped region</span>
-          </Link>
-          <button
-            type="button"
-            className="ghost-button flex items-center justify-center gap-2 text-center py-2.5 px-3 min-h-0 text-xs sm:text-sm font-medium border border-white/10 bg-white/[0.03] hover:bg-white/10 hover:border-app-accent/40 transition rounded-xl text-app-text cursor-pointer w-full"
-            onClick={() => setFavorites(toggleFavorite(animal.id))}
-          >
-            {favorites.includes(animal.id) ? (
-              <>
-                <HeartSolidIcon className="h-4 w-4 text-app-accent shrink-0" />
-                <span>Remove favorite</span>
-              </>
-            ) : (
-              <>
-                <HeartIcon className="h-4 w-4 text-app-accent shrink-0" />
-                <span>Add favorite</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            className="ghost-button flex items-center justify-center gap-2 text-center py-2.5 px-3 min-h-0 text-xs sm:text-sm font-medium border border-white/10 bg-white/[0.03] hover:bg-white/10 hover:border-app-accent/40 transition rounded-xl text-app-text cursor-pointer w-full"
-            onClick={() => setBookmarks(toggleBookmark(animal.id))}
-          >
-            {bookmarks.includes(animal.id) ? (
-              <>
-                <BookmarkSolidIcon className="h-4 w-4 text-app-accent shrink-0" />
-                <span>Remove bookmark</span>
-              </>
-            ) : (
-              <>
-                <BookmarkIcon className="h-4 w-4 text-app-accent shrink-0" />
-                <span>Add bookmark</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            className="ghost-button flex items-center justify-center gap-2 text-center py-2.5 px-3 min-h-0 text-xs sm:text-sm font-medium border border-white/10 bg-white/[0.03] hover:bg-white/10 hover:border-app-accent/40 transition rounded-xl text-app-text cursor-pointer w-full"
-            onClick={() => setIsFolderModalOpen(true)}
-          >
-            <FolderIcon className="h-4 w-4 text-app-accent shrink-0" />
-            <span>Add to collection</span>
-          </button>
+        habitat={habitat.ecosystem}
+        habitatConfirmed={habitat.confirmed}
+        favorite={favorites.includes(animal.id)}
+        bookmarked={bookmarks.includes(animal.id)}
+        onAddToFolder={() => setIsFolderModalOpen(true)}
+      >
+        <div role="tablist" aria-label="Profile sections" className="no-scrollbar flex gap-x-7 overflow-x-auto">
+          {tabs.map(([key, label]) => (
+            <button key={key} type="button" role="tab" id={`tab-${key}`} aria-controls="profile-panel" aria-selected={activeTab === key} onClick={() => setActiveTab(key)} className="ground-tab">
+              {label}
+            </button>
+          ))}
         </div>
-      </section>
-
-      <AddToFolderModal
-        animal={animal}
-        isOpen={isFolderModalOpen}
-        onClose={() => setIsFolderModalOpen(false)}
-      />
-
-      <FactGrid animal={animal} />
-
-      <section className="grid gap-4 xl:grid-cols-[minmax(18rem,0.88fr)_minmax(0,1.12fr)]">
-        <ClassificationTree
-          animal={animal}
-          onRefresh={() => handleRefreshSection("taxonomy")}
-          isRefreshing={refreshingSection === "taxonomy"}
-        />
-        <div className="grid gap-4">
-          <div className="page-card rounded-[1.5rem] p-5">
-            <div className="flex items-center justify-between border-b border-white/8 pb-3 mb-4">
-              <h2 className="page-section-title flex items-center gap-2 mb-0">
-                <EyeIcon className="h-5 w-5 text-app-accent" />
-                <span>Overview</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => handleRefreshSection("overview")}
-                disabled={refreshingSection === "overview"}
-                title="Search / re-enrich overview details"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-app-soft hover:text-app-accent hover:bg-white/5 transition cursor-pointer border border-white/5 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshingSection === "overview" ? "animate-spin text-app-accent" : ""}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-            {animal.partial ? (
-              <div className="space-y-2 mt-4">
-                <div className="h-4 bg-white/5 animate-pulse rounded w-full" />
-                <div className="h-4 bg-white/5 animate-pulse rounded w-11/12" />
-                <div className="h-4 bg-white/5 animate-pulse rounded w-3/4" />
-              </div>
-            ) : (
-              <>
-                <p className="mt-2 text-sm leading-7 text-app-muted">{animal.detailedDescription}</p>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {animal.habitat.map((item) => (
-                    <Link key={item} to={`/species?habitat=${encodeURIComponent(item)}`} className="tag-chip interactive-chip">
-                      {item}
-                    </Link>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="page-card rounded-[1.5rem] p-5">
-            <div className="flex items-center justify-between border-b border-white/8 pb-3 mb-4">
-              <h2 className="page-section-title flex items-center gap-2 mb-0">
-                <BinocularsIcon className="h-5 w-5 text-app-accent" />
-                <span>Field Notes</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => handleRefreshSection("facts")}
-                disabled={refreshingSection === "facts"}
-                title="Re-search & refresh cool facts"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-app-soft hover:text-app-accent hover:bg-white/5 transition cursor-pointer border border-white/5 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshingSection === "facts" ? "animate-spin text-app-accent" : ""}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-            {animal.partial ? (
-              <div className="space-y-3 mt-4">
-                <div className="h-10 bg-white/5 animate-pulse rounded-[1.2rem] w-full" />
-                <div className="h-10 bg-white/5 animate-pulse rounded-[1.2rem] w-11/12" />
-              </div>
-            ) : (
-              <ul className="mt-2 grid gap-3 text-sm leading-7 text-app-muted">
-                {animal.coolFacts.map((fact) => (
-                  <li key={fact} className="rounded-[1.2rem] border border-white/7 bg-white/[0.03] px-4 py-3">
-                    {fact}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="warning-banner mt-5">
-              3D modeling is tracked as record metadata only in this MVP. The app exposes whether a model exists, but does not open a non-functional generator flow.
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Reference Gallery Section — collapsible */}
-      <section className="page-card rounded-[1.5rem] p-5">
         <button
           type="button"
-          onClick={toggleGallerySection}
-          className="flex w-full items-center justify-between gap-3 cursor-pointer group"
+          onClick={() => void handleResetAndReenrich()}
+          disabled={refreshing}
+          title="Fetch this record again from GBIF and Wikipedia"
+          className="inline-flex cursor-pointer items-center gap-2 py-3 text-[0.84rem] text-[#F2F0E6]/65 hover:text-white disabled:opacity-60"
         >
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-app-accent/30 bg-app-accent/10">
-              <ImageIcon className="h-4.5 w-4.5 text-app-accent" />
-            </div>
-            <div className="text-left">
-              <span className="text-sm font-semibold text-white group-hover:text-app-accent transition">
-                Reference Gallery
-              </span>
-              <p className="text-xs text-app-muted mt-0.5">
-                {showGallerySection
-                  ? "High quality reference photos and open biodiversity media"
-                  : "Click to expand and view reference photos for this species"}
-              </p>
-            </div>
-          </div>
-          <div className={`flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5 text-app-soft transition-transform duration-300 ${
-            showGallerySection ? "rotate-180" : ""
-          }`}>
-            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
-            </svg>
-          </div>
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing" : "Refresh record"}
         </button>
+      </ProfileHero>
 
-        {showGallerySection && (
-          <div className="mt-5 border-t border-white/8 pt-5">
-            <div className="flex justify-end mb-4">
-              <button
-                type="button"
-                onClick={() => handleRefreshSection("gallery")}
-                disabled={refreshingSection === "gallery"}
-                title="Re-search open-license reference media"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-app-soft hover:text-app-accent hover:bg-white/5 transition cursor-pointer border border-white/5 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshingSection === "gallery" ? "animate-spin text-app-accent" : ""}`} />
-                <span>Refresh Gallery</span>
-              </button>
-            </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {gallery.length > 0
-                ? gallery.map((asset, index) => (
-                  <a
-                    key={`${asset.source}-${index}`}
-                    href={asset.sourceUrl ?? asset.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="interactive-card group overflow-hidden rounded-[1.25rem] border border-white/8 bg-black/15 flex flex-col h-[15rem]"
-                  >
-                    <img src={asset.thumbnailUrl ?? asset.url} alt={asset.alt} className="h-[10.5rem] w-full object-cover transition duration-300" />
-                    <div className="grid gap-1 p-3 flex-1 flex flex-col justify-between min-h-0">
-                      <span className="text-xs uppercase tracking-[0.18em] text-app-accent">{asset.source}</span>
-                      <span className="text-sm text-app-muted truncate" title={asset.attribution ?? "Open biodiversity media"}>
-                        {asset.attribution ?? "Open biodiversity media"}
-                      </span>
-                    </div>
-                  </a>
-                ))
-                : [1, 2, 3, 4, 5, 6].map((entry) => (
-                  <div key={entry} className="placeholder-media flex items-end rounded-[1.25rem] p-4 h-[15rem]">
-                    <span className="text-sm text-app-text">Media will resolve when open-license sources are available for this record.</span>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Natural History Videos Section */}
-      <section className="page-card rounded-[1.5rem] p-5">
-        <button
-          type="button"
-          onClick={toggleVideosSection}
-          className="flex w-full items-center justify-between gap-3 cursor-pointer group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-app-accent/30 bg-app-accent/10">
-              <PlayIcon className="h-4.5 w-4.5 text-app-accent" />
-            </div>
-            <div className="text-left">
-              <span className="text-sm font-semibold text-white group-hover:text-app-accent transition">
-                Natural History Videos
-              </span>
-              <p className="text-xs text-app-muted mt-0.5">
-                {showVideosSection
-                  ? "Wildlife documentary video feeds and natural history presentations"
-                  : "Click to expand and view documentary videos about this species"}
-              </p>
-            </div>
-          </div>
-          <div className={`flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5 text-app-soft transition-transform duration-300 ${
-            showVideosSection ? "rotate-180" : ""
-          }`}>
-            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
-            </svg>
-          </div>
-        </button>
-
-        {showVideosSection && (
-          <div className="mt-5 border-t border-white/8 pt-5">
-            <div className="flex justify-end mb-4">
-              <button
-                type="button"
-                onClick={() => handleRefreshSection("videos")}
-                disabled={refreshingSection === "videos"}
-                title="Re-search natural history video media"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-app-soft hover:text-app-accent hover:bg-white/5 transition cursor-pointer border border-white/5 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshingSection === "videos" ? "animate-spin text-app-accent" : ""}`} />
-                <span>Refresh Videos</span>
-              </button>
-            </div>
-
-            {loadingVideos ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-                <Loader2 className="h-8 w-8 text-app-accent animate-spin" />
-                <span className="text-sm font-medium text-app-soft">Searching natural history documentaries...</span>
-              </div>
-            ) : videos.length > 0 ? (
-              <div className="grid gap-6 lg:grid-cols-[minmax(18rem,0.9fr)_minmax(0,1.10fr)]">
-                {/* Left Column: Text info about the currently selected video */}
-                <div className="flex flex-col justify-between rounded-[1.25rem] border border-white/7 bg-black/15 p-5 min-h-[16rem]">
-                  <div>
-                    <span className="rounded-full border border-app-accent/20 bg-app-accent/6 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-app-accent">
-                      {videos[currentVideoIndex].type}
-                    </span>
-                    <h3 className="mt-3 text-xl font-semibold text-white">{videos[currentVideoIndex].title}</h3>
-                    {(videos[currentVideoIndex].channelName || videos[currentVideoIndex].views !== undefined) && (
-                      <p className="mt-1 text-xs text-app-soft">
-                        {videos[currentVideoIndex].channelName && `Channel: ${videos[currentVideoIndex].channelName}`}
-                        {videos[currentVideoIndex].channelName && videos[currentVideoIndex].views !== undefined && " • "}
-                        {videos[currentVideoIndex].views !== undefined && `${videos[currentVideoIndex].views.toLocaleString()} views`}
-                      </p>
-                    )}
-                    <div className="mt-3 h-[12rem] overflow-y-auto pr-2 text-sm leading-7 text-app-muted custom-scrollbar">
-                      {videos[currentVideoIndex].description || "No description available."}
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between text-xs text-app-soft/80 border-t border-white/5 pt-3">
-                    <span>Video {currentVideoIndex + 1} of {videos.length}</span>
-                  </div>
-                </div>
-
-                {/* Right Column: YouTube Embed Player */}
-                <div className="flex flex-col gap-4">
-                  <div className="relative group overflow-hidden rounded-[1.25rem] border border-white/8 bg-black/35 aspect-video flex flex-col justify-center">
-                    <iframe
-                      key={videos[currentVideoIndex].youtubeId}
-                      src={`https://www.youtube.com/embed/${videos[currentVideoIndex].youtubeId}?autoplay=0&mute=0`}
-                      title={videos[currentVideoIndex].title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      className="w-full h-full border-0"
-                    />
-                    {/* Nav Arrows */}
-                    {videos.length > 1 && (
-                      <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none z-10">
-                        <button
-                          type="button"
-                          onClick={() => setCurrentVideoIndex((prev) => (prev === 0 ? videos.length - 1 : prev - 1))}
-                          className="pointer-events-auto rounded-full bg-black/60 p-2 text-white border border-white/10 hover:bg-black/80 hover:text-app-accent transition cursor-pointer"
-                          title="Previous video"
-                        >
-                          <ChevronLeftIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCurrentVideoIndex((prev) => (prev === videos.length - 1 ? 0 : prev + 1))}
-                          className="pointer-events-auto rounded-full bg-black/60 p-2 text-white border border-white/10 hover:bg-black/80 hover:text-app-accent transition cursor-pointer"
-                          title="Next video"
-                        >
-                          <ChevronRightIcon className="h-4 w-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {/* Dots */}
-                  {videos.length > 1 && (
-                    <div className="flex justify-center gap-1.5 pb-2">
-                      {videos.map((_, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setCurrentVideoIndex(idx)}
-                          className={`h-2 rounded-full transition-all cursor-pointer ${idx === currentVideoIndex ? "w-4 bg-app-accent" : "w-2 bg-white/35"}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                  {/* Action buttons */}
-                  <div className="flex justify-center gap-3 mt-1 text-xs">
-                    <button
-                      type="button"
-                      className="tag-chip interactive-chip cursor-pointer"
-                      onClick={() => {
-                        const url = videos[currentVideoIndex].url;
-                        navigator.clipboard.writeText(url)
-                          .then(() => toastService.success("Video URL copied to clipboard!"))
-                          .catch((err) => console.error("Clipboard copy failed:", err));
-                      }}
-                    >
-                      Copy video link
-                    </button>
-                    <button
-                      type="button"
-                      className="tag-chip interactive-chip cursor-pointer"
-                      onClick={async () => {
-                        const url = videos[currentVideoIndex].url;
-                        try {
-                          await openUrl(url);
-                        } catch (err) {
-                          console.error("Failed to open URL in browser:", err);
-                          window.open(url, "_blank");
-                        }
-                      }}
-                    >
-                      Open in browser
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-[1.25rem] border border-white/7 bg-black/15 p-6 text-center">
-                <PlayIcon className="h-10 w-10 mx-auto text-app-soft/40 mb-3" />
-                <p className="text-sm font-medium text-app-text">No videos available yet</p>
-                <p className="text-sm text-app-muted mt-2 max-w-md mx-auto leading-relaxed">
-                  Add a YouTube Data API key in <Link to="/settings" className="text-app-accent hover:underline">Settings</Link> to search for real wildlife videos about this species. Videos are fetched automatically when the profile is enriched.
+      <div id="profile-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`} key={activeTab} className="reveal-in px-6 pb-20 pt-10 sm:px-10 lg:px-14">
+        {activeTab === "overview" && (
+          <>
+            <div className="grid gap-x-20 gap-y-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+              <div>
+                <p className="max-w-[44rem] whitespace-pre-line font-display text-[1.16rem] leading-[1.78] text-pretty first-letter:float-left first-letter:mr-2 first-letter:pt-1.5 first-letter:text-[4.4rem] first-letter:leading-[0.78] first-letter:text-[var(--accent-primary)]">
+                  {story}
                 </p>
-                {animal.partial && (
-                  <p className="text-xs text-app-soft mt-3">Videos will load after AI enrichment completes.</p>
+                <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.84rem] text-[var(--ink-muted)]">
+                  <span>Compiled from{!animal.sourceUrls?.length && " the local species index"}</span>
+                  {(animal.sourceUrls ?? []).slice(0, 4).map((url) => (
+                    <button key={url} type="button" onClick={() => void handleOpenExternal(url)} className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4 hover:text-[var(--accent-primary)]">
+                      {hostOf(url)} <ArrowUpRight className="h-3 w-3" />
+                    </button>
+                  ))}
+                </p>
+              </div>
+              <div className="grid content-start gap-10">
+                {animal.coolFacts.length > 0 && (
+                  <section>
+                    <h2 className="section-heading">Field notes</h2>
+                    <ul className="mt-5 grid gap-5">
+                      {animal.coolFacts.map((fact) => (
+                        <li key={fact} className="scientific-name border-l-2 border-[var(--accent-primary)] pl-5 text-[1.1rem] leading-snug">
+                          {fact}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {continents.length > 0 && (
+                  <section>
+                    <h2 className="section-heading">Recorded in</h2>
+                    <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
+                      {continents.map((continent) => (
+                        <li key={continent}>
+                          <Link to={`/explorer?continent=${encodeURIComponent(continent)}`} className="text-link !text-[1rem]">
+                            {continent} <ArrowRight className="h-4 w-4" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-[0.82rem] text-[var(--ink-muted)]">Continents come from occurrence records, not a mapped range.</p>
+                  </section>
                 )}
               </div>
+            </div>
+            {similarSpecies.length > 0 && (
+              <section className="mt-20">
+                <h2 className="section-heading mb-8">Close relatives</h2>
+                <div className="specimen-grid">
+                  {similarSpecies.map((relative) => (
+                    <AnimalCard key={relative.id} animal={relative} compact />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {activeTab === "measurements" && (
+          <div className="mx-auto grid max-w-[1200px] gap-16">
+            <ScaleStrip animals={[animal]} title={`${name}, to scale`} />
+            {known.length > 0 && (
+              <dl className="flex flex-wrap justify-center gap-x-16 gap-y-8 text-center">
+                {known.map(({ label, text }) => (
+                  <div key={label} className="flex flex-col-reverse">
+                    <dt className="text-[0.92rem] text-[var(--ink-muted)]">{label}</dt>
+                    <dd className="font-display text-[clamp(2.4rem,4vw,3.6rem)] font-medium leading-[1.15] tabular-nums">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <dl className="mx-auto grid w-full max-w-[40rem] grid-cols-[7rem_1fr] text-[1rem]">
+              {traits.map(([label, value]) =>
+                value ? (
+                  <div key={label} className="contents">
+                    <dt className="border-b border-[var(--border-hairline)] py-3 text-[var(--ink-muted)]">{label}</dt>
+                    <dd className="border-b border-[var(--border-hairline)] py-3 font-medium">{value}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+            {missing.length > 0 && (
+              <p className="mx-auto max-w-[36rem] text-center text-[0.88rem] leading-relaxed text-[var(--ink-muted)]">
+                No {listOut(missing)} is recorded for this species. Biblos leaves gaps open and does not estimate.
+              </p>
             )}
           </div>
         )}
-      </section>
 
-      {/* Similar Species Section */}
-      <section className="page-card rounded-[1.5rem] p-5 md:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/8 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-app-accent/30 bg-app-accent/10">
-              <CompassIcon className="h-4.5 w-4.5 text-app-accent" />
+        {activeTab === "lineage" && (
+          <div className="grid gap-x-16 gap-y-14 lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div>
+              <h2 className="section-heading mb-8">From kingdom to species</h2>
+              <LineageVine animal={animal} />
+              <Link to="/tree" className="text-link mt-10">
+                Open the Tree of Life <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
             <div>
-              <h2 className="page-section-title text-xl font-semibold text-white mb-0">
-                Similar Species
-              </h2>
-              <p className="text-xs text-app-muted mt-0.5">
-                Explore related wildlife sharing taxonomic traits, diet, or habitat
-              </p>
+              <h2 className="section-heading mb-8">Close relatives</h2>
+              <div className="specimen-grid">
+                {similarSpecies.map((relative) => (
+                  <AnimalCard key={relative.id} animal={relative} compact />
+                ))}
+              </div>
             </div>
           </div>
-
-          <div className="flex items-center gap-3">
-            {similarSpecies.length > 0 && (
-              <span className="text-xs font-medium text-app-soft/85">
-                {similarIndex + 1}–{Math.min(similarIndex + 3, similarSpecies.length)} of {similarSpecies.length}
-              </span>
-            )}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handlePrevSimilar}
-                disabled={similarSpecies.length <= 3}
-                className="flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 hover:text-app-accent disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                title="Previous 3 species"
-                aria-label="Previous 3 species"
-              >
-                <ChevronLeftIcon className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleNextSimilar}
-                disabled={similarSpecies.length <= 3}
-                className="flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 hover:text-app-accent disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                title="Next 3 species"
-                aria-label="Next 3 species"
-              >
-                <ChevronRightIcon className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {loadingSimilar ? (
-          <div className="grid gap-4 md:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="rounded-[1.65rem] border border-white/8 bg-white/5 animate-pulse h-[22rem]" />
-            ))}
-          </div>
-        ) : visibleSimilarSpecies.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-3">
-            {visibleSimilarSpecies.map((item) => (
-              <AnimalCard key={item.id} animal={item} />
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-app-muted py-4 text-center">No similar species found.</p>
         )}
-      </section>
 
-      <div className="mt-8 flex flex-col items-center gap-1.5 pb-8 text-center text-xs text-app-soft/80">
-        <p>
-          Clears local description cache, gallery images, and video feeds, then fetches fresh GBIF/AI taxonomy and details.
-        </p>
-        <button
-          type="button"
-          className="text-app-accent hover:text-white underline font-semibold transition cursor-pointer"
-          onClick={() => void handleResetAndReenrich()}
-          disabled={loading}
-        >
-          {loading ? "Re-enriching Profile..." : "Reset & Re-enrich Profile"}
-        </button>
+        {activeTab === "gallery" &&
+          (gallery.length > 0 ? (
+            <div className="gap-x-8 sm:columns-2 lg:columns-3">
+              {gallery.map((asset) => (
+                <figure key={asset.url} className="mb-9 break-inside-avoid">
+                  <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                  <figcaption className="mt-2 text-[0.78rem] leading-snug text-[var(--ink-muted)]">{asset.attribution || asset.source}</figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center py-10 text-center">
+              <img src={assetUrl("engraving/butterfly_wing")} alt="" className="engraving-ink h-40" />
+              <h2 className="section-heading mt-6">No more photographs yet</h2>
+              <p className="mt-3 max-w-[28rem] text-[0.96rem] text-[var(--ink-secondary)]">Only openly licensed photographs are shown, and none beyond the main one were found.</p>
+            </div>
+          ))}
+
+        {activeTab === "videos" && (
+          <ProfileVideos animal={animal} videos={localVideos} loading={loadingVideos} hasKey={hasYtKey} onOpen={(url) => void handleOpenExternal(url)} />
+        )}
+
+        {activeTab === "scan" && (
+          <div className="mx-auto flex max-w-[36rem] flex-col items-center py-8 text-center">
+            <img src={assetUrl("fossil/vertebra")} alt="" className="h-52" />
+            <h2 className="section-heading mt-6">No scan linked yet</h2>
+            <p className="mt-3 text-[0.96rem] leading-relaxed text-[var(--ink-secondary)]">
+              Biblos cannot show 3D models yet. Museums publish open scans of many species, and you can look for this one there.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {(
+                [
+                  ["MorphoSource", `https://www.morphosource.org/catalog/media?q=${encodeURIComponent(binomialOf(animal))}`],
+                  ["Sketchfab", `https://sketchfab.com/search?q=${encodeURIComponent(binomialOf(animal))}&type=models`],
+                ] as const
+              ).map(([label, url]) => (
+                <button key={label} type="button" onClick={() => void handleOpenExternal(url)} className="ghost-button">
+                  Search {label} <ArrowUpRight className="h-4 w-4" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+
+      <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
+    </article>
   );
 }

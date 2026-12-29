@@ -1,187 +1,226 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  AmphibianIcon,
-  BinocularsIcon,
-  BirdIcon,
-  BranchIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  DotSpeciesIcon,
-  FamilyIcon,
-  FungiIcon,
-  LeafIcon,
-  MammalIcon,
-  MarineIcon,
-  MicrobeIcon,
-  ReptileIcon,
-  TreeLogoIcon,
-} from "../components/icons";
-import { collectExpandableNodeIds, speciesForTreeNode, treeOfLife, type TreeNode } from "../data/treeOfLife";
-import { PageHeader } from "../components/PageHeader";
+import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
+import { GroupImage } from "../components/living/GroupImage";
+import { LineageFrame } from "../components/living/LineageFrame";
+import { TreeCanvas } from "../components/TreeCanvas";
+import { collectExpandableNodeIds, findNodePath, findTreeNode, treeOfLife, type TreeNode } from "../data/treeOfLife";
+import { searchTreeNodes, type TreeLayoutMode } from "../utils/treeLayout";
+import { shapeOfNode } from "../utils/treeLineage";
 
-function nodeIcon(node: TreeNode) {
-  const className = "h-4 w-4";
-  switch (node.icon) {
-    case "life":
-      return <TreeLogoIcon className={className} />;
-    case "microbe":
-    case "archaea":
-      return <MicrobeIcon className={className} />;
-    case "leaf":
-      return <LeafIcon className={className} />;
-    case "fungi":
-      return <FungiIcon className={className} />;
-    case "animal":
-    case "mammal":
-      return <MammalIcon className={className} />;
-    case "bird":
-      return <BirdIcon className={className} />;
-    case "reptile":
-      return <ReptileIcon className={className} />;
-    case "amphibian":
-      return <AmphibianIcon className={className} />;
-    case "marine":
-      return <MarineIcon className={className} />;
-    case "family":
-      return <FamilyIcon className={className} />;
-    case "genus":
-      return <BranchIcon className={className} />;
-    case "species":
-      return <DotSpeciesIcon className={className} />;
-    case "invertebrate":
-      return <BinocularsIcon className={className} />;
-    case "chordate":
-      return <BranchIcon className={className} />;
-    default:
-      return <BranchIcon className={className} />;
-  }
+type View = TreeLayoutMode | "outline";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "cladogram", label: "Tree" },
+  { id: "radial", label: "Rings" },
+  { id: "outline", label: "Outline" },
+];
+
+const VIEW_KEY = "biblos.tree-of-life.view";
+const START_OPEN = ["life", "eukaryota", "metazoa", "chordata"];
+
+function storedView(): View {
+  const saved = window.localStorage.getItem(VIEW_KEY);
+  return VIEWS.some((view) => view.id === saved) ? (saved as View) : "cladogram";
 }
 
-function TreeRow({
-  node,
-  expandedIds,
-  onExpand,
-}: {
+type OutlineProps = {
   node: TreeNode;
   expandedIds: Set<string>;
-  onExpand: (id: string) => void;
-}) {
-  const hasChildren = (node.children?.length ?? 0) > 0;
-  const isExpanded = expandedIds.has(node.id);
-  const matches = speciesForTreeNode(node).length;
+  selectedId: string | null;
+  onToggle: (id: string) => void;
+  onSelect: (id: string) => void;
+};
+
+function OutlineBranch({ node, expandedIds, selectedId, onToggle, onSelect }: OutlineProps) {
+  const children = node.children ?? [];
+  const open = expandedIds.has(node.id);
+  const shape = shapeOfNode(node);
 
   return (
-    <div className="grid gap-3">
-      <div
-        className="tree-card grid gap-3 rounded-[1.15rem] border border-white/8 bg-white/[0.02] px-3 py-3 transition hover:border-app-accent/20 hover:bg-white/[0.03] lg:grid-cols-[minmax(0,1fr)_auto]"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/20 text-app-accent">{nodeIcon(node)}</span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-sm font-semibold text-app-text">{node.label}</p>
-              <span className="text-[0.68rem] uppercase tracking-[0.18em] text-app-soft">{node.rank}</span>
-              {matches > 0 ? <span className="tag-chip">{matches} species</span> : null}
-            </div>
-            <p className="mt-1 text-sm leading-6 text-app-muted">{node.description}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {hasChildren ? (
-            <button
-              type="button"
-              className="ghost-button min-h-10 px-4 text-sm cursor-pointer select-none"
-              onClick={(e) => {
-                e.stopPropagation();
-                onExpand(node.id);
-              }}
-            >
-              {isExpanded ? <ChevronDownIcon className="h-4 w-4" /> : <ChevronRightIcon className="h-4 w-4" />}
-              Expand
-            </button>
-          ) : null}
-          <Link
-            to={`/life-class/${node.id}`}
-            className="primary-button min-h-10 px-4 text-sm cursor-pointer select-none"
-          >
-            <BinocularsIcon className="h-4 w-4" />
-            Explore
-          </Link>
-        </div>
+    <li>
+      <div className={`flex items-center gap-4 py-2 ${selectedId === node.id ? "is-selected" : ""}`}>
+        <button
+          type="button"
+          disabled={children.length === 0}
+          onClick={() => onToggle(node.id)}
+          aria-expanded={children.length > 0 ? open : undefined}
+          aria-label={`${open ? "Fold" : "Unfold"} ${node.label}`}
+          className="quiet-button shrink-0 disabled:invisible"
+        >
+          <ChevronRight className={`h-4 w-4 transition-transform ${open ? "rotate-90" : ""}`} />
+        </button>
+        <button type="button" onClick={() => onSelect(node.id)} className="group flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left">
+          <LineageFrame shape={shape} className="h-12 w-[3.75rem] shrink-0">
+            <GroupImage node={node} shape={shape} size="thumbnailUrl" />
+          </LineageFrame>
+          <span className="min-w-0">
+            <span className={`font-display text-[1.14rem] font-medium group-hover:text-[var(--accent-primary)] ${selectedId === node.id ? "text-[var(--accent-primary)]" : ""}`}>{node.label}</span>
+            <span className="ml-3 text-[0.82rem] text-[var(--ink-muted)]">{node.rank}</span>
+            <span className="line-clamp-1 text-[0.88rem] text-[var(--ink-secondary)]">{node.description}</span>
+          </span>
+        </button>
       </div>
-
-      {hasChildren && isExpanded ? (
-        <div className="grid gap-3 pl-4 border-l border-white/10 ml-[1.125rem] relative">
-          {node.children?.map((child) => (
-            <TreeRow
-              key={child.id}
-              node={child}
-              expandedIds={expandedIds}
-              onExpand={onExpand}
-            />
+      {open && children.length > 0 && (
+        <ul className="ml-[1.05rem] border-l-2 border-[var(--accent-eucalyptus)] pl-5">
+          {children.map((child) => (
+            <OutlineBranch key={child.id} node={child} expandedIds={expandedIds} selectedId={selectedId} onToggle={onToggle} onSelect={onSelect} />
           ))}
-        </div>
-      ) : null}
-    </div>
+        </ul>
+      )}
+    </li>
   );
 }
 
 export default function TreeOfLife() {
-  const initialExpanded = useMemo(() => new Set(["life", "eukaryota", "metazoa", "chordata"]), []);
-  const [expandedIds, setExpandedIds] = useState(initialExpanded);
+  const [expandedIds, setExpandedIds] = useState(() => new Set(START_OPEN));
+  const [selectedId, setSelectedId] = useState<string | null>("metazoa");
+  const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const [query, setQuery] = useState("");
+  const [showImages, setShowImages] = useState(true);
+  const [showRanks, setShowRanks] = useState(false);
+  const [highlightLineage, setHighlightLineage] = useState(true);
+  const [view, setView] = useState<View>(storedView);
 
   const expandableIds = useMemo(() => collectExpandableNodeIds(treeOfLife), []);
+  const results = useMemo(() => searchTreeNodes(treeOfLife, query).slice(0, 7), [query]);
+  const selected = selectedId ? findTreeNode(treeOfLife, selectedId) : null;
+  const allOpen = expandedIds.size >= expandableIds.length;
 
-  function toggleExpand(id: string) {
+  const changeView = (next: View) => {
+    setView(next);
+    window.localStorage.setItem(VIEW_KEY, next);
+  };
+
+  const toggle = useCallback((id: string) => {
     setExpandedIds((current) => {
       const next = new Set(current);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (!next.delete(id)) next.add(id);
       return next;
     });
-  }
+  }, []);
+
+  const goTo = useCallback((id: string) => {
+    const path = findNodePath(treeOfLife, id) ?? [];
+    setExpandedIds((current) => new Set([...current, ...path.slice(0, -1).map((step) => step.id)]));
+    setSelectedId(id);
+    setFocusRequest({ id, nonce: Date.now() });
+    setQuery("");
+  }, []);
+
+  const displayOptions: [string, boolean, (next: boolean) => void][] = [
+    ["Photographs", showImages, setShowImages],
+    ["Rank names", showRanks, setShowRanks],
+    ["Light up the lineage", highlightLineage, setHighlightLineage],
+  ];
 
   return (
-    <div className="page-frame">
-      <PageHeader
-        title="Tree of Life"
-        description={
-          <>
-            <strong className="text-app-text">Expand</strong> opens deeper taxonomy under a branch, while <strong className="text-app-text">Explore</strong> opens a dedicated Life Class page for that branch.
-          </>
-        }
-        storageKey="tree-of-life"
-        actions={
-          <div className="flex flex-wrap gap-3">
-            <button type="button" className="ghost-button text-sm cursor-pointer select-none" onClick={() => setExpandedIds(new Set(expandableIds))}>
-              Expand all
-            </button>
-            <button type="button" className="ghost-button text-sm cursor-pointer select-none" onClick={() => setExpandedIds(new Set(["life"]))}>
-              Collapse all
-            </button>
-          </div>
-        }
-      />
-
-      <section className="grid gap-4">
-        <div className="page-card rounded-[1.7rem] p-4 md:p-5">
-          <div className="mb-4 rounded-[1.2rem] border border-white/8 bg-white/[0.03] p-4 text-sm leading-7 text-app-muted">
-            Use <strong className="text-app-text">Expand</strong> to reveal lower categories under a node. Use <strong className="text-app-text">Explore</strong> to open its Life Class page with context, species, stats, and distribution.
-          </div>
-          <div className="grid gap-3">
-            <TreeRow
-              node={treeOfLife}
-              expandedIds={expandedIds}
-              onExpand={toggleExpand}
-            />
-          </div>
+    <div className="tree-page relative h-full min-h-[38rem] overflow-hidden">
+      {view === "outline" ? (
+        <div className="absolute inset-0 overflow-y-auto pb-16 pl-6 pr-6 pt-7 sm:pl-10 lg:pl-[27rem] lg:pr-14">
+          <ul className="max-w-[56rem]">
+            <OutlineBranch node={treeOfLife} expandedIds={expandedIds} selectedId={selectedId} onToggle={toggle} onSelect={setSelectedId} />
+          </ul>
         </div>
-      </section>
+      ) : (
+        <TreeCanvas
+          root={treeOfLife}
+          expandedIds={expandedIds}
+          selectedId={selectedId}
+          layoutMode={view}
+          showImages={showImages}
+          showRanks={showRanks}
+          highlightLineage={highlightLineage}
+          focusRequest={focusRequest}
+          onSelect={setSelectedId}
+          onToggle={toggle}
+        />
+      )}
+
+      <div className={`pointer-events-none absolute left-0 top-0 z-20 w-full max-w-[24rem] px-6 pt-6 sm:px-10 lg:pl-14 lg:pr-0 ${view === "outline" ? "max-lg:hidden" : ""}`}>
+        <div className="pointer-events-auto">
+          <h1 className="tree-label font-display text-[clamp(2.4rem,4vw,3.8rem)] font-medium leading-[0.96] tracking-[-0.028em]">Tree of Life</h1>
+
+          <div className="relative mt-4">
+            <label className="flex items-center gap-2.5 border-b border-[var(--border-strong)] bg-[var(--bg-canvas)] pb-1.5 focus-within:border-[var(--accent-primary)]">
+              <Search className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
+              <span className="sr-only">Find a branch</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && results[0]) goTo(results[0].id);
+                  if (event.key === "Escape") setQuery("");
+                }}
+                placeholder="Find a branch, like Felidae"
+                className="w-full bg-transparent text-[0.94rem] placeholder:text-[var(--ink-muted)]"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="cursor-pointer text-[var(--ink-muted)]">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </label>
+            {query.trim() && (
+              <ul className="absolute inset-x-0 top-full z-30 mt-2 rounded-lg bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-panel)] ring-1 ring-[var(--border-strong)]">
+                {results.map((match) => (
+                  <li key={match.id}>
+                    <button type="button" onClick={() => goTo(match.id)} className="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-[var(--bg-surface-muted)]">
+                      <span className="font-semibold">{match.label}</span>
+                      <span className="text-[0.8rem] text-[var(--ink-muted)]">{match.rank}</span>
+                    </button>
+                  </li>
+                ))}
+                {results.length === 0 && <li className="px-3 py-2 text-[0.9rem] text-[var(--ink-muted)]">No branch by that name.</li>}
+              </ul>
+            )}
+          </div>
+
+          {selected && (
+            <section key={selected.id} aria-label="Selected branch" className="reveal-in mt-6 max-w-[19rem]">
+              <h2 className="tree-label font-display text-[1.7rem] font-medium leading-tight">
+                {selected.label}
+                <span className="ml-3 text-[0.9rem] text-[var(--ink-muted)]">{selected.rank}</span>
+              </h2>
+              <p className="tree-label mt-2 line-clamp-4 text-[0.92rem] leading-relaxed text-[var(--ink-secondary)]">{selected.description}</p>
+              <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+                <Link to={`/life-class/${selected.id}`} className="text-link tree-label">
+                  Meet {selected.label} <ArrowRight className="h-4 w-4" />
+                </Link>
+                {(selected.children?.length ?? 0) > 0 && (
+                  <button type="button" onClick={() => toggle(selected.id)} className="tree-label cursor-pointer text-[0.9rem] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]">
+                    {expandedIds.has(selected.id) ? "Fold" : "Unfold"}
+                  </button>
+                )}
+              </p>
+            </section>
+          )}
+        </div>
+      </div>
+
+      <div
+        className={`absolute z-20 flex flex-wrap items-center gap-x-6 gap-y-1 text-[0.88rem] ${
+          view === "cladogram" ? "bottom-[1.35rem] right-40 text-[#F2F0E6]" : "bottom-4 left-6 rounded-md bg-[var(--bg-canvas)] px-2 py-1 sm:left-10 lg:left-12"
+        }`}
+      >
+        <div role="group" aria-label="View" className="flex gap-x-4">
+          {VIEWS.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => changeView(id)} className={`cursor-pointer border-b-2 pb-0.5 ${view === id ? "border-[var(--accent-primary)] font-bold" : "border-transparent opacity-70 hover:opacity-100"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setExpandedIds(new Set(allOpen ? START_OPEN : expandableIds))} className="cursor-pointer opacity-80 hover:opacity-100">
+          {allOpen ? "Fold back" : "Unfold everything"}
+        </button>
+        {view !== "outline" &&
+          displayOptions.map(([label, checked, set]) => (
+            <label key={label} className="flex cursor-pointer items-center gap-1.5 opacity-80 hover:opacity-100">
+              <input type="checkbox" checked={checked} onChange={(event) => set(event.target.checked)} className="accent-[var(--accent-primary)]" />
+              {label}
+            </label>
+          ))}
+      </div>
     </div>
   );
 }

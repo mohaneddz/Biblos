@@ -7,6 +7,7 @@ import type {
   SearchResponse,
 } from "../types/speciesStore";
 import { reportError } from "./errorReporter";
+import { fetchWithRetry } from "./httpClient";
 import {
   inferKingdomFromHit,
   inferPhylumFromHit,
@@ -28,23 +29,56 @@ const GBIF_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 type GbifCacheEntry = { hits: SpeciesSearchHit[]; ts: number };
 
+const GBIF_BACKBONE_DATASET_KEY = "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c";
+const ACCEPTABLE_SPECIES_RANKS = new Set([
+  "SPECIES",
+  "SUBSPECIES",
+  "VARIETY",
+  "FORM",
+  "INFRASPECIFIC_NAME",
+  "",
+]);
+
+type GbifMatchResponse = {
+  usageKey?: number;
+  scientificName?: string;
+  canonicalName?: string;
+  vernacularName?: string;
+  rank?: string;
+  kingdom?: string;
+  phylum?: string;
+  class?: string;
+  order?: string;
+  family?: string;
+  genus?: string;
+  matchType?: string;
+};
+
+function hasSessionStorage(): boolean {
+  return typeof sessionStorage !== "undefined";
+}
+
 function staleWhileRevalidate(
   key: string,
   fetcher: () => Promise<SpeciesSearchHit[]>,
   onResult: (hits: SpeciesSearchHit[]) => void,
 ) {
   try {
-    const raw = sessionStorage.getItem(GBIF_CACHE_PREFIX + key);
-    if (raw) {
-      const entry = JSON.parse(raw) as GbifCacheEntry;
-      onResult(entry.hits); // serve stale immediately
-      if (Date.now() - entry.ts < GBIF_CACHE_TTL_MS) return; // still fresh — skip revalidation
+    if (hasSessionStorage()) {
+      const raw = sessionStorage.getItem(GBIF_CACHE_PREFIX + key);
+      if (raw) {
+        const entry = JSON.parse(raw) as GbifCacheEntry;
+        onResult(entry.hits); // serve stale immediately
+        if (Date.now() - entry.ts < GBIF_CACHE_TTL_MS) return; // still fresh — skip revalidation
+      }
     }
   } catch { /* ignore */ }
 
   fetcher().then((hits) => {
     try {
-      sessionStorage.setItem(GBIF_CACHE_PREFIX + key, JSON.stringify({ hits, ts: Date.now() }));
+      if (hasSessionStorage()) {
+        sessionStorage.setItem(GBIF_CACHE_PREFIX + key, JSON.stringify({ hits, ts: Date.now() }));
+      }
     } catch { /* quota exceeded */ }
     onResult(hits);
   }).catch(() => { /* network error — stale served */ });
@@ -95,9 +129,9 @@ export function preferredCommonName(item: GbifSearchItem): string | null {
 }
 
 export function toSearchHitFromGbif(item: GbifSearchItem, index = 0, query = ""): SpeciesSearchHit | null {
-  const gbifTaxonKey = item.acceptedTaxonKey ?? item.taxonKey ?? item.key;
+  const gbifTaxonKey = item.acceptedTaxonKey ?? item.acceptedKey ?? item.taxonKey ?? item.nubKey ?? item.key;
   const scientificName = item.scientificName?.trim();
-  if (!gbifTaxonKey || !scientificName) {
+  if (!gbifTaxonKey || gbifTaxonKey <= 1 || !scientificName) {
     return null;
   }
 
@@ -110,8 +144,7 @@ export function toSearchHitFromGbif(item: GbifSearchItem, index = 0, query = "")
   // CLASS, PHYLUM, KINGDOM records which look like duplicate species in the UI.
   // We only want SPECIES and SUBSPECIES (or VARIETY/FORM for edge cases).
   const rank = (item.rank ?? "").toUpperCase();
-  const ACCEPTABLE_RANKS = new Set(["SPECIES", "SUBSPECIES", "VARIETY", "FORM", "INFRASPECIFIC_NAME", ""]);
-  if (rank && !ACCEPTABLE_RANKS.has(rank)) {
+  if (rank && !ACCEPTABLE_SPECIES_RANKS.has(rank)) {
     return null;
   }
 
@@ -259,51 +292,76 @@ export function dedupeSearchHits(hits: SpeciesSearchHit[], query = "") {
   return filtered.sort((a, b) => b.score - a.score || a.canonical_name.localeCompare(b.canonical_name));
 }
 
+/**
+ * Validates that a GBIF `/v1/species/match` response resolved to an actual
+ * species-level Animalia taxon — rejecting `matchType=NONE`, `matchType=HIGHERRANK`
+ * (e.g. Kingdom Animalia `usageKey=1` returned for unknown names), and higher ranks.
+ */
+export function isValidGbifSpeciesMatch(data: GbifMatchResponse | null | undefined): boolean {
+  if (!data || !data.usageKey || data.usageKey <= 1) return false;
+  const matchType = (data.matchType ?? "").toUpperCase();
+  if (matchType === "NONE" || matchType === "HIGHERRANK") return false;
+  if (data.kingdom && data.kingdom.toLowerCase() !== "animalia") return false;
+  const rank = (data.rank ?? "").toUpperCase();
+  if (rank && !ACCEPTABLE_SPECIES_RANKS.has(rank)) return false;
+  return true;
+}
+
+function buildSearchHitFromGbifMatch(
+  data: GbifMatchResponse,
+  scientificName: string,
+  commonName: string,
+  query = "",
+): SpeciesSearchHit {
+  const usageKey = data.usageKey!;
+  const q = query.trim().toLowerCase();
+  const cName = (commonName || data.vernacularName || "").toLowerCase();
+  const sName = (data.canonicalName || scientificName || "").toLowerCase();
+  let score = 1500;
+  if (q) {
+    if (cName === q) score = 3000;
+    else if (cName.startsWith(q) || cName.split(" ").some((w) => w.startsWith(q))) score = 2500;
+    else if (cName.includes(q) || sName.includes(q)) score = 1500;
+    else score = 200;
+  }
+
+  return {
+    id: `gbif-${usageKey}`,
+    gbif_taxon_key: usageKey,
+    scientific_name: data.scientificName || data.canonicalName || scientificName,
+    canonical_name: data.canonicalName || data.scientificName || scientificName,
+    common_name: commonName || data.vernacularName || null,
+    aliases: [],
+    inat_taxon_id: undefined,
+    popularity_score: 0,
+    rank: data.rank || "SPECIES",
+    kingdom: data.kingdom || null,
+    phylum: data.phylum || null,
+    class_name: data.class || null,
+    order_name: data.order || null,
+    family: data.family || null,
+    genus: data.genus || null,
+    source: "GBIF",
+    updated_at: new Date().toISOString(),
+    score,
+    match_reason: "gbif_common_name",
+    is_live_fallback: true,
+  };
+}
+
 export async function fetchGbifMatch(scientificName: string, commonName: string, query = ""): Promise<SpeciesSearchHit | null> {
   try {
-    const response = await fetch(
-      `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientificName)}&kingdom=Animalia`
+    const response = await fetchWithRetry(
+      `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientificName)}&kingdom=Animalia`,
     );
     if (!response.ok) {
       return null;
     }
-    const data = await response.json();
-    if (data.usageKey && data.kingdom?.toLowerCase() === "animalia") {
-      // Score the hit based on how well the common name actually matches the query.
-      const q = query.trim().toLowerCase();
-      const cName = (commonName || data.vernacularName || "").toLowerCase();
-      const sName = (data.canonicalName || scientificName || "").toLowerCase();
-      let score = 1500; // default: strong signal but not overwhelming
-      if (q) {
-        if (cName === q) score = 3000;
-        else if (cName.startsWith(q) || cName.split(" ").some((w: string) => w.startsWith(q))) score = 2500;
-        else if (cName.includes(q) || sName.includes(q)) score = 1500;
-        else score = 200; // unrelated to the query
-      }
-
-      return {
-        id: `gbif-${data.usageKey}`,
-        gbif_taxon_key: data.usageKey,
-        scientific_name: data.scientificName || data.canonicalName,
-        canonical_name: data.canonicalName || data.scientificName,
-        common_name: commonName || data.vernacularName || null,
-        aliases: [],
-        inat_taxon_id: undefined,
-        popularity_score: 0,
-        rank: data.rank || "SPECIES",
-        kingdom: data.kingdom || null,
-        phylum: data.phylum || null,
-        class_name: data.class || null,
-        order_name: data.order || null,
-        family: data.family || null,
-        genus: data.genus || null,
-        source: "GBIF",
-        updated_at: new Date().toISOString(),
-        score,
-        match_reason: "gbif_common_name",
-        is_live_fallback: true,
-      };
+    const data = (await response.json()) as GbifMatchResponse;
+    if (!isValidGbifSpeciesMatch(data)) {
+      return null;
     }
+    return buildSearchHitFromGbifMatch(data, scientificName, commonName, query);
   } catch (err) {
     reportError(`GBIF match failed for ${scientificName}`, err);
   }
@@ -311,20 +369,19 @@ export async function fetchGbifMatch(scientificName: string, commonName: string,
 }
 
 /**
- * Strict variant of fetchGbifMatch: returns null when GBIF reports matchType=NONE.
- * Used when validating AI or iNat candidates — we only accept confirmed matches.
+ * Strict variant of fetchGbifMatch: returns null when GBIF reports matchType=NONE
+ * or HIGHERRANK (single HTTP request — no duplicate lookup).
+ * Used when validating iNat candidates — we only accept confirmed species matches.
  */
 export async function fetchGbifMatchStrict(scientificName: string, commonName: string, query = ""): Promise<SpeciesSearchHit | null> {
   try {
-    const response = await fetch(
-      `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientificName)}&kingdom=Animalia`
+    const response = await fetchWithRetry(
+      `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientificName)}&kingdom=Animalia`,
     );
     if (!response.ok) return null;
-    const data = await response.json();
-    // Reject unresolved matches
-    if (!data.usageKey || data.matchType === "NONE") return null;
-    if (data.kingdom && data.kingdom.toLowerCase() !== "animalia") return null;
-    return fetchGbifMatch(scientificName, commonName, query);
+    const data = (await response.json()) as GbifMatchResponse;
+    if (!isValidGbifSpeciesMatch(data)) return null;
+    return buildSearchHitFromGbifMatch(data, scientificName, commonName, query);
   } catch {
     return null;
   }
@@ -343,8 +400,8 @@ export async function fetchGbifSuggest(
   staleWhileRevalidate(
     cacheKey,
     async () => {
-      const url = `https://api.gbif.org/v1/species/suggest?q=${encodeURIComponent(query)}&datasetKey=d7dddbf4-2cf0-4f39-9b2a-bb099caae36c&rank=SPECIES&limit=${limit}`;
-      const resp = await fetch(url);
+      const url = `https://api.gbif.org/v1/species/suggest?q=${encodeURIComponent(query)}&datasetKey=${GBIF_BACKBONE_DATASET_KEY}&rank=SPECIES&limit=${limit}`;
+      const resp = await fetchWithRetry(url);
       if (!resp.ok) return [];
       const items: GbifSearchItem[] = await resp.json();
       return items
@@ -356,11 +413,11 @@ export async function fetchGbifSuggest(
 }
 
 export async function fetchGbifSearch(query: string, limit: number): Promise<SearchResponse> {
-  // GBIF search runs without AI pre-seeding — results come from GBIF only.
+  // GBIF search runs without AI pre-seeding — results come from GBIF Backbone Animalia only.
   // AI is only used downstream for profile enrichment, never for candidate generation.
-  const gbifSearchPromise = fetch(
-    `https://api.gbif.org/v1/species/search?q=${encodeURIComponent(query)}&datasetKey=d7dddbf4-2cf0-4f39-9b2a-bb099caae36c&kingdom=Animalia&status=ACCEPTED&limit=${limit}`,
-  ).then(r => {
+  const gbifSearchPromise = fetchWithRetry(
+    `https://api.gbif.org/v1/species/search?q=${encodeURIComponent(query)}&datasetKey=${GBIF_BACKBONE_DATASET_KEY}&highertaxon_key=1&status=ACCEPTED&limit=${limit}`,
+  ).then((r) => {
     if (!r.ok) throw new Error(`Status ${r.status}`);
     return r.json() as Promise<GbifSearchPayload>;
   }).catch((err) => {
@@ -384,7 +441,7 @@ export async function fetchGbifSearch(query: string, limit: number): Promise<Sea
 }
 
 export async function fetchGbifSpeciesDetails(taxonKey: number): Promise<GbifSpeciesDetails> {
-  const response = await fetch(`https://api.gbif.org/v1/species/${taxonKey}`);
+  const response = await fetchWithRetry(`https://api.gbif.org/v1/species/${taxonKey}`);
   if (!response.ok) {
     const err = new Error(`GBIF species lookup failed with status ${response.status}`);
     reportError(`Failed to fetch species details for taxon key ${taxonKey}`, err);
@@ -477,7 +534,7 @@ export function buildSpeciesFromGbifDetails(id: string, details: GbifSpeciesDeta
     images: cached?.images ?? [],
     heroImage: cached?.heroImage ?? null,
     has3DModel: cached?.has3DModel ?? false,
-    sourceUrls: [`https://www.gbif.org/species/${details.taxonKey ?? Number(id.replace(/^gbif-/, ""))}`],
+    sourceUrls: [`https://www.gbif.org/species/${details.taxonKey ?? details.key ?? details.nubKey ?? Number(id.replace(/^gbif-/, ""))}`],
     lastFetchedAt: new Date().toISOString(),
     partial: true,
   };

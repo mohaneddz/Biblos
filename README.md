@@ -21,13 +21,13 @@ Biblos is a Tauri desktop application for exploring species, ecosystems, taxonom
 
 ## Features
 
-- Explore a 41,000-record local species index, ecosystems, and the tree of life
-- Species search, detailed profiles, classification tree, and comparison view
-- Discover more than 10,600 PBDB+GBIF fossil records, including dinosaurs, pterosaurs, marine reptiles, ancient synapsids, Ice Age mammals, trilobites, ammonoids, placoderms, and eurypterids
-- Personal collections and folders
-- Optional live data and media services, including GBIF, iNaturalist, Wikipedia, and YouTube
-- AI Naturalist workspace and natural-language species tooling
-- Rust index-seeding command for local data setup, bundled with a pre-seeded species database
+- Explore a clean, deduplicated **26,528-species Book of Life** local SQLite + FTS5 index across **Animals** (11,943), **Plants** (8,658), **Fungi** (4,100), **Deep Sea** (828 tagged), **Prehistoric** (843 extinct), and **Microcosmos** (1,827)
+- Fast local-only species search with a clean **Realm Switcher**, ranked by match tier, phonetic typo tolerance, and global popularity, with server-side filtering and pagination (online GBIF/iNaturalist lookup runs only when clicked)
+- **23,796 checked medium-size photos (89.7%)** stored per species with explicit open licenses, photographer credits, and a commercial-safe flag (preferring life photos and paleoart reconstructions; rejecting skeletons, museum specimens, diagrams, and text scans)
+- Enriched with **Wikidata Q-IDs (97.3%)**, official IUCN statuses, quantitative physical traits (weight, length, wingspan, lifespan, top speed), **Wikipedia summaries & URLs**, and prehistoric geological eras
+- Personal collections, bookmarks, favorites, and custom folders
+- AI Naturalist workspace (with live Groq & YouTube API key test buttons in Settings) and side-by-side species comparison
+- Reproducible Python multi-realm catalog rebuild (`scripts/rebuild_catalog.py`) and Hugging Face / Kaggle dataset exporter (`scripts/export_dataset.py`)
 
 ---
 
@@ -138,14 +138,14 @@ pnpm build         # Type-check and build frontend assets
 pnpm preview       # Preview the production frontend build
 pnpm tauri dev     # Run the desktop app
 pnpm tauri build   # Build the production desktop bundle
-pnpm seed:index    # Run the Biblos Rust index seeder
-node scripts/fetch-prehistoric-species.mjs # Regenerate the PBDB prehistoric dataset
+python scripts/rebuild_catalog.py # Rebuild the deduplicated Animalia SQLite catalog
+python scripts/export_dataset.py  # Export CSV, JSONL, and Dataset Card for HF/Kaggle
 ```
 
-To rebuild the complete local catalog used by the 0.9.0 release:
+To rebuild the complete local Animalia catalog from scratch:
 
 ```bash
-pnpm seed:index 41000
+python scripts/rebuild_catalog.py
 ```
 
 ---

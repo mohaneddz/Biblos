@@ -33,7 +33,7 @@ export function Sidebar({
 }) {
   return (
     <aside className="sidebar-shell border-b border-white/6 px-3 py-4 sm:px-4 sm:py-5 lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
-      <div className="flex max-w-3xl flex-col gap-4 lg:h-full lg:max-w-none lg:gap-6">
+      <div className="flex w-full flex-col gap-4 lg:h-full lg:gap-6">
         <div className={`flex items-center gap-3 ${collapsed ? "justify-center" : "px-1 sm:gap-4 sm:px-3"}`}>
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-app-accent/20 bg-app-accent/6 text-app-accent sm:h-14 sm:w-14">
             <TreeLogoIcon className="h-7 w-7 sm:h-8 sm:w-8" />
@@ -61,21 +61,38 @@ export function Sidebar({
                 ].join(" ")
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className={collapsed ? "h-5.5 w-5.5 shrink-0" : "h-4.5 w-4.5 shrink-0"} />
               {!collapsed && <span>{label}</span>}
             </NavLink>
           ))}
         </nav>
 
         {onToggle && (
-          <div className="mt-auto hidden lg:flex border-t border-white/5 pt-4 justify-center">
+          <div className="mt-auto hidden lg:flex border-t border-white/6 pt-4">
             <button
               type="button"
               onClick={onToggle}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/8 bg-white/[0.02] text-app-soft hover:text-white hover:bg-white/5 transition cursor-pointer font-semibold text-lg"
+              className={`flex items-center gap-2.5 rounded-2xl border border-white/8 bg-white/[0.02] text-xs font-medium text-app-muted hover:border-app-accent/30 hover:bg-white/[0.05] hover:text-app-accent transition cursor-pointer ${
+                collapsed ? "mx-auto h-10 w-10 justify-center" : "w-full px-3.5 py-2.5"
+              }`}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              {collapsed ? "»" : "«"}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`${collapsed ? "h-5 w-5" : "h-4 w-4"} shrink-0 transition-transform duration-100 ${collapsed ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="9" y1="4" x2="9" y2="20" />
+                <polyline points="15 9 12 12 15 15" />
+              </svg>
+              {!collapsed && <span>Collapse sidebar</span>}
             </button>
           </div>
         )}
