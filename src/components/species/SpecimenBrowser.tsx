@@ -8,7 +8,7 @@ import type { LocalSearchFilters } from "../../types/speciesStore";
 import { AnimalCard } from "../AnimalCard";
 import { filterOptions } from "../optionIcons";
 import { Select } from "../Select";
-import { STATUS_LADDER } from "./FilterRail";
+import { STATUS_LADDER } from "../../data/conservationStatus";
 
 const PAGE_SIZE = 30;
 

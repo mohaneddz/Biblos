@@ -12,7 +12,7 @@ import { knownList, knownText, measuresOf, TRAIT_ICONS, type TraitIcon } from ".
 import { FloraBand } from "../living/FloraBand";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
-import { STATUS_LADDER } from "../species/FilterRail";
+import { STATUS_LADDER } from "../../data/conservationStatus";
 
 type ProfileHeroProps = {
   animal: Animal;

@@ -34,7 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { STATUS_LADDER } from "./species/FilterRail";
+import { STATUS_LADDER } from "../data/conservationStatus";
 import { CactusIcon, ContinentIcon, MushroomIcon, isContinentShape } from "./icons";
 import type { SelectOption } from "./Select";
 
