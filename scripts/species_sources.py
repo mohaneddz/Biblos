@@ -348,9 +348,9 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
         for row, key in zip(rows, match_keys):
             taxon = str(accepted_key(matches.get(key)) or "")
             is_plant = "Plantae" in (row["kingdom"], (matches.get(key) or {}).get("kingdom"))
-            if taxon and not row["is_extinct"] and needs_record_counts(taxon, is_plant, evidence):
+            if taxon and not row["is_extinct"] and needs_record_counts(row["canonical_name"], taxon, is_plant, evidence):
                 unsettled.append(taxon)
-        harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=3)
+        harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=2)
     if wanted("wikidata"):
         harvest(cache, "wikidata", WIKIDATA_PROPERTIES.values(), fetch_wikidata_property, workers=1)
 

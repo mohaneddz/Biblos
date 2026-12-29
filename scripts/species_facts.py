@@ -418,12 +418,15 @@ def resolve_status(row: dict, evidence: Evidence, taxon: str, wikidata_status: s
     facts.state("conservation_status", wikidata_status, "Wikidata")
 
 
-def needs_record_counts(taxon: str, is_plant: bool, evidence: Evidence) -> bool:
-    """False when a species' region is settled without counting its records."""
+def needs_record_counts(name: str, taxon: str, is_plant: bool, evidence: Evidence) -> bool:
+    """True when no source publishes a range, so only the records can say where a species lives."""
     flags = water_flags(evidence.profiles.get(taxon) or [])
     if flags["marine"] and not flags["terrestrial"] and not flags["freshwater"]:
         return False
-    return not read_distributions(evidence.distributions.get(taxon) or [], is_plant).botanical
+    published = read_distributions(evidence.distributions.get(taxon) or [], is_plant)
+    if published.botanical or published.native or any(len(claim) == 1 for claim in published.listed + published.breeding):
+        return False
+    return not any(places.regions_named_in(clause) for clause in location_clauses(evidence.lead(name)))
 
 
 def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, facts: Facts) -> None:
@@ -456,7 +459,9 @@ def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, fac
     for claim in published.listed + published.breeding:
         for region in claim:
             certain = len(claim) == 1 and (not total or claim in published.breeding)
-            if (certain or share.get(region, 0) >= CONFIRMING_SHARE) and not published.mostly_alien(region):
+            # A combined region is split by the countries that list the species.
+            listed = len(claim) > 1 and not total and published.other_countries.get(region)
+            if (certain or listed or share.get(region, 0) >= CONFIRMING_SHARE) and not published.mostly_alien(region):
                 regions.add(region)
     regions |= {region for region in published.native if not total or share.get(region, 0) >= CONFIRMING_SHARE}
     if regions or stated:
