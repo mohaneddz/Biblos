@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Bookmark, FolderPlus, GitCompare, Heart, MapPin, Sparkles } from "lucide-react";
+import { ArrowLeft, Bookmark, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
 import { sceneFor } from "../../data/biomeScenes";
 import type { Ecosystem } from "../../data/ecosystems";
 import { assetUrl } from "../../services/assetPackLoader";
@@ -22,6 +22,7 @@ type ProfileHeroProps = {
   favorite: boolean;
   bookmarked: boolean;
   onAddToFolder: () => void;
+  onCutOut: () => void;
   /** Section tabs, set into the soil. */
   children: ReactNode;
 };
@@ -29,7 +30,7 @@ type ProfileHeroProps = {
 /** Px the plants may reach. The columns keep clear of it, so nothing grows over the buttons. */
 const PLANT_RISE = 112;
 
-export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, children }: ProfileHeroProps) {
+export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, onCutOut, children }: ProfileHeroProps) {
   const navigate = useNavigate();
   const lineage = lineageOf(animal);
   const scene = sceneFor(habitat.id);
@@ -165,6 +166,9 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
               </button>
               <button type="button" aria-label="Add to a folder" title="Add to a folder" className="quiet-button" onClick={onAddToFolder}>
                 <FolderPlus className="h-[1.15rem] w-[1.15rem]" />
+              </button>
+              <button type="button" aria-label="Make a cut-out" title="Make a cut-out (transparent PNG)" className="quiet-button" onClick={onCutOut}>
+                <Scissors className="h-[1.15rem] w-[1.15rem]" />
               </button>
               <Link to={`/ai?species=${encodeURIComponent(name)}`} aria-label="Ask the Naturalist" title="Ask the Naturalist" className="quiet-button">
                 <Sparkles className="h-[1.15rem] w-[1.15rem]" />

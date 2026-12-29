@@ -288,6 +288,12 @@
   fill: color-mix(in srgb, var(--range) 78%, var(--ink-primary));
 }
 
+/* Cut-outs --------------------------------------------------------------- */
+
+.cutout-stage {
+  background: repeating-conic-gradient(var(--bg-surface-muted) 0 25%, var(--bg-surface) 0 50%) 0 0 / 22px 22px;
+}
+
 /* Compare ---------------------------------------------------------------- */
 
 .compare-page {

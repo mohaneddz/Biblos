@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
+import { CutoutDialog } from "../components/cutout/CutoutDialog";
 import { ScaleStrip } from "../components/compare/ScaleStrip";
 import { LineageVine } from "../components/profile/LineageVine";
 import { ProfileHero } from "../components/profile/ProfileHero";
@@ -135,6 +136,7 @@ export default function SpeciesDetail() {
   const [favorites, setFavorites] = useState(() => getFavorites());
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [isCutoutOpen, setIsCutoutOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
   const [loadingVideos, setLoadingVideos] = useState(false);
@@ -364,6 +366,7 @@ export default function SpeciesDetail() {
         favorite={favorites.includes(animal.id)}
         bookmarked={bookmarks.includes(animal.id)}
         onAddToFolder={() => setIsFolderModalOpen(true)}
+        onCutOut={() => setIsCutoutOpen(true)}
       >
         <div role="tablist" aria-label="Profile sections" className="no-scrollbar flex gap-x-7 overflow-x-auto">
           {tabs.map(([key, label]) => (
@@ -545,6 +548,7 @@ export default function SpeciesDetail() {
         )}
       </div>
 
+      {isCutoutOpen && <CutoutDialog animal={animal} onClose={() => setIsCutoutOpen(false)} />}
       <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
     </article>
   );

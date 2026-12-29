@@ -1,6 +1,11 @@
+import { useState } from "react";
+import { Scissors } from "lucide-react";
+import { useCutout, type ShownCutout } from "../../hooks/useCutout";
 import type { Animal } from "../../types/animal";
 import { displayNameOf } from "../../utils/lineage";
 import { knownNumber, listOut, MEASURES, TRAIT_ICONS, type Measure, type TraitIcon } from "../../utils/measures";
+import { CutoutCredits } from "../cutout/CutoutCredits";
+import { CutoutDialog } from "../cutout/CutoutDialog";
 
 const NAMED: { label: string; icon: TraitIcon; value: (animal: Animal) => string[] }[] = [
   { label: "Diet", icon: TRAIT_ICONS.diet, value: (a) => [a.diet] },
@@ -86,34 +91,58 @@ function NamedSide({ mine, other, side }: { mine: string[]; other: string[]; sid
   );
 }
 
+function SpineHead({ animal, cutout, side, onCutOut }: { animal: Animal; cutout: ShownCutout | null; side: "left" | "right"; onCutOut: () => void }) {
+  const name = displayNameOf(animal);
+  return (
+    <div className={`flex flex-col justify-end ${side === "left" ? "items-end" : "items-start"}`}>
+      {cutout && <img src={cutout.url} alt={name} className="reveal-in h-36 max-w-full object-contain object-bottom" />}
+      <button type="button" onClick={onCutOut} aria-label={`${cutout ? "Change the cut-out of" : "Cut out"} ${name}`} className="ground-link mt-3 inline-flex cursor-pointer items-center gap-1.5 text-[0.84rem] text-[#EDE4D0]/75 hover:text-[#EDE4D0]">
+        <Scissors className="h-3.5 w-3.5" /> {cutout ? "Change cut-out" : "Cut out"}
+      </button>
+    </div>
+  );
+}
+
 const ROW = "grid grid-cols-[minmax(0,1fr)_11rem_minmax(0,1fr)] gap-x-6";
 
 /** Traits strung along a backbone: numbers reach out as ribs, words sit either side. */
 export function TraitSpine({ left, right }: { left: Animal; right: Animal }) {
+  const leftCutout = useCutout(left.id);
+  const rightCutout = useCutout(right.id);
+  const [cutting, setCutting] = useState<Animal | null>(null);
   const numeric = MEASURES.map((trait) => ({ trait, a: knownNumber(trait.value(left)), b: knownNumber(trait.value(right)) }));
   const shown = numeric.filter(({ a, b }) => a || b);
   const missing = numeric.filter(({ a, b }) => !a && !b).map(({ trait }) => trait.label.toLowerCase());
 
   return (
-    <div role="table" aria-label={`${displayNameOf(left)} compared with ${displayNameOf(right)}`}>
-      {shown.map(({ trait, a, b }) => (
-        <div key={trait.label} role="row" className={`${ROW} -mb-1`}>
-          <div role="cell" className="grid"><NumericSide trait={trait} mine={a} other={b} side="left" /></div>
-          <div role="rowheader"><Vertebra label={trait.label} icon={trait.icon} /></div>
-          <div role="cell" className="grid"><NumericSide trait={trait} mine={b} other={a} side="right" /></div>
-        </div>
-      ))}
-      {NAMED.map((trait) => (
-        <div key={trait.label} role="row" className={`${ROW} -mb-1`}>
-          <div role="cell" className="grid"><NamedSide mine={trait.value(left)} other={trait.value(right)} side="left" /></div>
-          <div role="rowheader"><Vertebra label={trait.label} icon={trait.icon} /></div>
-          <div role="cell" className="grid"><NamedSide mine={trait.value(right)} other={trait.value(left)} side="right" /></div>
-        </div>
-      ))}
-      <p className="mx-auto mt-8 max-w-[38rem] text-center text-[0.84rem] leading-relaxed text-[#EDE4D0]/60">
-        Traits they share are dimmed, so the differences stand out.
-        {missing.length > 0 && ` Neither record gives ${listOut(missing)}, and Biblos does not estimate.`}
-      </p>
-    </div>
+    <>
+      <div className={`${ROW} mb-6`}>
+        <SpineHead animal={left} cutout={leftCutout} side="left" onCutOut={() => setCutting(left)} />
+        <span />
+        <SpineHead animal={right} cutout={rightCutout} side="right" onCutOut={() => setCutting(right)} />
+      </div>
+      <div role="table" aria-label={`${displayNameOf(left)} compared with ${displayNameOf(right)}`}>
+        {shown.map(({ trait, a, b }) => (
+          <div key={trait.label} role="row" className={`${ROW} -mb-1`}>
+            <div role="cell" className="grid"><NumericSide trait={trait} mine={a} other={b} side="left" /></div>
+            <div role="rowheader"><Vertebra label={trait.label} icon={trait.icon} /></div>
+            <div role="cell" className="grid"><NumericSide trait={trait} mine={b} other={a} side="right" /></div>
+          </div>
+        ))}
+        {NAMED.map((trait) => (
+          <div key={trait.label} role="row" className={`${ROW} -mb-1`}>
+            <div role="cell" className="grid"><NamedSide mine={trait.value(left)} other={trait.value(right)} side="left" /></div>
+            <div role="rowheader"><Vertebra label={trait.label} icon={trait.icon} /></div>
+            <div role="cell" className="grid"><NamedSide mine={trait.value(right)} other={trait.value(left)} side="right" /></div>
+          </div>
+        ))}
+        <p className="mx-auto mt-8 max-w-[38rem] text-center text-[0.84rem] leading-relaxed text-[#EDE4D0]/60">
+          Traits they share are dimmed, so the differences stand out.
+          {missing.length > 0 && ` Neither record gives ${listOut(missing)}, and Biblos does not estimate.`}
+        </p>
+      </div>
+      <CutoutCredits cutouts={[leftCutout, rightCutout]} className="mx-auto mt-3 max-w-[38rem] text-center text-[#EDE4D0]/60" />
+      {cutting && <CutoutDialog animal={cutting} onClose={() => setCutting(null)} />}
+    </>
   );
 }
