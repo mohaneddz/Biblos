@@ -19,10 +19,14 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+import json
+from pathlib import Path
 import re
+import sqlite3
+import urllib.parse
 
 import places
-from species_sources import SourceCache, accepted_key, match_key
+from species_sources import SOURCE_CACHE_PATH, SourceCache, accepted_key, match_key
 
 
 RANKS = {"phylum": "phylum", "class_name": "class", "order_name": "order", "family": "family", "genus": "genus"}
@@ -307,6 +311,19 @@ def records_by_region(occurrences: dict | None) -> dict[str, int]:
 # ─── Resolver ───────────────────────────────────────────────────────────────
 
 
+def cached_summaries() -> dict[str, dict]:
+    """The two-sentence summaries `rebuild_catalog.py` keeps, for leads not fetched yet."""
+    path = SOURCE_CACHE_PATH.parent / "wikipedia_batch_cache.json"
+    if not path.exists():
+        return {}
+    pages = {}
+    for name, entry in json.loads(path.read_text(encoding="utf-8")).items():
+        if entry and entry.get("summary") and entry.get("wikipedia_url"):
+            title = urllib.parse.unquote(entry["wikipedia_url"].rsplit("/", 1)[-1]).replace("_", " ")
+            pages[name.capitalize()] = {"title": title, "lead": entry["summary"], "disambiguation": False}
+    return pages
+
+
 class Evidence:
     """All cached source records, indexed for one catalogue."""
 
@@ -316,7 +333,7 @@ class Evidence:
         self.profiles = cache.load("gbif_profiles")
         self.iucn = cache.load("gbif_iucn")
         self.occurrences = cache.load("gbif_occurrences")
-        self.leads = cache.load("wikipedia_lead")
+        self.leads = {**cached_summaries(), **cache.load("wikipedia_lead")}
         self.wikidata = cache.load("wikidata")
         self.wikidata_values = cache.load("wikidata_value")
         self.ancestry = cache.load("inat_ancestry")
@@ -335,7 +352,7 @@ class Evidence:
         return {name: parents.most_common(1)[0][0] for name, parents in seen.items()}
 
     def match(self, name: str, kingdom: str | None) -> dict | None:
-        match = self.matches.get(match_key(name, kingdom))
+        match = self.matches.get(match_key(name, kingdom)) or self.matches.get(match_key(name, None))
         return match if accepted_key(match) else None
 
     def lead(self, name: str) -> str:
@@ -574,6 +591,19 @@ def generated_summary(row: dict, facts: Facts) -> str:
 
 def is_generated(summary: str | None) -> bool:
     return bool(summary and GENERATED_SUMMARY.search(summary))
+
+
+def write_fact_sources(path: Path, sources_by_key: dict[int, dict[str, str]]) -> None:
+    """Record next to the index where every rank and fact came from, for `check_species_index.py`."""
+    connection = sqlite3.connect(str(path))
+    with connection:
+        connection.execute("DROP TABLE IF EXISTS species_fact_sources")
+        connection.execute("CREATE TABLE species_fact_sources (gbif_taxon_key INTEGER PRIMARY KEY, sources TEXT NOT NULL)")
+        connection.executemany(
+            "INSERT INTO species_fact_sources VALUES (?, ?)",
+            [(key, json.dumps(sources, separators=(",", ":"))) for key, sources in sources_by_key.items()],
+        )
+    connection.close()
 
 
 def tally_sources(all_facts: list[Facts]) -> dict[str, Counter]:

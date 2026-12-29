@@ -33,6 +33,7 @@ from species_facts import (
     resolve,
     summary_from_lead,
     tally_sources,
+    write_fact_sources,
 )
 from species_sources import SourceCache
 
@@ -106,19 +107,11 @@ def write_changes(path: Path, rows: list[dict], repaired: list[dict], all_facts:
                 if any(row[column] != new[column] for column in columns)
             ],
         )
-        connection.execute("DROP TABLE IF EXISTS species_fact_sources")
-        connection.execute(
-            "CREATE TABLE species_fact_sources (gbif_taxon_key INTEGER PRIMARY KEY, sources TEXT NOT NULL)"
-        )
-        connection.executemany(
-            "INSERT INTO species_fact_sources VALUES (?, ?)",
-            [
-                (new["gbif_taxon_key"], json.dumps(facts.sources, separators=(",", ":")))
-                for new, facts in zip(repaired, all_facts)
-            ],
-        )
     connection.execute("INSERT INTO species_index_fts(species_index_fts) VALUES ('optimize')")
     connection.commit()
+    connection.close()
+    write_fact_sources(path, {new["gbif_taxon_key"]: facts.sources for new, facts in zip(repaired, all_facts)})
+    connection = sqlite3.connect(str(path))
     connection.execute("VACUUM")
     connection.close()
 

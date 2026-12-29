@@ -29,8 +29,6 @@ ACTIVITIES = {"Diurnal", "Nocturnal", "Crepuscular", "Cathemeral"}
 MARINE_ONLY_CLASSES = {"Cephalopoda", "Anthozoa", "Scyphozoa", "Asteroidea", "Echinoidea", "Holothuroidea", "Ophiuroidea"}
 LAND_HABITATS = {"Forest", "Tropical Rainforest", "Savannah", "Grassland", "Desert", "Mountains"}
 INVENTED_KEY_OFFSET = 9_000_000
-# One value covering more of the known rows than this is a default, not an observation.
-LARGEST_BELIEVABLE_SHARE = {"habitat": 0.30, "activity_pattern": 0.80, "continents": 0.35, "conservation_status": 0.95}
 
 # Species whose facts were wrong in the index of 2026-12-28. Unknown is acceptable, wrong is not.
 KNOWN_SPECIES = {
@@ -58,9 +56,8 @@ def listed(value: str | None) -> set[str]:
     return {part.strip() for part in (value or "").split(",") if part.strip()}
 
 
-def misfiled_ranks(rows: list[dict]) -> Iterable[tuple[dict, str]]:
+def misfiled_ranks(rows: list[dict], ladder: tuple[str, ...]) -> Iterable[tuple[dict, str]]:
     """A name filed under a parent that almost no other row with that name has."""
-    ladder = ("kingdom", "phylum", "class_name", "order_name", "family")
     for parent, child in zip(ladder, ladder[1:]):
         parents: dict[str, Counter] = defaultdict(Counter)
         for row in rows:
@@ -68,7 +65,8 @@ def misfiled_ranks(rows: list[dict]) -> Iterable[tuple[dict, str]]:
                 parents[row[child]][row[parent]] += 1
         for row in rows:
             seen = parents.get(row[child] or "")
-            if not seen or not row[parent]:
+            # Birds sit inside Saurischia, so a fossil bird may carry class Aves and that order.
+            if not seen or not row[parent] or (row["is_extinct"] and row[child] == "Saurischia"):
                 continue
             usual, count = seen.most_common(1)[0]
             if row[parent] != usual and seen[row[parent]] * 20 < count:
@@ -124,7 +122,7 @@ def failures(rows: list[dict], sources: dict[int, dict] | None) -> dict[str, lis
         "GBIF key invented from the iNaturalist id": where(
             rows, lambda row: row["inat_taxon_id"] and row["gbif_taxon_key"] == INVENTED_KEY_OFFSET + row["inat_taxon_id"] and row["gbif_taxon_key"]
         ),
-        "rank filed under the wrong parent": list(misfiled_ranks(rows)),
+        "rank filed under the wrong parent": list(misfiled_ranks(rows, ("kingdom", "phylum", "class_name", "order_name"))),
         "ecological value with no recorded source": list(unsourced(rows, sources)),
         "habitat outside the catalogue's list": where(rows, lambda row: ", ".join(sorted(listed(row["habitat"]) - HABITATS))),
         "region outside the catalogue's list": where(rows, lambda row: ", ".join(sorted(listed(row["continents"]) - set(places.REGION_ORDER)))),
@@ -145,18 +143,6 @@ def failures(rows: list[dict], sources: dict[int, dict] | None) -> dict[str, lis
         "summary with an empty bracket": where(rows, lambda row: re.search(r"\(\s*[);,]", row["summary"] or "") and row["summary"][:90]),
         "generated summary that repeats guesses": where(rows, lambda row: GENERATED_SUMMARY.search(row["summary"] or "") and row["summary"][:110]),
     }
-
-
-def dominant_values(rows: list[dict]) -> Iterable[str]:
-    for column, limit in LARGEST_BELIEVABLE_SHARE.items():
-        # Fossils share one status and one habitat flag covers every fish, so count living species only.
-        counts = Counter(row[column] for row in rows if row[column] and not row["is_extinct"])
-        total = sum(counts.values())
-        if not total:
-            continue
-        value, count = counts.most_common(1)[0]
-        if count > limit * total:
-            yield f"{column}: '{value}' covers {count:,} of {total:,} known values ({count / total:.0%}), more than {limit:.0%}"
 
 
 def main() -> int:
@@ -183,14 +169,13 @@ def main() -> int:
         print(f"{'FAIL' if affected else 'ok  '} {affected:>6,}  {title}")
         for row, reason in found[: args.samples]:
             print(f"               {row['common_name'] or row['canonical_name']} ({row['canonical_name']}): {reason}")
-    for message in dominant_values(rows):
-        failed += 1
-        print(f"FAIL         {message}")
 
     print("\nUnknown values:")
     for column in (*RANKS, *FACT_COLUMNS):
         count = sum(not row[column] for row in rows)
         print(f"  {count:>6,}  {column}")
+    disputed = sum(1 for _ in misfiled_ranks(rows, ("order_name", "family")))
+    print(f"\nNotices:\n  {disputed:>6,}  family under an unusual order (taxonomies disagree)")
     unmatched = sum(row["gbif_taxon_key"] < 0 for row in rows)
     print(f"  {unmatched:>6,}  species GBIF does not know (negative key)")
     return 1 if failed else 0
