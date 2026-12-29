@@ -524,28 +524,6 @@
     transform: translateY(0) scale(0.995);
   }
 
-  .tree-card {
-    cursor: pointer;
-  }
-
-  .tree-canvas-shell {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-  }
-
-  [data-theme="dark"] .tree-canvas-shell {
-    background:
-      radial-gradient(circle at 20% 20%, rgba(192, 165, 116, 0.06), transparent 40%),
-      radial-gradient(circle at 80% 80%, rgba(165, 184, 162, 0.07), transparent 40%),
-      #101814;
-  }
-
-  .tree-canvas-grid {
-    background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
-    background-size: 26px 26px;
-    opacity: 0.32;
-  }
-
   /* Headings & Editorial Copy */
   .page-title {
     margin: 0;

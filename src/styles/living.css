@@ -505,3 +505,110 @@
 .cabinet-specimen:focus-visible img {
   transform: translateY(-0.7rem) scale(1.07) rotate(-2deg);
 }
+
+/* Tree of Life ----------------------------------------------------------- */
+
+.tree-page {
+  --tree-wood: #8c6b4c;
+}
+
+[data-theme="dark"] .tree-page {
+  --tree-wood: #6d5640;
+}
+
+.tree-branch {
+  transition:
+    stroke 200ms ease,
+    stroke-opacity 200ms ease;
+}
+
+.tree-node {
+  animation: tree-bud 520ms var(--grow-delay, 0ms) cubic-bezier(0.18, 1.2, 0.36, 1) both;
+  transform-origin: 50% 40%;
+}
+
+.tree-node:hover .tree-fold {
+  opacity: 1;
+}
+
+/* Labels sit on top of branches, so they carry a halo of the page colour. */
+.tree-label {
+  text-shadow:
+    0 0 3px var(--bg-canvas),
+    0 0 3px var(--bg-canvas),
+    0 0 6px var(--bg-canvas),
+    0 0 10px var(--bg-canvas),
+    0 0 14px var(--bg-canvas);
+}
+
+@keyframes tree-bud {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* Explorer --------------------------------------------------------------- */
+
+.explorer-space {
+  background: radial-gradient(circle at 64% 54%, #17332e 0%, #0d1a18 44%, #080f0e 82%);
+}
+
+.ground-tab.on-paper {
+  color: var(--ink-muted);
+}
+
+.ground-tab.on-paper:hover,
+.ground-tab.on-paper[aria-selected="true"] {
+  color: var(--ink-primary);
+}
+
+.trait-stone {
+  background: linear-gradient(to bottom, var(--sky), var(--soil));
+  clip-path: var(--shape-microbe);
+  transition: clip-path 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trait-pebble:hover .trait-stone,
+.trait-pebble:focus-visible .trait-stone {
+  clip-path: var(--shape-open);
+}
+
+.trait-pebble .trait-engraving {
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trait-pebble:hover .trait-engraving {
+  transform: scale(1.14) rotate(-4deg);
+}
+
+.stratum {
+  background-image: repeating-linear-gradient(177deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 13px, rgba(0, 0, 0, 0.05) 13px 15px, transparent 15px 31px);
+}
+
+.stratum-fossil {
+  position: absolute;
+  top: 42%;
+  z-index: 0;
+  width: 4.6rem;
+  opacity: 0.85;
+  translate: 0 -54%;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+  transition:
+    width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms ease;
+}
+
+.stratum-fossil.trait-engraving {
+  filter: invert(1) sepia(0.3) brightness(1.05);
+  opacity: 0.6;
+}
+
+.stratum-fossil.is-open {
+  left: auto !important;
+  right: 18%;
+  top: 1rem;
+  translate: none;
+  width: 11rem;
+  opacity: 1;
+}

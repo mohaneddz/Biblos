@@ -154,27 +154,18 @@ export function InteractiveEarthGlobe({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className={`relative h-[30rem] sm:h-[34rem] w-full overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#0B1513] text-[#F2F0E6] select-none ${
+      className={`relative h-full w-full overflow-hidden text-[#F2F0E6] select-none ${
         viewProjection === "globe" ? (dragging ? "cursor-grabbing" : "cursor-grab") : ""
       }`}
     >
-      {/* Atmospheric orbital backdrop */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(circle at 50% 50%, rgba(74, 126, 114, 0.22) 0%, rgba(16, 30, 26, 0.55) 48%, rgba(8, 15, 13, 0.98) 78%)",
-        }}
-      />
-
       {viewProjection === "satellite" ? (
-        <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
+        <div className="relative z-10 flex h-full w-full items-center justify-center p-2">
           <PlanetaryEarthGlobe
             focusTarget={CONTINENT_LAT_LON[selectedContinent] ?? CONTINENT_LAT_LON.Africa}
             hotspots={CONTINENT_HOTSPOTS.filter((h) => h.label === selectedContinent)}
             highlightColor="#CB5A42"
             idleSpinSpeed={0.04}
-            className="h-[26rem] w-[26rem] sm:h-[30rem] sm:w-[30rem]"
+            className="aspect-square h-full max-h-[46rem]"
             ariaLabel={`3D NASA Satellite Earth focused on ${selectedContinent}`}
           />
         </div>
@@ -269,12 +260,12 @@ export function InteractiveEarthGlobe({
       )}
 
       {/* Top-right 3D Satellite / Vector Globe / 2D Atlas toggle + Zoom Controls */}
-      <div className="absolute right-3.5 top-3.5 z-20 flex items-center gap-2">
-        <div className="inline-flex rounded-full border border-white/15 bg-[#0B110E]/85 p-0.5 backdrop-blur-md">
+      <div className="absolute right-5 top-4 z-20 flex items-center gap-2">
+        <div className="inline-flex rounded-full bg-black/25 p-0.5">
           <button
             type="button"
             onClick={() => setViewProjection("satellite")}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8rem] font-semibold transition cursor-pointer ${
               viewProjection === "satellite"
                 ? "bg-[#CB5A42] text-white"
                 : "text-[#C7CBC2] hover:text-white"
@@ -285,7 +276,7 @@ export function InteractiveEarthGlobe({
           <button
             type="button"
             onClick={() => setViewProjection("globe")}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8rem] font-semibold transition cursor-pointer ${
               viewProjection === "globe"
                 ? "bg-[#CB5A42] text-white"
                 : "text-[#C7CBC2] hover:text-white"
@@ -296,7 +287,7 @@ export function InteractiveEarthGlobe({
           <button
             type="button"
             onClick={() => setViewProjection("flat")}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.8rem] font-semibold transition cursor-pointer ${
               viewProjection === "flat"
                 ? "bg-[#CB5A42] text-white"
                 : "text-[#C7CBC2] hover:text-white"
@@ -306,7 +297,7 @@ export function InteractiveEarthGlobe({
           </button>
         </div>
 
-        <div className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-[#0B110E]/85 p-0.5 backdrop-blur-md">
+        <div className="inline-flex items-center gap-0.5 rounded-full bg-black/25 p-0.5">
           <button
             type="button"
             onClick={() => setScale((s) => Math.min(460, Math.round(s * 1.18)))}
@@ -337,23 +328,9 @@ export function InteractiveEarthGlobe({
         </div>
       </div>
 
-      {/* Bottom Legend & Semantics */}
-      <div className="absolute bottom-3.5 left-3.5 right-3.5 z-20 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
-        <div className="rounded-xl border border-white/12 bg-[#0B110E]/85 px-3.5 py-2 text-[0.7rem] text-[#D2D4CA] backdrop-blur-md">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 font-bold text-white">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#CB5A42]" />
-              {selectedContinent}
-            </span>
-            {hoveredCountry && <span className="text-[#A5B8A2]">· {hoveredCountry}</span>}
-          </div>
-          <p className="mt-0.5 text-[0.64rem] text-[#98A49B]">
-            {viewProjection === "globe"
-              ? "Drag to spin 3D Earth · Click any landmass to filter regional fauna"
-              : "Equal-Earth 2D projection · Click any landmass to filter regional fauna"}
-          </p>
-        </div>
-      </div>
+      <p className="pointer-events-none absolute bottom-4 right-5 z-20 text-right text-[0.82rem] text-[#F2F0E6]/65">
+        {hoveredCountry ?? (viewProjection === "satellite" ? "Drag to spin the Earth." : "Click a landmass to go there.")}
+      </p>
     </div>
   );
 }

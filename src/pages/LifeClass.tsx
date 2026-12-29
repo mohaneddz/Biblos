@@ -2,39 +2,18 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import { FloraBand } from "../components/living/FloraBand";
+import { GroupImage } from "../components/living/GroupImage";
 import { LineageFrame } from "../components/living/LineageFrame";
 import { SpecimenBrowser } from "../components/species/SpecimenBrowser";
 import { getNodeCoverData, hasNodeCover } from "../data/classCovers";
 import { findNodePath, findTreeNode, treeOfLife, type TreeNode } from "../data/treeOfLife";
 import { assetUrl } from "../services/assetPackLoader";
 import type { LocalSearchFilters } from "../types/speciesStore";
-import { lineageByShape, lineageShapeForTaxon, type LineageShape } from "../utils/lineage";
+import { lineageByShape } from "../utils/lineage";
+import { shapeOfNode } from "../utils/treeLineage";
 
-/** The most specific rank in the node's scope decides its silhouette. */
-function shapeOfNode(node: TreeNode, parentShape?: LineageShape): LineageShape {
-  const names = [node.id, node.label, node.scope?.className, node.scope?.phylum, node.scope?.kingdom];
-  for (const name of names) {
-    const shape = name ? lineageShapeForTaxon(name) : null;
-    if (shape) return shape;
-  }
-  return parentShape ?? "microbe";
-}
-
-/** Photograph of the group, or its engraving when no photograph has been chosen. */
-function GroupImage({ node, shape, size }: { node: TreeNode; shape: LineageShape; size: "heroUrl" | "thumbnailUrl" }) {
-  if (hasNodeCover(node.id)) {
-    return <img src={getNodeCoverData(node.id)[size]} alt="" className="h-full w-full object-cover" />;
-  }
-  const lineage = lineageByShape(shape);
-  return (
-    <div className="flex h-full w-full items-center justify-center" style={{ backgroundColor: lineage.tint }}>
-      <img src={assetUrl(lineage.engraving)} alt="" className="h-[62%] object-contain" />
-    </div>
-  );
-}
-
-function LineageLink({ node, parentShape }: { node: TreeNode; parentShape: LineageShape }) {
-  const shape = shapeOfNode(node, parentShape);
+function LineageLink({ node }: { node: TreeNode }) {
+  const shape = shapeOfNode(node);
   return (
     <Link to={`/life-class/${node.id}`} className="group block focus-visible:outline-offset-8">
       <LineageFrame shape={shape} className="aspect-[5/4] w-full">
@@ -67,8 +46,7 @@ export default function LifeClass() {
   }
 
   const path = findNodePath(treeOfLife, node.id) ?? [node];
-  const parentShape = path.length > 1 ? shapeOfNode(path[path.length - 2]) : undefined;
-  const lineage = lineageByShape(shapeOfNode(node, parentShape));
+  const lineage = lineageByShape(shapeOfNode(node));
   const cover = getNodeCoverData(node.id);
   const ground = `color-mix(in srgb, ${lineage.tint} 24%, #121A16)`;
   const haze = `color-mix(in srgb, ${lineage.tint} 72%, #2A332C)`;
@@ -128,7 +106,7 @@ export default function LifeClass() {
           <h2 className="section-heading mb-8">Branches of {node.label}</h2>
           <div className="specimen-grid">
             {children.map((child) => (
-              <LineageLink key={child.id} node={child} parentShape={lineage.shape} />
+              <LineageLink key={child.id} node={child} />
             ))}
           </div>
         </section>
