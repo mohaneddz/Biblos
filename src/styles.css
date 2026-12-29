@@ -137,6 +137,12 @@
     outline-offset: 2px;
   }
 
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+  }
+
   html,
   body,
   #root {
