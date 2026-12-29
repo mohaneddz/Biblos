@@ -1,6 +1,8 @@
 import { continents, activityPatterns } from "../../data/discovery";
 import type { SpeciesFilterCounts } from "../../services/speciesStore";
 import { lineageByShape, type LineageShape } from "../../utils/lineage";
+import { filterOptions } from "../optionIcons";
+import { Select } from "../Select";
 
 const ANIMAL_CLASSES: { name: string; label: string; shape: LineageShape }[] = [
   { name: "Mammalia", label: "Mammals", shape: "mammal" },
@@ -112,16 +114,7 @@ export function FilterRail({ values, showClasses, counts, onChange }: FilterRail
         {SELECTS.map(({ key, label, any, options }) => (
           <label key={key} className="grid grid-cols-[4.4rem_1fr] items-center text-[0.86rem]">
             <span className="text-[var(--ink-muted)]">{label}</span>
-            <select value={values[key]} onChange={(event) => onChange(key, event.target.value)} className={`underlined-select ${values[key] ? "font-bold" : ""}`}>
-              <option value="">{any}</option>
-              {options
-                .filter((option) => option !== "Unknown")
-                .map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-            </select>
+            <Select aria-label={label} value={values[key]} options={filterOptions(any, options)} onChange={(value) => onChange(key, value)} className={values[key] ? "font-bold" : ""} />
           </label>
         ))}
       </section>

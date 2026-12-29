@@ -445,34 +445,107 @@
   opacity: 1;
 }
 
+.select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.select-chevron {
+  opacity: 0.6;
+  transition: transform 200ms ease;
+}
+
+.select-trigger.is-open .select-chevron {
+  transform: rotate(180deg);
+}
+
 .underlined-select {
   width: 100%;
-  border: 0;
   border-bottom: 1px solid var(--border-strong);
-  background-color: transparent;
-  background-position: right 0.1rem center;
   padding: 0.3rem 0;
   color: var(--ink-primary);
 }
 
+.underlined-select .select-icon {
+  color: var(--ink-muted);
+}
+
 .underlined-select:hover,
-.underlined-select:focus-visible {
+.underlined-select:focus-visible,
+.underlined-select.is-open {
   border-bottom-color: var(--accent-primary);
 }
 
 .ground-select {
-  border: 0;
-  background-color: transparent;
-  background-position: right 0 center;
-  padding: 0.25rem 1.5rem 0.25rem 0 !important;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid transparent;
   color: #fff;
   font-weight: 600;
 }
 
-.underlined-select option,
-.ground-select option {
+.ground-select:hover,
+.ground-select:focus-visible,
+.ground-select.is-open {
+  border-bottom-color: rgba(242, 240, 230, 0.6);
+}
+
+.select-icon {
+  display: grid;
+  width: 1rem;
+  flex: none;
+  place-items: center;
+}
+
+.select-list {
+  position: fixed;
+  z-index: 300;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px 18px 4px 18px;
   background-color: var(--bg-surface);
+  padding: 0.35rem;
   color: var(--ink-primary);
+  font-size: 0.86rem;
+  box-shadow: var(--shadow-panel);
+  animation: fade-in 140ms ease both;
+}
+
+.select-group {
+  padding: 0.5rem 0.6rem 0.2rem;
+  color: var(--ink-muted);
+  font-family: var(--font-display-family);
+  font-size: 0.9rem;
+}
+
+.select-option {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: 2px 10px 2px 10px;
+  padding: 0.4rem 0.6rem;
+}
+
+.select-option .select-icon {
+  color: var(--ink-muted);
+}
+
+.select-option.is-active {
+  background-color: var(--bg-surface-hover);
+}
+
+.select-option[aria-selected="true"] {
+  color: var(--accent-primary);
+  font-weight: 700;
+}
+
+.select-option[aria-selected="true"] .select-icon {
+  color: inherit;
 }
 
 /* Species profile -------------------------------------------------------- */

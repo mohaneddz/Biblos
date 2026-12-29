@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Copy, LayoutGrid, List, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
+import { optionIcon } from "../components/optionIcons";
+import { Select } from "../components/Select";
 import { LineageFrame } from "../components/living/LineageFrame";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { FilterRail } from "../components/species/FilterRail";
@@ -32,6 +34,11 @@ import { assetUrl } from "../services/assetPackLoader";
 import { binomialOf, displayNameOf, lineageShapeOf } from "../utils/lineage";
 
 const PAGE_SIZE = 36;
+const SORTS = [
+  { value: "relevance", label: "Best known" },
+  { value: "name-asc", label: "Name" },
+  { value: "class", label: "Class" },
+].map((sort) => ({ ...sort, icon: optionIcon(sort.value) }));
 
 export default function Species() {
   const navigate = useNavigate();
@@ -333,11 +340,7 @@ export default function Species() {
           </button>
           <label className="flex items-center gap-2 text-[0.86rem]">
             <span className="text-[#F2F0E6]/65">Sort</span>
-            <select value={sortMode} onChange={(event) => setSortMode(event.target.value as typeof sortMode)} className="ground-select">
-              <option value="relevance">Best known</option>
-              <option value="name-asc">Name</option>
-              <option value="class">Class</option>
-            </select>
+            <Select variant="ground" aria-label="Sort" value={sortMode} options={SORTS} onChange={(value) => setSortMode(value as typeof sortMode)} />
           </label>
           <div className="flex items-center" role="group" aria-label="Layout">
             {(

@@ -13,6 +13,8 @@ import type { AppSettings } from "../types/animal";
 import { confirmService } from "../services/confirmService";
 import { toastService } from "../services/toastService";
 import { FloraBand } from "../components/living/FloraBand";
+import { modelIcon } from "../components/optionIcons";
+import { Select } from "../components/Select";
 import { listOut } from "../utils/measures";
 
 type KeyTestState = {
@@ -251,24 +253,16 @@ export default function Settings() {
             <Toggle label="Use the Naturalist" checked={settings.aiEnabled} onChange={(aiEnabled) => apply({ aiEnabled })} />
             <label className="grid gap-1.5">
               <span className="font-semibold">Model</span>
-              <select value={normalizeGroqModel(settings.aiModel)} onChange={(event) => apply({ aiModel: event.target.value })} className="underlined-select max-w-md">
-                <optgroup label="Recommended">
-                  {GROQ_CHAT_MODELS.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.label}
-                    </option>
-                  ))}
-                </optgroup>
-                {extraModels.length > 0 && (
-                  <optgroup label="Others on your account">
-                    {extraModels.map((id) => (
-                      <option key={id} value={id}>
-                        {id}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+              <Select
+                aria-label="Model"
+                value={normalizeGroqModel(settings.aiModel)}
+                options={[
+                  ...GROQ_CHAT_MODELS.map((model) => ({ value: model.id, label: model.label, icon: modelIcon, group: "Recommended" })),
+                  ...extraModels.map((id) => ({ value: id, label: id, icon: modelIcon, group: "Others on your account" })),
+                ]}
+                onChange={(aiModel) => apply({ aiModel })}
+                className="max-w-lg"
+              />
               <span className="text-[0.88rem] text-[var(--ink-muted)]">{modelInfo ? modelInfo.notes : "Not in the recommended list. Test your key to check it is available."}</span>
             </label>
             <KeyField

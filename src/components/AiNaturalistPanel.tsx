@@ -24,6 +24,8 @@ import {
 import { assetUrl } from "../services/assetPackLoader";
 import { lineageShapeOf } from "../utils/lineage";
 import { Dialog } from "./Dialog";
+import { modelIcon } from "./optionIcons";
+import { Select } from "./Select";
 import { FloraBand } from "./living/FloraBand";
 import { LineageFrame } from "./living/LineageFrame";
 import { SpeciesImage } from "./SpeciesImage";
@@ -538,13 +540,12 @@ export function AiNaturalistPanel({
           <div className="grid gap-6">
             <label className="grid gap-1.5">
               <span className="font-semibold">Model</span>
-              <select value={normalizeGroqModel(chatSettings.model)} onChange={(event) => saveSettings({ model: event.target.value })} className="underlined-select">
-                {GROQ_CHAT_MODELS.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.shortLabel}
-                  </option>
-                ))}
-              </select>
+              <Select
+                aria-label="Model"
+                value={normalizeGroqModel(chatSettings.model)}
+                options={GROQ_CHAT_MODELS.map((model) => ({ value: model.id, label: model.shortLabel, icon: modelIcon }))}
+                onChange={(model) => saveSettings({ model })}
+              />
             </label>
             <fieldset>
               <legend className="font-semibold">Text size</legend>
