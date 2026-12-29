@@ -56,6 +56,10 @@ class SourceUnavailable(Exception):
     """The source did not answer. Nothing is cached, so the next run asks again."""
 
 
+class SourceBusy(SourceUnavailable):
+    """The source asked for a long pause, so nothing more is sent to it in this run."""
+
+
 open_connections = threading.local()
 
 
@@ -92,7 +96,7 @@ def get_json(url: str, timeout: int = 40, attempts: int = 5) -> dict | list | No
         except (http.client.HTTPException, OSError, json.JSONDecodeError):
             pass
         if wait > LONGEST_WAIT_SECONDS:
-            raise SourceUnavailable(f"asked to wait {wait:.0f}s: {url[:120]}")
+            raise SourceBusy(f"asked to wait {wait:.0f}s: {url[:80]}")
         time.sleep(wait)
     raise SourceUnavailable(url[:200])
 
@@ -146,6 +150,10 @@ def harvest(
         for done, future in enumerate(as_completed(futures), start=1):
             try:
                 pending.update(future.result())
+            except SourceBusy as busy:
+                print(f"[{kind}] stopping: {busy}", flush=True)
+                pool.shutdown(wait=True, cancel_futures=True)
+                break
             except SourceUnavailable:
                 failed += len(futures[future])
             if len(pending) >= 200:
