@@ -37,6 +37,14 @@ export const TRAITS: Record<string, Trait> = {
   cathemeral: { title: "Cathemeral", tagline: "Day or night, whenever it suits them.", art: "engraving/mammal_skull", ...DUSK, flora: "grass", particles: "pollen" },
 };
 
+const FILTER_KEY = { diet: "diet", status: "conservationStatus", activity: "activityPattern" } as const;
+
+/** Diet names used here that the index stores differently. */
+const INDEX_NAME: Record<string, string> = { Autotroph: "Photosynthetic", Detritivore: "Saprotrophic" };
+
+/** The species index query for everything that shares a trait. */
+export const traitScope = (category: TraitCategory, title: string) => ({ realm: "All", [FILTER_KEY[category]]: INDEX_NAME[title] ?? title });
+
 export const TRAIT_SECTIONS: { category: TraitCategory; title: string; keys: string[] }[] = [
   { category: "diet", title: "What they eat", keys: ["carnivore", "herbivore", "omnivore", "insectivore", "piscivore", "filter feeder", "detritivore", "autotroph"] },
   { category: "activity", title: "When they wake", keys: ["diurnal", "crepuscular", "nocturnal", "cathemeral"] },
