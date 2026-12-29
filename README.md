@@ -140,6 +140,7 @@ pnpm tauri dev     # Run the desktop app
 pnpm tauri build   # Build the production desktop bundle
 python scripts/rebuild_catalog.py # Rebuild the deduplicated Animalia SQLite catalog
 python scripts/export_dataset.py  # Export CSV, JSONL, and Dataset Card for HF/Kaggle
+python scripts/prepareCutoutModel.py # Build the model behind the cut-out button (public/models, not in git)
 ```
 
 To rebuild the complete local Animalia catalog from scratch:

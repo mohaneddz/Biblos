@@ -26,6 +26,8 @@ export default defineConfig(async () => ({
 			ignored: ['**/src-tauri/**'],
 		},
 	},
+	worker: { format: 'es' as const },
+	optimizeDeps: { exclude: ['onnxruntime-web'] },
 	build: {
 		chunkSizeWarningLimit: 1500,
 		rollupOptions: {

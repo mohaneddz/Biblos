@@ -45,6 +45,9 @@ src-tauri/src-tauri/
 scripts/cache/
 dataset_export/
 
+# Cut-out model, built by scripts/prepareCutoutModel.py
+public/models/
+
 # Logs
 logs/
 *.log
