@@ -1,969 +1,815 @@
-import { useState, useMemo } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from "react-simple-maps";
-import { continents } from "../data/discovery";
-import { animals } from "../data/animals";
-import type { Animal, Continent } from "../types/animal";
 import {
-  AlertShieldIcon,
-  BinocularsIcon,
-  BirdIcon,
-  BranchIcon,
-  ChevronRightIcon,
-  GlobeGridIcon,
-  LeafClusterIcon,
-  LeafIcon,
-  MammalIcon,
-  MarineIcon,
-  MicrobeIcon,
-  MoonIcon,
-  MountainIcon,
-  PawIcon,
-  ReptileIcon,
-  ShieldIcon,
-  SunIcon,
-  SunriseIcon,
-  TreeLogoIcon,
-} from "../components/icons";
-import { getNodeCoverData } from "../data/classCovers";
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Globe,
+  History,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from "lucide-react";
+import { SpeciesImage } from "../components/SpeciesImage";
+import { EditorialOrnament } from "../components/EditorialOrnament";
+import { resolveEditorialAsset } from "../services/assetPackLoader";
+import { continents } from "../data/discovery";
+import { ecosystems } from "../data/ecosystems";
+import { previewAnimalFromHit, searchSpeciesLocal } from "../services/speciesStore";
+import type { Animal, Continent } from "../types/animal";
+import { isLatinText } from "../services/gbifService";
 
-// Curated visuals for Habitat Cards (High-definition Unsplash photography)
-const HABITAT_CARDS = [
-  {
-    id: "tropical-rainforest",
-    title: "Tropical Rainforest",
-    link: "/ecosystems/tropical-rainforest",
-    imageUrl: "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?auto=format&fit=crop&w=800&q=80",
-    blurb: "Dense canopy layers, warm precipitation, and Earth's richest biodiversity hotspots.",
-  },
-  {
-    id: "coral-reef",
-    title: "Coral Reef",
-    link: "/ecosystems/coral-reef",
-    imageUrl: "https://images.unsplash.com/photo-1546026423-cc4642628d2b?auto=format&fit=crop&w=800&q=80",
-    blurb: "Shallow, sunlit marine ecosystems supporting 25% of all ocean life.",
-  },
-  {
-    id: "african-savanna",
-    title: "African Savanna",
-    link: "/ecosystems/african-savanna",
-    imageUrl: "https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=800&q=80",
-    blurb: "Vast tropical grasslands defined by seasonal rain and megafauna migrations.",
-  },
-  {
-    id: "deep-ocean",
-    title: "Deep Ocean & Hydrothermal Vents",
-    link: "/ecosystems/deep-ocean",
-    imageUrl: "https://images.unsplash.com/photo-1682687220063-4742bd7fd538?auto=format&fit=crop&w=800&q=80",
-    blurb: "High-pressure, lightless abyss reliant on marine snow and chemosynthesis.",
-  },
-  {
-    id: "temperate-forest",
-    title: "Temperate Deciduous Forest",
-    link: "/ecosystems/temperate-forest",
-    imageUrl: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=800&q=80",
-    blurb: "Four distinct seasons with broadleaf trees shedding foliage annually.",
-  },
-  {
-    id: "desert",
-    title: "Arid Desert",
-    link: "/ecosystems/desert",
-    imageUrl: "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=800&q=80",
-    blurb: "Extreme temperatures and scarce moisture with highly adapted specialists.",
-  },
-  {
-    id: "freshwater-wetland",
-    title: "Freshwater Wetlands & Rivers",
-    link: "/ecosystems/freshwater-wetland",
-    imageUrl: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80",
-    blurb: "Marshes, bogs, and river floodplains providing vital filtration and nurseries.",
-  },
-  {
-    id: "mangrove",
-    title: "Mangrove Coast",
-    link: "/ecosystems/mangrove",
-    imageUrl: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80",
-    blurb: "Salt-tolerant intertidal tidal forests with submerged prop roots protecting coastal nurseries.",
-  },
-  {
-    id: "arctic-tundra",
-    title: "Arctic Tundra",
-    link: "/ecosystems/arctic-tundra",
-    imageUrl: "https://images.unsplash.com/photo-1517411032315-54ef2cb783bb?auto=format&fit=crop&w=800&q=80",
-    blurb: "Treeless, frozen permafrost landscapes enduring extreme polar winters.",
-  },
-];
-
-// Curated Classes for Lineage Cards
-const CLASS_CARDS = [
-  { id: "mammalia", label: "Mammalia", desc: "Mammals", icon: MammalIcon },
-  { id: "aves", label: "Aves", desc: "Birds", icon: BirdIcon },
-  { id: "reptilia", label: "Reptilia", desc: "Reptiles", icon: ReptileIcon },
-  { id: "amphibia", label: "Amphibia", desc: "Amphibians", icon: LeafIcon },
-  { id: "actinopterygii", label: "Actinopterygii", desc: "Ray-finned Fishes", icon: MarineIcon },
-  { id: "insecta", label: "Insecta", desc: "Insects & Invertebrates", icon: BinocularsIcon },
-  { id: "plantae", label: "Plantae", desc: "Plants & Flora", icon: LeafClusterIcon },
-  { id: "fungi", label: "Fungi", desc: "Mushrooms & Yeasts", icon: TreeLogoIcon },
-  { id: "bacteria", label: "Bacteria", desc: "Microbes & Prokaryotes", icon: MicrobeIcon },
-  { id: "archaea", label: "Archaea", desc: "Extremophiles", icon: MicrobeIcon },
-];
-
-// Dietary Profile Cards with Photography & SVG Icons
-const DIET_CARDS = [
-  {
-    key: "carnivore",
-    label: "Carnivore",
-    desc: "Meat-eaters & hunters",
-    icon: PawIcon,
-    imageUrl: "https://images.unsplash.com/photo-1561731216-c3a4d99437d5?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "herbivore",
-    label: "Herbivore",
-    desc: "Plant-eaters & grazers",
-    icon: LeafClusterIcon,
-    imageUrl: "https://images.unsplash.com/photo-1547721064-da6cfb341d50?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "omnivore",
-    label: "Omnivore",
-    desc: "Versatile plant & meat feeders",
-    icon: TreeLogoIcon,
-    imageUrl: "https://images.unsplash.com/photo-1530595467537-0b5996c41f2d?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "insectivore",
-    label: "Insectivore",
-    desc: "Bug & small invertebrate specialists",
-    icon: BinocularsIcon,
-    imageUrl: "https://images.unsplash.com/photo-1531386151447-fd76ad50012f?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "piscivore",
-    label: "Piscivore",
-    desc: "Fish-eating hunters",
-    icon: MarineIcon,
-    imageUrl: "https://images.unsplash.com/photo-1551085254-e96b210db58a?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    key: "filter feeder",
-    label: "Filter Feeder",
-    desc: "Marine plankton strainers",
-    icon: GlobeGridIcon,
-    imageUrl: "https://images.unsplash.com/photo-1560275619-4662e36fa65c?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "detritivore",
-    label: "Detritivore",
-    desc: "Soil recyclers & decomposers",
-    icon: BranchIcon,
-    imageUrl: "https://images.unsplash.com/photo-1535591273668-578e31182c4f?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "autotroph",
-    label: "Autotroph",
-    desc: "Photosynthetic plants & algae",
-    icon: LeafIcon,
-    imageUrl: "https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=800&q=80",
-  },
-];
-
-// Conservation Status Cards with Photography & SVG Icons
-const CONSERVATION_CARDS = [
-  {
-    key: "critically endangered",
-    label: "Critically Endangered",
-    desc: "Extremely high extinction risk",
-    icon: AlertShieldIcon,
-    imageUrl: "https://images.unsplash.com/photo-1456926631375-92c8ce872def?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "endangered",
-    label: "Endangered",
-    desc: "High threat tier in the wild",
-    icon: ShieldIcon,
-    imageUrl: "https://images.unsplash.com/photo-1546182990-dffeafbe841d?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "vulnerable",
-    label: "Vulnerable",
-    desc: "High risk unless threats cease",
-    icon: ShieldIcon,
-    imageUrl: "https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "near threatened",
-    label: "Near Threatened",
-    desc: "Close to qualifying for threat tier",
-    icon: ShieldIcon,
-    imageUrl: "https://images.unsplash.com/photo-1543946207-39bd91e70ca7?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "least concern",
-    label: "Least Concern",
-    desc: "Stable & widespread populations",
-    icon: ShieldIcon,
-    imageUrl: "https://images.unsplash.com/photo-1474511320723-9a56873867b5?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "extinct",
-    label: "Extinct",
-    desc: "No remaining individuals",
-    icon: ShieldIcon,
-    imageUrl: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80",
-  },
-];
-
-// Activity Pattern Cards with Photography & SVG Icons (No Emojis!)
-const ACTIVITY_CARDS = [
-  {
-    key: "diurnal",
-    label: "Diurnal",
-    tag: "Daylight Active",
-    desc: "Active during daylight hours",
-    icon: SunIcon,
-    imageUrl: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "nocturnal",
-    label: "Nocturnal",
-    tag: "Night Active",
-    desc: "Active under cover of night",
-    icon: MoonIcon,
-    imageUrl: "https://images.unsplash.com/photo-1509114397022-ed747cca3f65?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    key: "crepuscular",
-    label: "Crepuscular",
-    tag: "Twilight Active",
-    desc: "Active during dawn and dusk",
-    icon: SunriseIcon,
-    imageUrl: "https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?auto=format&fit=crop&w=800&q=80",
-  },
-];
-
-// Continent Regional Covers
-const CONTINENT_COVERS: Record<string, string> = {
-  Africa: "https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=800&q=80",
-  Asia: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80",
-  Europe: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80",
-  "North America": "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=800&q=80",
-  "South America": "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?auto=format&fit=crop&w=800&q=80",
-  Australia: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=800&q=80",
-  Oceans: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80",
-  Antarctica: "https://images.unsplash.com/photo-1517411032315-54ef2cb783bb?auto=format&fit=crop&w=800&q=80",
-};
+type ExplorerMode = "geography" | "traits" | "deeptime";
 
 const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 
-const CONTINENT_COUNTRIES: Record<string, Set<number>> = {
-  Africa: new Set([12, 24, 72, 108, 120, 132, 140, 148, 174, 175, 178, 180, 204, 226, 231, 232, 260, 262, 266, 270, 288, 324, 384, 404, 426, 430, 434, 450, 454, 466, 478, 504, 508, 516, 562, 566, 624, 638, 646, 678, 686, 694, 706, 710, 716, 729, 732, 788, 800, 818, 834, 894]),
-  Asia: new Set([4, 31, 48, 50, 64, 96, 104, 116, 142, 156, 158, 268, 356, 360, 364, 368, 376, 392, 398, 400, 408, 410, 414, 417, 418, 422, 458, 462, 496, 524, 512, 586, 608, 634, 643, 682, 702, 704, 760, 762, 764, 784, 792, 795, 860, 887]),
-  Europe: new Set([8, 20, 40, 56, 70, 100, 112, 191, 203, 208, 233, 246, 250, 276, 300, 348, 352, 372, 380, 428, 438, 440, 442, 470, 492, 498, 499, 528, 578, 616, 620, 642, 674, 688, 703, 705, 724, 752, 756, 804, 826]),
-  "North America": new Set([28, 44, 52, 84, 124, 188, 192, 214, 222, 304, 308, 320, 332, 340, 388, 484, 558, 591, 659, 662, 670, 780, 840]),
-  "South America": new Set([32, 68, 76, 152, 170, 218, 238, 254, 328, 600, 604, 740, 858, 862]),
-  Australia: new Set([36, 90, 242, 540, 548, 554, 598, 882]),
+const CONTINENT_COUNTRY_IDS: Record<string, Set<number>> = {
+  Africa: new Set([12, 24, 72, 108, 120, 132, 140, 144, 148, 174, 175, 178, 180, 204, 226, 231, 232, 260, 262, 266, 270, 288, 324, 384, 404, 426, 430, 434, 450, 454, 466, 478, 504, 508, 516, 562, 566, 624, 638, 646, 678, 686, 694, 706, 710, 716, 729, 732, 788, 800, 818, 834, 894]),
+  Asia: new Set([4, 31, 48, 50, 64, 96, 104, 116, 142, 156, 158, 268, 356, 360, 364, 368, 376, 392, 398, 400, 408, 410, 414, 417, 418, 422, 458, 462, 496, 524, 512, 586, 608, 634, 643, 682, 703, 704, 784, 760, 762, 764, 792, 860]),
+  Europe: new Set([8, 20, 40, 56, 70, 100, 112, 191, 203, 208, 233, 246, 250, 276, 300, 348, 352, 372, 380, 428, 438, 440, 442, 470, 492, 498, 499, 528, 578, 616, 620, 642, 688, 703, 705, 724, 752, 756, 804, 826]),
+  "North America": new Set([28, 44, 52, 84, 124, 188, 192, 214, 222, 320, 332, 340, 388, 484, 558, 591, 659, 662, 670, 780]),
+  "South America": new Set([32, 68, 76, 152, 170, 218, 328, 600, 604, 740, 858, 862]),
+  Australia: new Set([36, 540, 548, 598]),
   Antarctica: new Set([10]),
 };
 
-function getContinentForCountry(id: number | string): string | null {
-  const num = typeof id === "string" ? parseInt(id, 10) : id;
-  for (const [continent, set] of Object.entries(CONTINENT_COUNTRIES)) {
-    if (set.has(num)) return continent;
-  }
-  return null;
-}
-
-const CONTINENT_STATS: Record<string, {
+type GeologicalPeriod = {
+  id: string;
   name: string;
-  tagline: string;
-  keyHabitats: string[];
-  iconicSpecies: string[];
-}> = {
-  Africa: {
-    name: "Africa",
-    tagline: "Vast tropical savannas, dense Congo basin rainforests, and the Sahara desert.",
-    keyHabitats: ["African Savanna", "Tropical Rainforest", "Arid Desert", "Freshwater River"],
-    iconicSpecies: ["African Elephant", "African Lion", "Cheetah", "Giraffe", "Gorilla"],
-  },
-  Asia: {
-    name: "Asia",
-    tagline: "Himalayan peaks, Siberian boreal forests, and Southeast Asian coral reefs.",
-    keyHabitats: ["Himalayan Alpine", "Tropical Rainforest", "Steppe Grassland", "Coral Reef"],
-    iconicSpecies: ["Bengal Tiger", "Giant Panda", "Snow Leopard", "Red Panda", "Komodo Dragon"],
-  },
-  Europe: {
-    name: "Europe",
-    tagline: "Temperate deciduous woodlands, Alpine meadows, and Mediterranean scrublands.",
-    keyHabitats: ["Temperate Forest", "Alpine Meadow", "Mediterranean Basin", "Freshwater Wetland"],
-    iconicSpecies: ["Grey Wolf", "Eurasian Lynx", "Brown Bear", "Red Fox", "Golden Eagle"],
-  },
-  "North America": {
-    name: "North America",
-    tagline: "Boreal evergreen forests, Great Plains grasslands, and Sonoran deserts.",
-    keyHabitats: ["Temperate Deciduous Forest", "Arid Desert", "Great Plains", "Arctic Tundra"],
-    iconicSpecies: ["Grizzly Bear", "Bald Eagle", "American Bison", "Cougar", "Monarch Butterfly"],
-  },
-  "South America": {
-    name: "South America",
-    tagline: "The Amazon rainforest canopy, Andes mountains, and Pantanal wetlands.",
-    keyHabitats: ["Tropical Rainforest", "Pantanal Wetland", "Andean Alpine", "Atacama Desert"],
-    iconicSpecies: ["Jaguar", "Capybara", "Green Anaconda", "Poison Dart Frog", "Harpy Eagle"],
-  },
-  Australia: {
-    name: "Australia",
-    tagline: "Outback deserts, Great Barrier Reef corals, and eucalyptus woodlands.",
-    keyHabitats: ["Coral Reef", "Arid Outback", "Eucalyptus Forest", "Coastal Island"],
-    iconicSpecies: ["Red Kangaroo", "Koala", "Platypus", "Whale Shark", "Tasmanian Devil"],
-  },
-  Antarctica: {
-    name: "Antarctica",
-    tagline: "Frozen polar ice sheets, sub-zero oceanic currents, and sea ice shelves.",
-    keyHabitats: ["Polar Ice Cap", "Deep Ocean", "Sub-Antarctic Island", "Pelagic Sea"],
-    iconicSpecies: ["Emperor Penguin", "Leopard Seal", "Blue Whale", "Adélie Penguin", "Snow Petrel"],
-  },
+  era: "Paleozoic" | "Mesozoic" | "Cenozoic";
+  ageRangeMa: string;
+  summary: string;
+  matchTokens: string[];
 };
 
-import { getAllCachedSpecies } from "../services/cache";
+/** Sourced from International Commission on Stratigraphy (ICS 2024 Chronostratigraphic Chart) */
+const GEOLOGICAL_PERIODS: GeologicalPeriod[] = [
+  {
+    id: "cambrian",
+    name: "Cambrian",
+    era: "Paleozoic",
+    ageRangeMa: "538.8 – 485.4 Ma",
+    summary: "Rapid diversification of marine animal body plans, arthropods including trilobites, and early chordates.",
+    matchTokens: ["cambrian"],
+  },
+  {
+    id: "ordovician",
+    name: "Ordovician",
+    era: "Paleozoic",
+    ageRangeMa: "485.4 – 443.8 Ma",
+    summary: "Major radiation of marine invertebrates, cephalopods, corals, and early jawless fishes.",
+    matchTokens: ["ordovician"],
+  },
+  {
+    id: "silurian",
+    name: "Silurian",
+    era: "Paleozoic",
+    ageRangeMa: "443.8 – 419.2 Ma",
+    summary: "Colonization of land by vascular plants and arthropods alongside eurypterids and early jawed fishes.",
+    matchTokens: ["silurian"],
+  },
+  {
+    id: "devonian",
+    name: "Devonian",
+    era: "Paleozoic",
+    ageRangeMa: "419.2 – 358.9 Ma",
+    summary: "Diversification of armored placoderms, ammonoids, early forests, and the first tetrapods.",
+    matchTokens: ["devonian"],
+  },
+  {
+    id: "carboniferous",
+    name: "Carboniferous",
+    era: "Paleozoic",
+    ageRangeMa: "358.9 – 298.9 Ma",
+    summary: "Vast coal-forming swamp forests, giant arthropods, early amniotes, and flourishing sharks.",
+    matchTokens: ["carboniferous", "mississippian", "pennsylvanian"],
+  },
+  {
+    id: "permian",
+    name: "Permian",
+    era: "Paleozoic",
+    ageRangeMa: "298.9 – 251.9 Ma",
+    summary: "Supercontinent Pangaea dominated by synapsids and early archosaurs prior to the end-Permian extinction.",
+    matchTokens: ["permian"],
+  },
+  {
+    id: "triassic",
+    name: "Triassic",
+    era: "Mesozoic",
+    ageRangeMa: "251.9 – 201.4 Ma",
+    summary: "Post-extinction recovery witnessing the origin of dinosaurs, pterosaurs, marine reptiles, and early mammals.",
+    matchTokens: ["triassic"],
+  },
+  {
+    id: "jurassic",
+    name: "Jurassic",
+    era: "Mesozoic",
+    ageRangeMa: "201.4 – 145.0 Ma",
+    summary: "Warm greenhouse climates with conifer-cycad forests, giant sauropods, theropods, ammonites, and early birds.",
+    matchTokens: ["jurassic"],
+  },
+  {
+    id: "cretaceous",
+    name: "Cretaceous",
+    era: "Mesozoic",
+    ageRangeMa: "145.0 – 66.0 Ma",
+    summary: "Rise of flowering plants (angiosperms), horned and duck-billed dinosaurs, mosasaurs, and tyrannosaurs.",
+    matchTokens: ["cretaceous"],
+  },
+  {
+    id: "paleogene",
+    name: "Paleogene",
+    era: "Cenozoic",
+    ageRangeMa: "66.0 – 23.0 Ma",
+    summary: "Rapid mammalian and avian radiation into terrestrial and marine niches following the K–Pg extinction.",
+    matchTokens: ["paleogene", "paleocene", "eocene", "oligocene"],
+  },
+  {
+    id: "neogene",
+    name: "Neogene",
+    era: "Cenozoic",
+    ageRangeMa: "23.0 – 2.58 Ma",
+    summary: "Expansion of grasslands, grazing mammals, modern marine megafauna, and early hominins.",
+    matchTokens: ["neogene", "miocene", "pliocene"],
+  },
+  {
+    id: "quaternary",
+    name: "Quaternary",
+    era: "Cenozoic",
+    ageRangeMa: "2.58 – 0 Ma",
+    summary: "Ice Age megafauna including mammoths and saber-toothed cats transitioning into Holocene ecosystems.",
+    matchTokens: ["quaternary", "pleistocene", "holocene"],
+  },
+];
+
+const TRAIT_GROUPS = {
+  diet: ["Carnivore", "Herbivore", "Omnivore", "Insectivore", "Filter Feeder", "Piscivore"],
+  status: [
+    "Critically Endangered",
+    "Endangered",
+    "Vulnerable",
+    "Near Threatened",
+    "Least Concern",
+    "Extinct",
+  ],
+  activity: ["Diurnal", "Nocturnal", "Crepuscular", "Cathemeral"],
+};
+
+function nameOf(a: Animal) {
+  return isLatinText(a.commonName) ? a.commonName : a.classification?.species || a.scientificName;
+}
 
 export default function Explorer() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedContinent = searchParams.get("continent") as Continent | null;
+  const modeParam = (searchParams.get("mode") as ExplorerMode | null) ?? "geography";
+  const mode: ExplorerMode =
+    modeParam === "traits" || modeParam === "deeptime" ? modeParam : "geography";
 
-  const allAvailableAnimals = useMemo(() => {
-    const merged = new Map<string, Animal>(animals.map((a) => [a.id, a]));
-    for (const a of getAllCachedSpecies()) merged.set(a.id, a);
-    return [...merged.values()];
-  }, []);
+  const selectedContinent = (searchParams.get("continent") as Continent | null) ?? "Africa";
+  const [geoQuery, setGeoQuery] = useState("");
+  const [geoHabitat, setGeoHabitat] = useState("");
+  const [geoSpecies, setGeoSpecies] = useState<Animal[]>([]);
+  const [geoTotal, setGeoTotal] = useState(0);
+  const [selectedSpecies, setSelectedSpecies] = useState<Animal | null>(null);
+  const [mapZoom, setMapZoom] = useState(1);
+  const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
 
-  const continentSpecies = selectedContinent
-    ? allAvailableAnimals.filter((animal) => animal.continents.includes(selectedContinent))
-    : [];
+  // Deep Time state
+  const [periodIndex, setPeriodIndex] = useState(7); // Jurassic default
+  const [extinctPool, setExtinctPool] = useState<Animal[]>([]);
+  const [extinctLoading, setExtinctLoading] = useState(false);
 
-  const [hoveredContinent, setHoveredContinent] = useState<string | null>(null);
-  const activeContinentName = hoveredContinent ?? selectedContinent;
-  const activeContinentStats = activeContinentName ? CONTINENT_STATS[activeContinentName] ?? null : null;
-  const activeContinentSpeciesCount = activeContinentName
-    ? allAvailableAnimals.filter((animal) => animal.continents.includes(activeContinentName as Continent)).length
-    : 0;
-
-  const [isCollapsed, setIsCollapsed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return window.localStorage.getItem("biblos.header-collapsed.explorer") === "true";
-    }
-    return false;
-  });
-
-  const toggle = () => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      window.localStorage.setItem("biblos.header-collapsed.explorer", String(next));
-      return next;
-    });
+  const setMode = (nextMode: ExplorerMode) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("mode", nextMode);
+        return next;
+      },
+      { preventScrollReset: true },
+    );
   };
 
-  return (
-    <div className="page-frame space-y-8">
-      {/* Header Banner */}
-      <section className="page-card overflow-hidden rounded-[2.2rem] p-6 md:p-8 shrink-0 relative bg-gradient-to-br from-[#0c1410] via-[#090f0c] to-[#040705] border border-white/12 shadow-2xl">
-        <div className="flex flex-col justify-between min-w-0 relative z-10">
-          <div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-app-accent/30 bg-app-accent/15 text-app-accent">
-                  <BinocularsIcon className="h-6 w-6" />
-                </span>
-                <div>
-                  <h1 className="page-title select-none text-4xl md:text-5xl">Explorer Portal</h1>
-                  <p className="text-xs uppercase tracking-[0.2em] font-semibold text-app-soft mt-1">Ecosystems · Traits · Lineages · Regions</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggle}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-app-soft hover:bg-white/[0.08] hover:text-white transition duration-200 cursor-pointer select-none"
-                title={isCollapsed ? "Show description" : "Hide description"}
-              >
-                {isCollapsed ? "+" : "−"}
-              </button>
-            </div>
+  const setContinent = (continent: Continent) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("continent", continent);
+        return next;
+      },
+      { preventScrollReset: true },
+    );
+  };
 
-            <div
-              className={`transition-all duration-300 ease-in-out overflow-hidden ${
-                isCollapsed ? "max-h-0 opacity-0 mt-0" : "max-h-[12rem] opacity-100 mt-4"
+  // Query real local SQLite species for Geography mode
+  useEffect(() => {
+    if (mode !== "geography") return;
+    let active = true;
+    void searchSpeciesLocal(geoQuery.trim(), 48, 0, {
+      continent: selectedContinent,
+      habitat: geoHabitat || undefined,
+    }).then((res) => {
+      if (!active) return;
+      const list = res.hits.map(previewAnimalFromHit);
+      setGeoSpecies(list);
+      setGeoTotal(res.total_count ?? list.length);
+      setSelectedSpecies((prev) =>
+        prev && list.some((x) => x.id === prev.id) ? prev : list[0] ?? null,
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode, selectedContinent, geoQuery, geoHabitat]);
+
+  // Query real local SQLite extinct taxa for Deep Time mode
+  useEffect(() => {
+    if (mode !== "deeptime" || extinctPool.length > 0) return;
+    let active = true;
+    setExtinctLoading(true);
+    void searchSpeciesLocal("", 250, 0, { extinctOnly: true })
+      .then((res) => {
+        if (!active) return;
+        setExtinctPool(res.hits.map(previewAnimalFromHit));
+      })
+      .finally(() => {
+        if (active) setExtinctLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, extinctPool.length]);
+
+  const activePeriod = GEOLOGICAL_PERIODS[periodIndex];
+
+  const periodTaxa = useMemo(() => {
+    if (!activePeriod) return [];
+    const matched = extinctPool.filter((taxon) => {
+      const eraText = (taxon.geologicalEra || "").toLowerCase();
+      return activePeriod.matchTokens.some((token) => eraText.includes(token));
+    });
+    return matched;
+  }, [extinctPool, activePeriod]);
+
+  const activeCountrySet = CONTINENT_COUNTRY_IDS[selectedContinent] ?? null;
+
+  return (
+    <div className="page-frame">
+      {/* Mode Switch Header */}
+      <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] pb-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <span className="eyebrow-label">Spatial, Trait &amp; Geological Atlas</span>
+          <h1 className="page-title mt-1">Explorer</h1>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Explorer modes"
+          className="inline-flex rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 self-start md:self-end"
+        >
+          {(
+            [
+              ["geography", "Geography", Globe],
+              ["traits", "Traits & Ecology", Compass],
+              ["deeptime", "Deep Time", History],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={mode === id}
+              onClick={() => setMode(id)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                mode === id
+                  ? "bg-[var(--accent-primary)] text-white"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <p className="page-lede text-app-muted max-w-3xl leading-7 text-sm md:text-base">
-                Explorer is the organic discovery surface for Biblos. Jump into Earth's ecosystems, major taxonomic classes, dietary profiles, conservation tiers, circadian activity rhythms, and geographic regions.
-              </p>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Link to="/species" className="primary-button text-xs cursor-pointer select-none">
-                  Open full directory (21,544 species)
-                </Link>
-                <Link to="/ecosystems" className="ghost-button text-xs cursor-pointer select-none">
-                  All 15 Biomes
-                </Link>
-                <Link to="/tree" className="ghost-button text-xs cursor-pointer select-none">
-                  Tree of Life
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Dynamic Metric Tiles Row */}
-        <div className="mt-6 grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 border-t border-white/10 pt-5">
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center">
-            <p className="text-xl font-bold text-white">21,544</p>
-            <p className="text-[10px] uppercase tracking-wider text-app-soft mt-0.5">Indexed species</p>
-          </div>
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center">
-            <p className="text-xl font-bold text-white">15</p>
-            <p className="text-[10px] uppercase tracking-wider text-app-soft mt-0.5">Biomes & Habitats</p>
-          </div>
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center">
-            <p className="text-xl font-bold text-white">8</p>
-            <p className="text-[10px] uppercase tracking-wider text-app-soft mt-0.5">Kingdoms & Lineages</p>
-          </div>
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center">
-            <p className="text-xl font-bold text-white">8</p>
-            <p className="text-[10px] uppercase tracking-wider text-app-soft mt-0.5">Dietary Profiles</p>
-          </div>
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center">
-            <p className="text-xl font-bold text-white">6</p>
-            <p className="text-[10px] uppercase tracking-wider text-app-soft mt-0.5">Conservation Tiers</p>
-          </div>
-          <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center">
-            <p className="text-xl font-bold text-white">8</p>
-            <p className="text-[10px] uppercase tracking-wider text-app-soft mt-0.5">Geographic Regions</p>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 1: HABITATS & ECOSYSTEM CARDS GRID */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="page-section-title flex items-center gap-2">
-              <MountainIcon className="h-5 w-5 text-app-accent" /> Ecosystems & Habitats
-            </h2>
-            <p className="mt-1 text-sm text-app-muted">Visual entry points into Earth's major ecological biomes and settings.</p>
-          </div>
-          <Link to="/ecosystems" className="ghost-button text-xs cursor-pointer">
-            View all biomes <ChevronRightIcon className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {HABITAT_CARDS.slice(0, 8).map((card) => (
-            <Link
-              key={card.id}
-              to={card.link}
-              className="group relative flex flex-col justify-end overflow-hidden rounded-[1.6rem] border border-white/12 bg-[#060a08] p-5 transition duration-300 hover:scale-[1.03] hover:border-app-accent/40 hover:shadow-2xl hover:no-underline aspect-[4/3]"
-            >
-              <img
-                src={card.imageUrl}
-                alt={card.title}
-                className="absolute inset-0 h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-105 group-hover:opacity-95"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 via-35% to-transparent pointer-events-none" />
-
-              <div className="relative z-10 mt-auto">
-                <h3 className="text-lg font-bold text-white group-hover:text-app-accent transition leading-snug drop-shadow-md">
-                  {card.title}
-                </h3>
-                <p className="mt-1 line-clamp-2 text-xs leading-5 text-app-muted opacity-90 drop-shadow">
-                  {card.blurb}
-                </p>
-                <div className="mt-3 flex items-center gap-1 text-xs font-semibold text-app-accent group-hover:translate-x-1 transition">
-                  Explore Ecosystem <ChevronRightIcon className="h-3.5 w-3.5" />
-                </div>
-              </div>
-            </Link>
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
           ))}
         </div>
-      </section>
+      </div>
 
-      {/* SECTION 2: TAXONOMIC CLASSES & DOMAINS */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="page-section-title flex items-center gap-2">
-              <BranchIcon className="h-5 w-5 text-app-accent" /> Taxonomic Classes & Lineages
-            </h2>
-            <p className="mt-1 text-sm text-app-muted">Branch out by major body plans, evolutionary lineages, and biological domains.</p>
-          </div>
-          <Link to="/tree" className="ghost-button text-xs cursor-pointer">
-            Explore Tree of Life <ChevronRightIcon className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 md:grid-cols-5">
-          {CLASS_CARDS.map((c) => {
-            const cover = getNodeCoverData(c.id);
-            const Icon = c.icon;
-            return (
-              <Link
-                key={c.id}
-                to={`/life-class/${c.id}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-[1.4rem] border border-white/12 bg-[#060a08] p-4 transition duration-300 hover:scale-[1.03] hover:border-app-accent/40 hover:shadow-xl hover:no-underline aspect-[3/4]"
-              >
-                <img
-                  src={cover.heroUrl}
-                  alt={c.label}
-                  className="absolute inset-0 h-full w-full object-cover opacity-75 transition duration-500 group-hover:scale-105 group-hover:opacity-90"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 via-35% to-transparent pointer-events-none" />
-
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/60 text-app-accent backdrop-blur-md">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                </div>
-
-                <div className="relative z-10 mt-auto">
-                  <h3 className="text-base font-bold text-white group-hover:text-app-accent transition leading-tight drop-shadow-md">
-                    {c.label}
-                  </h3>
-                  <p className="mt-1 text-[11px] text-app-muted opacity-85">
-                    {c.desc}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between border-t border-white/15 pt-2 text-[11px] font-medium text-app-soft">
-                    <span>View Class</span>
-                    <span className="text-app-accent group-hover:translate-x-1 transition">→</span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 3: DIETARY PROFILES WITH BACKGROUND PHOTOGRAPHY */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="page-section-title flex items-center gap-2">
-              <LeafClusterIcon className="h-5 w-5 text-app-accent" /> Dietary Profiles
-            </h2>
-            <p className="mt-1 text-sm text-app-muted">Explore species grouped by ecological feeding strategies and food webs.</p>
-          </div>
-        </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {DIET_CARDS.map((d) => {
-            const Icon = d.icon;
-            return (
-              <Link
-                key={d.key}
-                to={`/explore/diet/${encodeURIComponent(d.key)}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-[1.5rem] border border-white/12 bg-[#060a08] p-5 transition duration-300 hover:scale-[1.03] hover:border-app-accent/40 hover:shadow-2xl hover:no-underline aspect-[4/3]"
-              >
-                <img
-                  src={d.imageUrl}
-                  alt={d.label}
-                  className="absolute inset-0 h-full w-full object-cover opacity-75 transition duration-700 group-hover:scale-105 group-hover:opacity-90"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 via-35% to-transparent pointer-events-none" />
-
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-black/60 text-app-accent backdrop-blur-md">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                </div>
-
-                <div className="relative z-10 mt-auto">
-                  <h3 className="text-lg font-bold text-white group-hover:text-app-accent transition leading-snug drop-shadow-md">
-                    {d.label}
-                  </h3>
-                  <p className="mt-1 text-xs text-app-muted leading-5 opacity-90 drop-shadow">
-                    {d.desc}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between border-t border-white/15 pt-2 text-xs font-semibold text-app-accent">
-                    <span>Explore {d.label} species</span>
-                    <span className="group-hover:translate-x-1 transition">→</span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 4: CONSERVATION STATUS TIER CARDS WITH BACKGROUND PHOTOGRAPHY */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="page-section-title flex items-center gap-2">
-              <GlobeGridIcon className="h-5 w-5 text-app-accent" /> Conservation Status Tiers
-            </h2>
-            <p className="mt-1 text-sm text-app-muted">Focus immediately on extinction risk tiers and IUCN Red List categories.</p>
-          </div>
-        </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {CONSERVATION_CARDS.map((status) => {
-            const Icon = status.icon;
-            return (
-              <Link
-                key={status.key}
-                to={`/explore/status/${encodeURIComponent(status.key)}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-[1.5rem] border border-white/12 bg-[#060a08] p-5 transition duration-300 hover:scale-[1.03] hover:border-app-accent/40 hover:shadow-2xl hover:no-underline aspect-[16/9]"
-              >
-                <img
-                  src={status.imageUrl}
-                  alt={status.label}
-                  className="absolute inset-0 h-full w-full object-cover opacity-75 transition duration-700 group-hover:scale-105 group-hover:opacity-90"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 via-35% to-transparent pointer-events-none" />
-
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-black/60 text-app-accent backdrop-blur-md">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                </div>
-
-                <div className="relative z-10 mt-auto">
-                  <h3 className="text-lg font-bold text-white group-hover:text-app-accent transition leading-snug drop-shadow-md">
-                    {status.label}
-                  </h3>
-                  <p className="mt-1 text-xs text-app-muted leading-5 opacity-90 drop-shadow">
-                    {status.desc}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between border-t border-white/15 pt-2 text-xs font-semibold text-app-accent">
-                    <span>View {status.label} species</span>
-                    <span className="group-hover:translate-x-1 transition">→</span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 5: ACTIVITY PATTERN RHYTHM CARDS WITH BACKGROUND PHOTOGRAPHY & SVG ICONS */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="page-section-title flex items-center gap-2">
-              <BinocularsIcon className="h-5 w-5 text-app-accent" /> Activity Patterns & Circadian Rhythms
-            </h2>
-            <p className="mt-1 text-sm text-app-muted">Filter species by time of day activity patterns.</p>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          {ACTIVITY_CARDS.map((act) => {
-            const Icon = act.icon;
-            return (
-              <Link
-                key={act.key}
-                to={`/explore/activity/${encodeURIComponent(act.key)}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-[1.6rem] border border-white/12 bg-[#060a08] p-6 transition duration-300 hover:scale-[1.03] hover:border-app-accent/40 hover:shadow-2xl hover:no-underline aspect-[16/10]"
-              >
-                <img
-                  src={act.imageUrl}
-                  alt={act.label}
-                  className="absolute inset-0 h-full w-full object-cover opacity-75 transition duration-700 group-hover:scale-105 group-hover:opacity-90"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 via-35% to-transparent pointer-events-none" />
-
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-black/60 text-app-accent backdrop-blur-md">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                </div>
-
-                <div className="relative z-10 mt-auto">
-                  <h3 className="text-2xl font-bold text-white group-hover:text-app-accent transition drop-shadow-md">
-                    {act.label}
-                  </h3>
-                  <p className="mt-1 text-xs text-app-muted leading-5 opacity-90 drop-shadow">
-                    {act.desc}
-                  </p>
-                  <div className="mt-4 flex items-center justify-between border-t border-white/15 pt-3 text-xs font-semibold text-app-accent">
-                    <span>Browse {act.key} species</span>
-                    <span className="group-hover:translate-x-1 transition">→</span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* SECTION 6: REGIONAL GEOGRAPHIC ATLAS WITH CONTINENT COVER PHOTOGRAPHY */}
-      <section className="page-card rounded-[1.8rem] p-6 md:p-8 space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="page-section-title flex items-center gap-2">
-              <GlobeGridIcon className="h-5 w-5 text-app-accent" /> Regional Geographic Atlas
-            </h2>
-            <p className="mt-1 text-sm leading-7 text-app-muted">
-              Place-based browsing integrated directly into Explorer across Earth's continents and ocean basins.
-            </p>
-          </div>
-          <Link to={`/species?continent=${encodeURIComponent(selectedContinent ?? "Africa")}`} className="ghost-button text-xs cursor-pointer select-none">
-            Open {selectedContinent ?? "Africa"} in directory
-          </Link>
-        </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-          {continents.map((continent) => {
-            const coverUrl = CONTINENT_COVERS[continent] ?? CONTINENT_COVERS["Africa"];
-            const isSelected = continent === selectedContinent;
-            return (
-              <button
-                key={continent}
-                type="button"
-                onClick={() => setSearchParams((prev) => {
-                  const next = new URLSearchParams(prev);
-                  next.set("continent", continent);
-                  return next;
-                }, { preventScrollReset: true })}
-                className={`group relative flex flex-col justify-end overflow-hidden rounded-[1.4rem] border p-4 text-left transition duration-300 aspect-[16/10] cursor-pointer ${
-                  isSelected ? "border-app-accent bg-app-accent/15 shadow-xl scale-[1.02]" : "border-white/12 bg-[#060a08] hover:border-app-accent/40 hover:scale-[1.01]"
-                }`}
-              >
-                <img
-                  src={coverUrl}
-                  alt={continent}
-                  className="absolute inset-0 h-full w-full object-cover opacity-65 transition duration-500 group-hover:scale-105 group-hover:opacity-85"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 via-35% to-transparent pointer-events-none" />
-
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/60 text-app-accent backdrop-blur-md">
-                    <GlobeGridIcon className="h-4 w-4" />
-                  </span>
-                  <span className="rounded-full border border-white/15 bg-black/50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-app-accent backdrop-blur-md">
-                    {continent}
-                  </span>
-                </div>
-
-                <div className="relative z-10 mt-3">
-                  <h3 className="text-base font-bold text-white group-hover:text-app-accent transition leading-tight">
-                    {continent}
-                  </h3>
-                  <p className="text-[11px] text-app-muted mt-0.5">
-                    {animals.filter((a) => a.continents.includes(continent as any)).length} indexed species
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Selected Region Species Preview */}
-        <div className="rounded-[1.6rem] border border-white/10 bg-black/50 p-5 mt-4">
-          <div className="flex items-center gap-2.5 text-app-accent mb-2">
-            <BirdIcon className="h-4 w-4" />
-            <span className="text-xs font-bold uppercase tracking-[0.2em]">Selected Geographic Region</span>
-          </div>
-          <h3 className="text-2xl font-bold text-white">{selectedContinent}</h3>
-          <p className="mt-1 text-xs text-app-muted">Featured species from {selectedContinent}:</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {continentSpecies.slice(0, 20).map((animal) => (
-              <Link key={animal.id} to={`/species/${animal.id}`} className="tag-chip interactive-chip">
-                {animal.commonName}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 7: INTERACTIVE WORLD MAP EXPLORER */}
-      <section className="page-card rounded-[2.2rem] p-6 md:p-8 space-y-5 overflow-hidden relative border border-white/12 bg-gradient-to-b from-[#09110c] via-[#060a08] to-[#040705] shadow-2xl">
-        <div className="flex flex-wrap items-end justify-between gap-4 relative z-10">
-          <div>
-            <div className="flex items-center gap-2.5 text-app-accent mb-1">
-              <GlobeGridIcon className="h-5 w-5" />
-              <span className="text-xs font-bold uppercase tracking-[0.2em]">Global Biogeography Map</span>
+      {/* ── MODE 1: GEOGRAPHY EXPLORER (matches 05_Geographic_Explorer.png) ────── */}
+      {mode === "geography" && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] items-start">
+          {/* Left Species & Region Filter Rail */}
+          <aside className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 flex flex-col gap-3 max-h-[76vh]">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
+              <input
+                type="text"
+                value={geoQuery}
+                onChange={(e) => setGeoQuery(e.target.value)}
+                placeholder="Filter regional species..."
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] py-1.5 pl-8 pr-3 text-xs"
+              />
             </div>
-            <h2 className="text-2xl md:text-3xl font-bold text-white">Interactive Continent Map</h2>
-            <p className="mt-1 text-sm text-app-muted max-w-2xl">
-              Click any continent to select it and view live biogeographic stats. Use the button on the right to explore its full species directory.
-            </p>
-          </div>
-          {activeContinentName && (
-            <button
-              type="button"
-              onClick={() => navigate(`/species?continent=${encodeURIComponent(activeContinentName)}`)}
-              className="primary-button text-xs cursor-pointer select-none"
-            >
-              Explore {activeContinentName} Directory <ChevronRightIcon className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
 
-        {/* Quick Continent Selector Bar */}
-        <div className="flex flex-wrap items-center gap-2 relative z-10 bg-black/40 border border-white/8 p-2.5 rounded-xl">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-app-soft px-2">Quick Select:</span>
-          {["Africa", "Asia", "Europe", "North America", "South America", "Australia", "Antarctica"].map((cName) => {
-            const isCurrent = activeContinentName === cName;
-            return (
-              <button
-                key={cName}
-                type="button"
-                onMouseEnter={() => setHoveredContinent(cName)}
-                onClick={() => setSearchParams((prev) => {
-                  const next = new URLSearchParams(prev);
-                  next.set("continent", cName);
-                  return next;
-                }, { preventScrollReset: true })}
-                className={`px-3.5 py-1.5 text-xs rounded-lg border transition cursor-pointer font-medium select-none ${
-                  isCurrent
-                    ? "border-app-accent/80 bg-app-accent/25 text-app-accent font-bold shadow-md"
-                    : "border-white/10 bg-white/[0.03] text-app-soft hover:bg-white/[0.08] hover:text-white"
-                }`}
-              >
-                {cName}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Map Container + Tooltip Overlay Grid */}
-        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-6 items-center border border-white/10 rounded-[1.8rem] bg-[#030604] p-4 md:p-6 overflow-hidden">
-          {/* Map Surface (8 columns on lg) */}
-          <div
-            className="lg:col-span-8 relative aspect-[16/9] w-full rounded-2xl overflow-hidden bg-[#050b07] border border-white/8 flex items-center justify-center"
-            onMouseLeave={() => setHoveredContinent(null)}
-          >
-            <ComposableMap projection="geoEqualEarth" projectionConfig={{ scale: 140, center: [10, 5] }} className="h-full w-full">
-              <ZoomableGroup zoom={1} maxZoom={4} minZoom={1}>
-                <Geographies geography={GEO_URL}>
-                  {({ geographies }: { geographies: Array<{ rsmKey: string; id: string; properties: Record<string, unknown> }> }) =>
-                    geographies.map((geo) => {
-                      const continent = getContinentForCountry(geo.id);
-                      const isHovered = hoveredContinent === continent;
-                      const isSelected = selectedContinent === continent;
-
-                      return (
-                        <Geography
-                          key={geo.rsmKey}
-                          geography={geo}
-                          onMouseEnter={() => {
-                            if (continent) setHoveredContinent(continent);
-                          }}
-                          onClick={() => {
-                            if (continent) {
-                              setSearchParams((prev) => {
-                                const next = new URLSearchParams(prev);
-                                next.set("continent", continent);
-                                return next;
-                              }, { preventScrollReset: true });
-                            }
-                          }}
-                          style={{
-                            default: {
-                              fill: isSelected
-                                ? "#2d6a4f"
-                                : isHovered
-                                ? "#ddbf87"
-                                : continent
-                                ? "#141b17"
-                                : "#0c120e",
-                              stroke: isSelected ? "#52b788" : isHovered ? "#ffffff" : "rgba(255,255,255,0.06)",
-                              strokeWidth: isSelected ? 1.2 : isHovered ? 0.8 : 0.3,
-                              outline: "none",
-                            },
-                            hover: {
-                              fill: isSelected ? "#347a5b" : "#ddbf87",
-                              stroke: "#ffffff",
-                              strokeWidth: 1,
-                              outline: "none",
-                              cursor: continent ? "pointer" : "default",
-                            },
-                            pressed: {
-                              fill: "#2d6a4f",
-                              stroke: "#ffffff",
-                              strokeWidth: 1.2,
-                              outline: "none",
-                            },
-                          }}
-                        />
-                      );
-                    })
-                  }
-                </Geographies>
-              </ZoomableGroup>
-            </ComposableMap>
-
-            {/* Hint tag on top of map */}
-            <div className="absolute bottom-3 left-3 bg-black/80 backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-xl text-[11px] text-app-soft flex items-center gap-2 pointer-events-none">
-              <span className="h-2 w-2 rounded-full bg-app-accent animate-pulse" />
-              Hover to preview stats · Click continent to view species
-            </div>
-          </div>
-
-          {/* Continent Stats Panel (4 columns on lg) */}
-          <div className="lg:col-span-4 h-full flex flex-col justify-between">
-            {activeContinentStats ? (
-              <div className="rounded-[1.5rem] border border-app-accent/30 bg-gradient-to-br from-[#0c1610] to-[#060b08] p-6 space-y-4 shadow-xl relative overflow-hidden transition-all duration-300">
-                <div className="absolute top-0 right-0 h-32 w-32 bg-app-accent/10 rounded-full blur-2xl pointer-events-none" />
-                
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold tracking-[0.2em] text-app-accent">
-                      Continent Stats
-                    </span>
-                    <h3 className="text-2xl font-bold text-white mt-0.5">{activeContinentStats.name}</h3>
-                  </div>
-                  <span className="text-xs font-semibold px-3 py-1 rounded-full bg-app-accent/15 border border-app-accent/30 text-app-accent">
-                    {activeContinentSpeciesCount} species
-                  </span>
-                </div>
-
-                <p className="text-xs text-app-muted leading-5">
-                  {activeContinentStats.tagline}
-                </p>
-
-                {/* Associated Habitats */}
-                <div>
-                  <p className="text-[10px] uppercase font-semibold tracking-wider text-app-soft mb-2">Key Biomes & Habitats</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeContinentStats.keyHabitats.map((hab) => (
-                      <span key={hab} className="text-[10px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/10 text-white/90">
-                        {hab}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Iconic Species */}
-                <div>
-                  <p className="text-[10px] uppercase font-semibold tracking-wider text-app-soft mb-2">Iconic Wildlife</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeContinentStats.iconicSpecies.map((sp) => (
-                      <span key={sp} className="text-[10px] px-2.5 py-1 rounded-md bg-app-accent/10 border border-app-accent/25 text-app-accent font-medium">
-                        {sp}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => navigate(`/species?continent=${encodeURIComponent(activeContinentStats.name)}`)}
-                  className="w-full mt-2 primary-button text-xs py-2.5 justify-center cursor-pointer select-none"
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)] mb-1">
+                  Region
+                </label>
+                <select
+                  value={selectedContinent}
+                  onChange={(e) => setContinent(e.target.value as Continent)}
+                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1.5 text-xs"
                 >
-                  Explore All {activeContinentStats.name} Species <ChevronRightIcon className="h-3.5 w-3.5" />
-                </button>
+                  {continents.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ) : (
-              <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.02] p-8 text-center space-y-3 flex flex-col items-center justify-center min-h-[20rem]">
-                <GlobeGridIcon className="h-10 w-10 text-app-soft/60" />
-                <h4 className="text-base font-semibold text-white">Select or Hover a Continent</h4>
-                <p className="text-xs text-app-muted leading-5 max-w-xs">
-                  Move your cursor over Africa, Asia, Europe, North America, South America, Australia, or Antarctica to display continent statistics.
+              <div>
+                <label className="block text-[0.65rem] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)] mb-1">
+                  Habitat
+                </label>
+                <select
+                  value={geoHabitat}
+                  onChange={(e) => setGeoHabitat(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 py-1.5 text-xs"
+                >
+                  <option value="">All</option>
+                  {["Rainforest", "Forest", "Savannah", "Desert", "Ocean", "Mountain", "Wetland", "Tundra"].map(
+                    (h) => (
+                      <option key={h} value={h}>
+                        {h}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2 text-xs">
+              <span className="font-bold text-[var(--ink-primary)]">
+                Species ({geoTotal.toLocaleString()})
+              </span>
+              <Link
+                to={`/species?continent=${encodeURIComponent(selectedContinent)}`}
+                className="text-[0.72rem] font-semibold text-[var(--accent-primary)] hover:underline"
+              >
+                Open all →
+              </Link>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {geoSpecies.map((animal) => {
+                const isSelected = selectedSpecies?.id === animal.id;
+                return (
+                  <button
+                    key={animal.id}
+                    type="button"
+                    onClick={() => setSelectedSpecies(animal)}
+                    className={`flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition cursor-pointer ${
+                      isSelected
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+                    }`}
+                  >
+                    <div className="h-11 w-12 shrink-0 overflow-hidden rounded-md bg-[var(--bg-surface-muted)]">
+                      <SpeciesImage
+                        animal={animal}
+                        className="h-full w-full"
+                        fitClassName="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                        {nameOf(animal)}
+                      </p>
+                      <p className="truncate text-[0.7rem] scientific-name text-[var(--ink-muted)]">
+                        {animal.scientificName}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-muted)] shrink-0" />
+                  </button>
+                );
+              })}
+              {geoSpecies.length === 0 && (
+                <p className="py-6 text-center text-xs text-[var(--ink-muted)]">
+                  No matching local records for this region filter.
                 </p>
+              )}
+            </div>
+          </aside>
+
+          {/* Right Map + Bottom Species Preview */}
+          <div className="flex flex-col gap-4 min-w-0">
+            <div className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[#101814] text-[#F2F0E6]">
+              {/* Continent quick bar */}
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0B110E]/90 px-3.5 py-2.5">
+                {continents.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setContinent(c)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                      selectedContinent === c
+                        ? "bg-[#CB5A42] text-white"
+                        : "bg-white/6 text-[#D2D4CA] hover:bg-white/12 hover:text-white"
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative h-[24rem] w-full">
+                <ComposableMap
+                  projection="geoEqualEarth"
+                  projectionConfig={{ scale: 155 }}
+                  className="h-full w-full"
+                >
+                  <ZoomableGroup zoom={mapZoom} onMoveEnd={({ zoom }: { zoom: number }) => setMapZoom(zoom)}>
+                    <Geographies geography={GEO_URL}>
+                      {({
+                        geographies,
+                      }: {
+                        geographies: Array<{
+                          rsmKey: string;
+                          id: string | number;
+                          properties?: { name?: string };
+                        }>;
+                      }) =>
+                        geographies.map((geo) => {
+                          const numId = Number(geo.id);
+                          const isHighlighted =
+                            selectedContinent === "Oceans"
+                              ? false
+                              : Boolean(activeCountrySet?.has(numId));
+                          return (
+                            <Geography
+                              key={geo.rsmKey}
+                              geography={geo}
+                              onMouseEnter={() => setHoveredCountry(geo.properties?.name || null)}
+                              onMouseLeave={() => setHoveredCountry(null)}
+                              onClick={() => {
+                                for (const [cont, set] of Object.entries(CONTINENT_COUNTRY_IDS)) {
+                                  if (set.has(numId)) {
+                                    setContinent(cont as Continent);
+                                    break;
+                                  }
+                                }
+                              }}
+                              style={{
+                                default: {
+                                  fill: isHighlighted ? "#CB5A42" : "#26352D",
+                                  stroke: "#101814",
+                                  strokeWidth: 0.6,
+                                  outline: "none",
+                                  cursor: "pointer",
+                                },
+                                hover: {
+                                  fill: isHighlighted ? "#E0715A" : "#4A664D",
+                                  stroke: "#F2F0E6",
+                                  strokeWidth: 0.7,
+                                  outline: "none",
+                                  cursor: "pointer",
+                                },
+                                pressed: {
+                                  fill: "#CB5A42",
+                                  outline: "none",
+                                },
+                              }}
+                            />
+                          );
+                        })
+                      }
+                    </Geographies>
+                  </ZoomableGroup>
+                </ComposableMap>
+
+                {/* Map Zoom Controls */}
+                <div className="absolute right-3 top-3 flex flex-col gap-1 rounded-lg border border-white/12 bg-[#0B110E]/85 p-1 backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={() => setMapZoom((z) => Math.min(4, z * 1.35))}
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 cursor-pointer"
+                    aria-label="Zoom in map"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapZoom((z) => Math.max(1, z / 1.35))}
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 cursor-pointer"
+                    aria-label="Zoom out map"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapZoom(1)}
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 cursor-pointer"
+                    aria-label="Reset map zoom"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Map Semantics Legend */}
+                <div className="absolute bottom-3 left-3 rounded-lg border border-white/12 bg-[#0B110E]/88 px-3 py-2 text-[0.7rem] text-[#D2D4CA] backdrop-blur-md">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-[#CB5A42]" />
+                      Selected Region: {selectedContinent}
+                    </span>
+                    {hoveredCountry && <span className="text-[#A5B8A2]">· {hoveredCountry}</span>}
+                  </div>
+                  <p className="mt-0.5 text-[0.65rem] text-[#98A49B]">
+                    Continental occurrence highlight (regional metadata, not point-level GPS tracking)
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Selected Species Drawer */}
+            {selectedSpecies && (
+              <div className="grid grid-cols-1 gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 md:grid-cols-[12rem_minmax(0,1fr)_auto] items-center">
+                <div className="aspect-[16/10] w-full overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
+                  <SpeciesImage
+                    animal={selectedSpecies}
+                    className="h-full w-full"
+                    fitClassName="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <span className="eyebrow-label">Selected Regional Record</span>
+                  <h3 className="mt-0.5 text-xl font-extrabold text-[var(--ink-primary)] truncate">
+                    {nameOf(selectedSpecies)}
+                  </h3>
+                  <p className="text-xs scientific-name text-[var(--ink-muted)]">
+                    {selectedSpecies.scientificName} · {selectedSpecies.classification.className}
+                  </p>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    {selectedSpecies.shortDescription}
+                  </p>
+                </div>
+                <Link
+                  to={`/species/${selectedSpecies.id}`}
+                  className="primary-button !rounded-lg text-xs shrink-0"
+                >
+                  Open Profile <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
             )}
           </div>
         </div>
-      </section>
+      )}
+
+      {/* ── MODE 2: TRAITS & ECOLOGY EXPLORER ──────────────────────────────────── */}
+      {mode === "traits" && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {/* Diet */}
+            <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+              <span className="eyebrow-label">Trophic Niches</span>
+              <h2 className="mt-1 text-xl font-extrabold text-[var(--ink-primary)]">Dietary Profiles</h2>
+              <div className="mt-4 grid gap-2">
+                {TRAIT_GROUPS.diet.map((diet) => (
+                  <Link
+                    key={diet}
+                    to={`/explore/diet/${encodeURIComponent(diet.toLowerCase())}`}
+                    className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] transition"
+                  >
+                    <span>{diet}</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+
+            {/* Conservation Status */}
+            <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+              <span className="eyebrow-label">IUCN Categories</span>
+              <h2 className="mt-1 text-xl font-extrabold text-[var(--ink-primary)]">Conservation Tiers</h2>
+              <div className="mt-4 grid gap-2">
+                {TRAIT_GROUPS.status.map((status) => (
+                  <Link
+                    key={status}
+                    to={`/explore/status/${encodeURIComponent(status.toLowerCase())}`}
+                    className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] transition"
+                  >
+                    <span>{status}</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+
+            {/* Activity Patterns + Habitats */}
+            <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+              <span className="eyebrow-label">Circadian Rhythms</span>
+              <h2 className="mt-1 text-xl font-extrabold text-[var(--ink-primary)]">Activity Patterns</h2>
+              <div className="mt-4 grid gap-2">
+                {TRAIT_GROUPS.activity.map((act) => (
+                  <Link
+                    key={act}
+                    to={`/explore/activity/${encodeURIComponent(act.toLowerCase())}`}
+                    className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] transition"
+                  >
+                    <span>{act}</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Explore all <strong>{ecosystems.length}</strong> documented terrestrial and marine biomes in the Habitats atlas.
+                </p>
+                <Link to="/ecosystems" className="ghost-button !rounded-lg !min-h-9 mt-3 w-full text-xs">
+                  Open Habitats Atlas <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODE 3: DEEP TIME GEOLOGICAL TIMELINE (matches 10_Deep_Time.png) ───── */}
+      {mode === "deeptime" && activePeriod && (
+        <div className="space-y-5">
+          {/* Interactive ICS Chronostratigraphic Ruler */}
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={periodIndex <= 0}
+                  onClick={() => setPeriodIndex((i) => Math.max(0, i - 1))}
+                  className="ghost-button !rounded-lg !min-h-8 !px-2.5 text-xs"
+                  aria-label="Older geological period"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Older
+                </button>
+                <button
+                  type="button"
+                  disabled={periodIndex >= GEOLOGICAL_PERIODS.length - 1}
+                  onClick={() => setPeriodIndex((i) => Math.min(GEOLOGICAL_PERIODS.length - 1, i + 1))}
+                  className="ghost-button !rounded-lg !min-h-8 !px-2.5 text-xs"
+                  aria-label="Younger geological period"
+                >
+                  Younger <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <span className="text-[0.7rem] text-[var(--ink-muted)]">
+                Boundaries: International Commission on Stratigraphy (ICS)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-1">
+              {GEOLOGICAL_PERIODS.map((period, idx) => {
+                const isSelected = idx === periodIndex;
+                return (
+                  <button
+                    key={period.id}
+                    type="button"
+                    onClick={() => setPeriodIndex(idx)}
+                    className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition cursor-pointer ${
+                      isSelected
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white shadow-sm"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]"
+                    }`}
+                  >
+                    <span className={`text-[0.58rem] font-bold uppercase tracking-[0.12em] ${isSelected ? "text-white/80" : "text-[var(--ink-muted)]"}`}>
+                      {period.era}
+                    </span>
+                    <span className="text-xs font-extrabold leading-tight mt-0.5 truncate w-full">
+                      {period.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Feature Diorama + Period Inspector */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr] items-stretch">
+            <div className="relative min-h-[19rem] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#101814] shadow-[var(--shadow-panel)]">
+              <img
+                src={resolveEditorialAsset("deeptime-mural").filepath}
+                alt={resolveEditorialAsset("deeptime-mural").altText}
+                className="h-full w-full object-cover opacity-85"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0B110E]/90 via-[#0B110E]/30 to-transparent" />
+              <span className="absolute top-3 right-3 rounded bg-black/65 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#F2F0E6] backdrop-blur-sm">
+                Artistic reconstruction (non-evidentiary)
+              </span>
+              <div className="absolute bottom-5 left-6 right-6 text-[#F2F0E6]">
+                <span className="text-[0.68rem] font-bold uppercase tracking-[0.2em] text-[#C0A574]">
+                  {activePeriod.era} Era · {activePeriod.ageRangeMa}
+                </span>
+                <h2 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-[-0.03em]">
+                  The {activePeriod.name} Period
+                </h2>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#E6E3D6]/90">
+                  {activePeriod.summary}
+                </p>
+              </div>
+            </div>
+
+            <aside className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between">
+              <EditorialOrnament
+                slot="deeptime-fossil-corner"
+                className="absolute -right-8 -top-6 w-36 opacity-35"
+              />
+              <div className="relative z-10">
+                <span className="eyebrow-label">Stratigraphic Dossier</span>
+                <h3 className="mt-1 text-2xl font-extrabold text-[var(--ink-primary)]">
+                  {activePeriod.name}
+                </h3>
+                <dl className="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] text-xs">
+                  <div className="flex justify-between py-2">
+                    <dt className="font-bold text-[var(--ink-muted)]">Era</dt>
+                    <dd className="font-semibold text-[var(--ink-primary)]">{activePeriod.era}</dd>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <dt className="font-bold text-[var(--ink-muted)]">Age Range</dt>
+                    <dd className="font-semibold text-[var(--ink-primary)]">{activePeriod.ageRangeMa}</dd>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <dt className="font-bold text-[var(--ink-muted)]">Indexed Fossil Taxa</dt>
+                    <dd className="font-bold text-[var(--accent-primary)]">
+                      {extinctLoading ? "Loading..." : `${periodTaxa.length} matching`}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-3 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  Fossil taxa below are filtered directly from the local PBDB + GBIF prehistoric SQLite index using verified <code className="font-mono text-[0.7rem]">geological_era</code> fields.
+                </p>
+              </div>
+
+              <Link
+                to="/species?realm=Prehistoric"
+                className="relative z-10 primary-button !rounded-lg mt-4 text-xs"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Browse All Prehistoric Taxa
+              </Link>
+            </aside>
+          </div>
+
+          {/* Real Fossil Record Strip for Selected Period */}
+          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <span className="eyebrow-label">Fossil Record</span>
+                <h3 className="text-lg font-extrabold text-[var(--ink-primary)]">
+                  Documented {activePeriod.name} Taxa ({periodTaxa.length})
+                </h3>
+              </div>
+            </div>
+
+            {extinctLoading ? (
+              <p className="text-xs text-[var(--ink-muted)]">Querying local prehistoric index...</p>
+            ) : periodTaxa.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {periodTaxa.slice(0, 12).map((taxon) => (
+                  <Link
+                    key={taxon.id}
+                    to={`/species/${taxon.id}`}
+                    className="group flex flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition"
+                  >
+                    <div className="aspect-[4/3] w-full overflow-hidden bg-[var(--bg-surface-muted)]">
+                      <SpeciesImage
+                        animal={taxon}
+                        className="h-full w-full"
+                        fitClassName="h-full w-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                    </div>
+                    <div className="p-2.5">
+                      <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                        {nameOf(taxon)}
+                      </p>
+                      <p className="truncate text-[0.68rem] scientific-name text-[var(--ink-muted)]">
+                        {taxon.scientificName}
+                      </p>
+                      <p className="mt-1 truncate text-[0.62rem] font-semibold text-[var(--accent-primary)]">
+                        {taxon.geologicalEra}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--ink-muted)]">
+                No taxa in the top 250 indexed extinct records carry the exact &ldquo;{activePeriod.name}&rdquo; tag yet. Try Jurassic, Cretaceous, Permian, or Devonian—or browse the full Prehistoric catalogue.
+              </p>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
