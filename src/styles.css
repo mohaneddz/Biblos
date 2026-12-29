@@ -187,8 +187,8 @@
   }
 
   ::selection {
-    background: var(--accent-primary-soft);
-    color: var(--ink-primary);
+    background: #F4CDBF;
+    color: #18211F;
   }
 
   ::-webkit-scrollbar {
