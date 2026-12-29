@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
-import { flattenTree, type TreeNode } from "../data/treeOfLife";
+import { findTreeNode, flattenTree, type TreeNode } from "../data/treeOfLife";
 import { assetUrl } from "../services/assetPackLoader";
 import { cameraFlight } from "../utils/cameraFlight";
 import { lineageByShape } from "../utils/lineage";
@@ -18,6 +18,8 @@ type TreeCanvasProps = {
   showImages: boolean;
   showRanks: boolean;
   highlightLineage: boolean;
+  /** Fade every branch that neither leads to the selection nor grows from it. */
+  fadeUnrelated: boolean;
   /** The branch to frame. Null frames the whole tree. */
   focusRequest: { id: string | null; nonce: number };
   onOpen: (id: string) => void;
@@ -51,6 +53,7 @@ export function TreeCanvas({
   showImages,
   showRanks,
   highlightLineage,
+  fadeUnrelated,
   focusRequest,
   onOpen,
   onToggle,
@@ -203,6 +206,11 @@ export function TreeCanvas({
 
   const activeId = highlightLineage ? (hoveredId ?? selectedId) : null;
   const lineageIds = useMemo(() => getAncestorIdSet(root, activeId), [root, activeId]);
+  const relatedIds = useMemo(() => {
+    const branch = fadeUnrelated && highlightLineage && selectedId ? findTreeNode(root, selectedId) : null;
+    if (!branch) return null;
+    return new Set([...getAncestorIdSet(root, branch.id), ...flattenTree(branch).map((node) => node.id)]);
+  }, [root, selectedId, fadeUnrelated, highlightLineage]);
   const trunkRoot = layout.byId.get(root.id);
 
   /** Keeps a branch reached by keyboard on screen. */
@@ -273,7 +281,7 @@ export function TreeCanvas({
                 key={edge.id}
                 d={edge.path}
                 stroke={lit ? "var(--accent-primary)" : "var(--tree-wood)"}
-                strokeOpacity={lineageIds.size > 0 && !lit ? 0.6 : 1}
+                strokeOpacity={relatedIds && !lit && !relatedIds.has(edge.targetId) ? 0.16 : lineageIds.size > 0 && !lit ? 0.6 : 1}
                 strokeWidth={branchWidth(layout.byId.get(edge.targetId)!.totalDescendants)}
                 className="tree-branch"
               />
@@ -287,7 +295,7 @@ export function TreeCanvas({
           return (
             <div
               key={node.id}
-              className="tree-node absolute"
+              className={`tree-node absolute ${relatedIds && !relatedIds.has(node.id) ? "is-unrelated" : ""}`}
               style={{ left: node.x - 60, top: node.y - size.height / 2, "--grow-delay": `${node.depth * 70}ms` } as CSSProperties}
               onMouseEnter={() => setHoveredId(node.id)}
               onMouseLeave={() => setHoveredId(null)}

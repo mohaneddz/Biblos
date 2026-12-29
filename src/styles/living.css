@@ -646,6 +646,20 @@
   transform-origin: 50% 40%;
 }
 
+.tree-node {
+  transition: opacity 260ms ease;
+}
+
+.tree-node.is-unrelated {
+  opacity: 0.26;
+}
+
+/* A faded branch comes back while it is being considered. */
+.tree-node.is-unrelated:hover,
+.tree-node.is-unrelated:focus-within {
+  opacity: 1;
+}
+
 .tree-node:hover .tree-fold {
   opacity: 1;
 }

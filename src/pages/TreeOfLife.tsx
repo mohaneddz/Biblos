@@ -77,6 +77,8 @@ function OutlineBranch({ node, expandedIds, selectedId, onToggle, onSelect }: Ou
 export default function TreeOfLife() {
   const [expandedIds, setExpandedIds] = useState(() => new Set(START_OPEN));
   const [selectedId, setSelectedId] = useState<string | null>(START_SELECTED);
+  // The starting selection is ours, not the reader's, so the tree opens with every branch lit.
+  const [picked, setPicked] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ id: string | null; nonce: number }>({ id: null, nonce: 0 });
   const [query, setQuery] = useState("");
   const [showImages, setShowImages] = useState(true);
@@ -115,6 +117,7 @@ export default function TreeOfLife() {
       const path = findNodePath(treeOfLife, id) ?? [];
       setExpandedIds((current) => new Set([...current, ...path.filter((step) => step.children?.length).map((step) => step.id)]));
       setSelectedId(id);
+      setPicked(true);
       setQuery("");
       frame(id);
     },
@@ -124,6 +127,7 @@ export default function TreeOfLife() {
   const reset = () => {
     setExpandedIds(new Set(START_OPEN));
     setSelectedId(START_SELECTED);
+    setPicked(false);
     setQuery("");
     frame(null);
   };
@@ -151,6 +155,7 @@ export default function TreeOfLife() {
           showImages={showImages}
           showRanks={showRanks}
           highlightLineage={highlightLineage}
+          fadeUnrelated={picked}
           focusRequest={focusRequest}
           onOpen={open}
           onToggle={toggle}
