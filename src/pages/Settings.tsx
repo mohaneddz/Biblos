@@ -206,7 +206,7 @@ export default function Settings() {
     <div>
       <header className="relative overflow-clip px-6 pb-20 pt-8 sm:px-10 lg:px-14">
         <div className="absolute inset-0">
-          <FloraBand kind="grass" seed={23} ground="var(--settings-ground)" haze="#9DAF92" className="h-24" stature={0.5} soil={16} />
+          <FloraBand kind="grass" seed={23} ground="var(--settings-ground)" haze="#9DAF92" rise={72} low={0.45} soil={10} />
         </div>
         <h1 className="relative font-display text-[clamp(2.6rem,4.6vw,4.4rem)] font-medium leading-[0.96] tracking-[-0.028em]">Settings</h1>
       </header>
@@ -218,7 +218,7 @@ export default function Settings() {
               <button key={id} type="button" aria-pressed={theme === id} onClick={() => applyTheme(id)} className="group cursor-pointer text-left">
                 <span className={`theme-scene relative block h-44 overflow-hidden ${theme === id ? "is-chosen" : ""}`} style={{ background: sky }}>
                   <span className={`absolute rounded-full ${sunClass}`} style={{ background: sun }} />
-                  <FloraBand kind="ferns" seed={id === "light" ? 12 : 19} ground={ground} haze={haze} className="h-24" stature={0.7} />
+                  <FloraBand kind="ferns" seed={id === "light" ? 12 : 19} ground={ground} haze={haze} rise={138} low={0.55} />
                 </span>
                 <span className={`mt-3 block font-display text-[1.2rem] font-medium group-hover:text-[var(--accent-primary)] ${theme === id ? "text-[var(--accent-primary)]" : ""}`}>{name}</span>
               </button>

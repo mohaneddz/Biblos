@@ -27,7 +27,7 @@ export default function TraitDetail({ traitCategory = "diet" }: { traitCategory?
       <header className="relative isolate overflow-clip text-[#F5F0E3]" style={{ background: `linear-gradient(to bottom, ${trait.sky}, color-mix(in srgb, ${trait.sky} 55%, ${trait.ground}))` }}>
         <AmbientParticles kind={trait.particles} className="absolute inset-0 -z-10" />
         <div className="absolute inset-0 -z-10">
-          <FloraBand kind={trait.flora} seed={key.length * 11} ground={trait.ground} haze={trait.haze} className="h-40" stature={0.8} />
+          <FloraBand kind={trait.flora} seed={key.length * 11} ground={trait.ground} haze={trait.haze} rise={140} low={0.5} />
         </div>
         <div className="relative flex min-h-[clamp(21rem,48vh,29rem)] items-center justify-between gap-10 px-6 pb-24 pt-8 sm:px-10 lg:px-14">
           <div className="reveal-in">

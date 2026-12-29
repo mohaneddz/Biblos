@@ -121,14 +121,14 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
         id: "kf-fore-olive-tl",
         assetId: "botanical/olive",
         layer: "fore",
-        className: "hidden sm:block -left-12 -top-10 w-44 md:w-52 lg:w-60 rotate-[142deg] opacity-95",
+        className: "hidden lg:block -left-12 -top-10 w-60 rotate-[142deg] opacity-95",
         parallaxDepth: 20,
       },
       {
         id: "kf-fore-heliconia-tl",
         assetId: "botanical/heliconia",
         layer: "fore",
-        className: "hidden md:block -left-4 top-10 w-24 lg:w-28 rotate-[152deg] opacity-95",
+        className: "hidden lg:block -left-4 top-10 w-28 rotate-[152deg] opacity-95",
         parallaxDepth: 24,
       },
       {
@@ -187,7 +187,7 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
         id: "bt-fore-olive-tl",
         assetId: "botanical/olive",
         layer: "fore",
-        className: "hidden sm:block -left-10 -top-10 w-44 lg:w-56 rotate-[138deg] opacity-92",
+        className: "hidden lg:block -left-10 -top-10 w-56 rotate-[138deg] opacity-92",
         parallaxDepth: 20,
       },
       {
@@ -239,7 +239,7 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
         id: "oc-fore-coral-tl",
         assetId: "engraving/coral",
         layer: "fore",
-        className: "hidden sm:block -left-8 -top-6 w-40 lg:w-48 rotate-[145deg] opacity-65 invert",
+        className: "hidden lg:block -left-8 -top-6 w-48 rotate-[145deg] opacity-65 invert",
         parallaxDepth: 18,
       },
       {

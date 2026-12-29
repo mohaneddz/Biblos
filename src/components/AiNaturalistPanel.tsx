@@ -495,7 +495,7 @@ export function AiNaturalistPanel({
 
       <div className="relative z-10 shrink-0">
         <div className="pointer-events-none absolute inset-x-0 bottom-full h-24">
-          <FloraBand kind="reeds" seed={71} ground={NATURALIST_GROUND} haze="#7E9C80" className="h-24" stature={0.42} soil={12} />
+          <FloraBand kind="reeds" seed={71} ground={NATURALIST_GROUND} haze="#7E9C80" rise={64} low={0.5} soil={8} />
         </div>
         <form
           className="relative px-6 pb-5 pt-3 text-[#F2F0E6] sm:px-10 lg:px-14"
