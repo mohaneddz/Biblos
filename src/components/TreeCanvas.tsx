@@ -23,6 +23,8 @@ type TreeCanvasProps = {
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
   onReset: () => void;
+  /** Width on the right that framing leaves clear, on screens wide enough to spare it. */
+  reserveRight: number;
 };
 
 type Camera = { x: number; y: number; scale: number };
@@ -53,6 +55,7 @@ export function TreeCanvas({
   onOpen,
   onToggle,
   onReset,
+  reserveRight,
 }: TreeCanvasProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; startX: number; startY: number; origin: Camera; moved: boolean } | null>(null);
@@ -127,7 +130,7 @@ export function TreeCanvas({
         const ys = shown.map((node) => node.y);
         bounds = { left: Math.min(...xs) - 70, right: Math.max(...xs) + 70, top: Math.min(...ys) - 52, bottom: Math.max(...ys) + 76 };
       }
-      const room = viewport.width - inset;
+      const room = viewport.width - inset - (viewport.width >= 1100 ? reserveRight : 0);
       const scale = clamp(
         Math.min((room - 40) / (bounds.right - bounds.left), (viewport.height - 24 - footer) / (bounds.bottom - bounds.top), branch ? 1.5 : 1.15),
         MIN_SCALE,
@@ -140,7 +143,7 @@ export function TreeCanvas({
         y: branch ? (viewport.height - footer + 24) / 2 - middle * scale : upright ? viewport.height - footer - bounds.bottom * scale : viewport.height / 2 - middle * scale,
       };
     },
-    [layout, viewport, upright],
+    [layout, viewport, upright, reserveRight],
   );
 
   useLayoutEffect(() => {

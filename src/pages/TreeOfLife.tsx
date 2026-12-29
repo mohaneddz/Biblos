@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
 import { GroupImage } from "../components/living/GroupImage";
 import { LineageFrame } from "../components/living/LineageFrame";
+import { FieldNotes } from "../components/tree/FieldNotes";
 import { TreeCanvas } from "../components/TreeCanvas";
 import { collectExpandableNodeIds, findNodePath, findTreeNode, treeOfLife, type TreeNode } from "../data/treeOfLife";
 import { searchTreeNodes, type TreeLayoutMode } from "../utils/treeLayout";
@@ -82,6 +83,7 @@ export default function TreeOfLife() {
   const [showRanks, setShowRanks] = useState(false);
   const [highlightLineage, setHighlightLineage] = useState(true);
   const [view, setView] = useState<View>(storedView);
+  const [showNotes, setShowNotes] = useState(() => window.innerWidth >= 1100);
 
   const expandableIds = useMemo(() => collectExpandableNodeIds(treeOfLife), []);
   const results = useMemo(() => searchTreeNodes(treeOfLife, query).slice(0, 7), [query]);
@@ -153,6 +155,7 @@ export default function TreeOfLife() {
           onOpen={open}
           onToggle={toggle}
           onReset={reset}
+          reserveRight={showNotes ? 370 : 0}
         />
       )}
 
@@ -216,6 +219,18 @@ export default function TreeOfLife() {
           )}
         </div>
       </div>
+
+      {view !== "outline" && selected && (
+        <div className="absolute right-1 top-1 z-30 flex max-h-[calc(100%-4.5rem)] w-[min(24rem,calc(100%-0.5rem))] flex-col items-end overflow-y-auto p-3">
+          {showNotes ? (
+            <FieldNotes key={selected.id} node={selected} onClose={() => setShowNotes(false)} />
+          ) : (
+            <button type="button" onClick={() => setShowNotes(true)} className="cursor-pointer rounded-full bg-[var(--bg-surface)] px-4 py-1.5 text-[0.88rem] shadow-[var(--shadow-panel)] ring-1 ring-[var(--border-strong)]">
+              Field notes
+            </button>
+          )}
+        </div>
+      )}
 
       <div
         className={`absolute z-20 flex flex-wrap items-center gap-x-6 gap-y-1 text-[0.88rem] ${
