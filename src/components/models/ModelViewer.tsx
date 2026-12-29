@@ -12,7 +12,7 @@ import { reportError } from "../../services/errorReporter";
 /** Room left around the model when it is framed. */
 const BREATHING_SPACE = 0.85;
 const SPIN_SPEED = 1.4;
-/** The first view stands a little to the side of the front, in degrees. */
+/** Without a known front, the first view stands a little to the side, in degrees. */
 const SIDE_STEP = 20;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -48,7 +48,7 @@ function unpolish(root: THREE.Object3D) {
 }
 
 /** Shows a GLB that can be turned, zoomed and, when it has them, played through its movements. */
-export function ModelViewer({ file, label, front = 0, matte = false, className = "" }: { file: Blob; label: string; front?: number; matte?: boolean; className?: string }) {
+export function ModelViewer({ file, label, front, matte = false, className = "" }: { file: Blob; label: string; front?: number; matte?: boolean; className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [frameRef, onScreen] = useOnScreen<HTMLDivElement>();
   const reducedMotion = useReducedMotion();
@@ -123,7 +123,7 @@ export function ModelViewer({ file, label, front = 0, matte = false, className =
         const reset = () => {
           const narrow = Math.min(1, camera.aspect);
           const distance = (radius * BREATHING_SPACE) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / narrow;
-          camera.position.set(0, 0.25, 1).normalize().multiplyScalar(distance).applyAxisAngle(UP, THREE.MathUtils.degToRad(front + SIDE_STEP));
+          camera.position.set(0, 0.25, 1).normalize().multiplyScalar(distance).applyAxisAngle(UP, THREE.MathUtils.degToRad(front ?? SIDE_STEP));
           controls.target.set(0, 0, 0);
           controls.minDistance = radius * 0.4;
           controls.maxDistance = distance * 3;
