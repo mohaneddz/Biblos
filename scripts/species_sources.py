@@ -214,6 +214,7 @@ def fetch_gbif_occurrences(batch: list[str]) -> dict[str, object]:
 
 
 def query_wikidata(sparql: str) -> list[dict]:
+    time.sleep(1.0)
     payload = get_json(f"{WIKIDATA_ENDPOINT}?{urllib.parse.urlencode({'format': 'json', 'query': sparql})}", timeout=60)
     if not isinstance(payload, dict):
         raise SourceUnavailable("wikidata")
