@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { Moon, Sun } from "lucide-react";
 import { clearSpeciesCache, clearLookupSpeciesCache, clearLibraryData, factoryReset, getBookmarkedSpecies, getFavorites, getRecentlyViewedIds, getSettings, updateSettings, getHiddenSpecies, clearHiddenSpecies } from "../services/cache";
+import { applyTheme, getStoredTheme, subscribeTheme, type BiblosTheme } from "../services/themeService";
 import type { AppSettings } from "../types/animal";
 import { confirmService } from "../services/confirmService";
 import { toastService } from "../services/toastService";
@@ -15,15 +17,20 @@ type KeyTestState = {
 
 export default function Settings() {
   const [settings, setSettings] = useState<AppSettings>(() => getSettings());
+  const [theme, setTheme] = useState<BiblosTheme>(() => getStoredTheme());
   const [cacheMessage, setCacheMessage] = useState("Cached species records and local enrichments are ready for reuse.");
   const [groqTest, setGroqTest] = useState<KeyTestState>({ status: "idle", message: "" });
   const [youtubeTest, setYoutubeTest] = useState<KeyTestState>({ status: "idle", message: "" });
   const [, setVersion] = useState(0);
 
   useEffect(() => {
+    const unsub = subscribeTheme(setTheme);
     const handler = () => setVersion((v) => v + 1);
     window.addEventListener("biblos-cache-updated", handler);
-    return () => window.removeEventListener("biblos-cache-updated", handler);
+    return () => {
+      unsub();
+      window.removeEventListener("biblos-cache-updated", handler);
+    };
   }, []);
 
   function apply(partial: Partial<AppSettings>) {
@@ -128,7 +135,44 @@ export default function Settings() {
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)]">
         <div className="grid gap-4">
-          <section className="page-card rounded-[1.6rem] p-5">
+          <section className="page-card rounded-2xl p-5">
+            <span className="eyebrow-label">Appearance</span>
+            <h2 className="mt-1 text-base font-extrabold text-[var(--ink-primary)]">Editorial Theme</h2>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => applyTheme("light")}
+                className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                  theme === "light"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <Sun className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-[var(--ink-primary)]">Living Systems</p>
+                  <p className="text-[0.7rem] text-[var(--ink-muted)]">Warm paper &amp; botanical ink</p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => applyTheme("dark")}
+                className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition cursor-pointer ${
+                  theme === "dark"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <Moon className="h-4 w-4 text-[var(--accent-brass)] shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-[var(--ink-primary)]">Nocturnal Museum</p>
+                  <p className="text-[0.7rem] text-[var(--ink-muted)]">Dark forest &amp; antique brass</p>
+                </div>
+              </button>
+            </div>
+          </section>
+
+          <section className="page-card rounded-2xl p-5">
             <div className="flex items-center gap-3 text-app-accent">
               <DatabaseIcon className="h-5 w-5" />
               <span className="text-xs uppercase tracking-[0.22em]">Data Mode</span>

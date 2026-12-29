@@ -1,196 +1,183 @@
 import type { ReactNode } from "react";
+import { Globe, Leaf, Ruler, Shield, Sparkles } from "lucide-react";
 import type { Animal } from "../types/animal";
-import { BirdIcon, DotSpeciesIcon, GlobeGridIcon, LeafClusterIcon, MammalIcon, MarineIcon, MountainIcon, ReptileIcon } from "./icons";
+import { isLatinText } from "../services/gbifService";
 
 type CompareRow = {
   label: string;
   icon: ReactNode;
   left: (animal: Animal) => string;
   right: (animal: Animal) => string;
+  isScientific?: boolean;
+  isStatus?: boolean;
 };
-
-type CompareSection = {
-  title: string;
-  rows: CompareRow[];
-};
-
-type ComparisonSide = "left" | "right";
-
-function classIcon(className: string) {
-  switch (className) {
-    case "Mammalia":
-      return <MammalIcon className="h-4 w-4" />;
-    case "Aves":
-      return <BirdIcon className="h-4 w-4" />;
-    case "Reptilia":
-      return <ReptileIcon className="h-4 w-4" />;
-    case "Amphibia":
-      return <LeafClusterIcon className="h-4 w-4" />;
-    default:
-      return <MarineIcon className="h-4 w-4" />;
-  }
-}
 
 function numericValue(value: number | null | undefined) {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function compareNumbers(left: number | null, right: number | null): ComparisonSide | null {
-  if (left === null && right === null) {
-    return null;
-  }
-  if (left !== null && right === null) {
-    return "left";
-  }
-  if (left === null && right !== null) {
-    return "right";
-  }
-  if ((left ?? 0) === (right ?? 0)) {
-    return null;
-  }
-  return (left ?? 0) > (right ?? 0) ? "left" : "right";
+function compareNumbers(left: number | null, right: number | null): "left" | "right" | null {
+  if (left === null || right === null || left === right) return null;
+  return left > right ? "left" : "right";
 }
 
-const sections: CompareSection[] = [
+function nameOf(a: Animal) {
+  return isLatinText(a.commonName) ? a.commonName : a.classification?.species || a.scientificName;
+}
+
+const ROWS: CompareRow[] = [
   {
-    title: "Identity",
-    rows: [
-      {
-        label: "Scientific name",
-        icon: <DotSpeciesIcon className="h-4 w-4" />,
-        left: (animal) => animal.scientificName,
-        right: (animal) => animal.scientificName,
-      },
-      {
-        label: "Class",
-        icon: <MammalIcon className="h-4 w-4" />,
-        left: (animal) => animal.classification.className,
-        right: (animal) => animal.classification.className,
-      },
-      {
-        label: "Family",
-        icon: <LeafClusterIcon className="h-4 w-4" />,
-        left: (animal) => animal.classification.family,
-        right: (animal) => animal.classification.family,
-      },
-    ],
+    label: "Scientific name",
+    icon: <Sparkles className="h-4 w-4" />,
+    left: (a) => a.scientificName,
+    right: (a) => a.scientificName,
+    isScientific: true,
   },
   {
-    title: "Ecology",
-    rows: [
-      {
-        label: "Habitats",
-        icon: <MountainIcon className="h-4 w-4" />,
-        left: (animal) => animal.habitat.join(", "),
-        right: (animal) => animal.habitat.join(", "),
-      },
-      {
-        label: "Diet",
-        icon: <LeafClusterIcon className="h-4 w-4" />,
-        left: (animal) => animal.diet,
-        right: (animal) => animal.diet,
-      },
-      {
-        label: "Activity",
-        icon: <GlobeGridIcon className="h-4 w-4" />,
-        left: (animal) => animal.activityPattern,
-        right: (animal) => animal.activityPattern,
-      },
-      {
-        label: "Continents",
-        icon: <GlobeGridIcon className="h-4 w-4" />,
-        left: (animal) => animal.continents.join(", "),
-        right: (animal) => animal.continents.join(", "),
-      },
-    ],
+    label: "Taxonomy",
+    icon: <Leaf className="h-4 w-4" />,
+    left: (a) => [a.classification.className, a.classification.order, a.classification.family].filter((x) => x && x !== "Unknown").join(" · ") || "Unknown",
+    right: (a) => [a.classification.className, a.classification.order, a.classification.family].filter((x) => x && x !== "Unknown").join(" · ") || "Unknown",
   },
   {
-    title: "Scale",
-    rows: [
-      {
-        label: "Lifespan",
-        icon: <MarineIcon className="h-4 w-4" />,
-        left: (animal) => (animal.averageLifespanYears ? `${animal.averageLifespanYears} years` : "Unknown"),
-        right: (animal) => (animal.averageLifespanYears ? `${animal.averageLifespanYears} years` : "Unknown"),
-      },
-      {
-        label: "Weight",
-        icon: <MammalIcon className="h-4 w-4" />,
-        left: (animal) => (animal.weightKg ? `${animal.weightKg} kg` : "Unknown"),
-        right: (animal) => (animal.weightKg ? `${animal.weightKg} kg` : "Unknown"),
-      },
-      {
-        label: "Body size",
-        icon: <ReptileIcon className="h-4 w-4" />,
-        left: (animal) => `${animal.size.lengthCm ?? "?"} cm length / ${animal.size.heightCm ?? "?"} cm height`,
-        right: (animal) => `${animal.size.lengthCm ?? "?"} cm length / ${animal.size.heightCm ?? "?"} cm height`,
-      },
-    ],
+    label: "Body size",
+    icon: <Ruler className="h-4 w-4" />,
+    left: (a) => {
+      const parts = [
+        a.size.lengthCm ? `${a.size.lengthCm} cm length` : null,
+        a.size.heightCm ? `${a.size.heightCm} cm height` : null,
+        a.size.wingspanCm ? `${a.size.wingspanCm} cm wingspan` : null,
+      ].filter(Boolean);
+      return parts.length ? parts.join(" · ") : "Unknown";
+    },
+    right: (a) => {
+      const parts = [
+        a.size.lengthCm ? `${a.size.lengthCm} cm length` : null,
+        a.size.heightCm ? `${a.size.heightCm} cm height` : null,
+        a.size.wingspanCm ? `${a.size.wingspanCm} cm wingspan` : null,
+      ].filter(Boolean);
+      return parts.length ? parts.join(" · ") : "Unknown";
+    },
   },
   {
-    title: "Conservation",
-    rows: [
-      {
-        label: "Status",
-        icon: <LeafClusterIcon className="h-4 w-4" />,
-        left: (animal) => animal.conservationStatus,
-        right: (animal) => animal.conservationStatus,
-      },
-      {
-        label: "Field notes",
-        icon: <GlobeGridIcon className="h-4 w-4" />,
-        left: (animal) => animal.coolFacts.slice(0, 2).join(" "),
-        right: (animal) => animal.coolFacts.slice(0, 2).join(" "),
-      },
-    ],
+    label: "Weight",
+    icon: <Ruler className="h-4 w-4" />,
+    left: (a) => (a.weightKg ? `${a.weightKg} kg` : "Unknown"),
+    right: (a) => (a.weightKg ? `${a.weightKg} kg` : "Unknown"),
+  },
+  {
+    label: "Average lifespan",
+    icon: <Sparkles className="h-4 w-4" />,
+    left: (a) => (a.averageLifespanYears ? `${a.averageLifespanYears} years` : "Unknown"),
+    right: (a) => (a.averageLifespanYears ? `${a.averageLifespanYears} years` : "Unknown"),
+  },
+  {
+    label: "Diet",
+    icon: <Leaf className="h-4 w-4" />,
+    left: (a) => a.diet || "Unknown",
+    right: (a) => a.diet || "Unknown",
+  },
+  {
+    label: "Activity pattern",
+    icon: <Globe className="h-4 w-4" />,
+    left: (a) => a.activityPattern || "Unknown",
+    right: (a) => a.activityPattern || "Unknown",
+  },
+  {
+    label: "Habitats",
+    icon: <Globe className="h-4 w-4" />,
+    left: (a) => (a.habitat.length > 0 ? a.habitat.join(", ") : "Unknown"),
+    right: (a) => (a.habitat.length > 0 ? a.habitat.join(", ") : "Unknown"),
+  },
+  {
+    label: "Geographic range",
+    icon: <Globe className="h-4 w-4" />,
+    left: (a) => (a.continents.length > 0 ? a.continents.join(", ") : "Unknown"),
+    right: (a) => (a.continents.length > 0 ? a.continents.join(", ") : "Unknown"),
+  },
+  {
+    label: "Conservation",
+    icon: <Shield className="h-4 w-4" />,
+    left: (a) => a.conservationStatus || "Unknown",
+    right: (a) => a.conservationStatus || "Unknown",
+    isStatus: true,
   },
 ];
 
 export function CompareTable({ left, right }: { left: Animal; right: Animal }) {
   return (
-    <div className="grid gap-4">
-      {sections.map((section) => (
-        <section key={section.title} className="page-card rounded-[1.55rem] p-5">
-          <h3 className="page-section-title">{section.title}</h3>
-          <div className="mt-4 grid gap-3">
-            {section.rows.map((row) => {
-              const winner =
-                row.label === "Lifespan"
-                  ? compareNumbers(numericValue(left.averageLifespanYears), numericValue(right.averageLifespanYears))
-                  : row.label === "Weight"
-                    ? compareNumbers(numericValue(left.weightKg), numericValue(right.weightKg))
-                    : row.label === "Body size"
-                      ? compareNumbers(numericValue(left.size.lengthCm), numericValue(right.size.lengthCm))
-                      : null;
+    <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+      {/* Header Band (Eucalyptus Living Systems ledger header) */}
+      <div className="grid grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-[var(--border-strong)] bg-[var(--accent-eucalyptus-soft)] px-4 py-2.5 text-[0.7rem] font-extrabold uppercase tracking-[0.14em] text-[var(--ink-primary)]">
+        <div>Comparative Trait</div>
+        <div>
+          {nameOf(left)}{" "}
+          <span className="scientific-name font-normal normal-case tracking-normal text-[var(--ink-secondary)]">
+            ({left.scientificName})
+          </span>
+        </div>
+        <div>
+          {nameOf(right)}{" "}
+          <span className="scientific-name font-normal normal-case tracking-normal text-[var(--ink-secondary)]">
+            ({right.scientificName})
+          </span>
+        </div>
+      </div>
 
-              return (
-              <div key={row.label} className="grid gap-3 rounded-[1.25rem] border border-white/8 bg-black/18 p-4 lg:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]">
-                <div className="flex items-center gap-3 text-app-accent">
-                  {row.icon}
-                  <span className="text-sm font-semibold text-app-text">{row.label}</span>
-                </div>
-                <div className={["compare-panel rounded-[1rem] border border-white/7 bg-white/[0.03] px-4 py-3", winner === "left" ? "compare-panel-winner" : ""].join(" ")}>
-                  <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-app-soft">
-                    {classIcon(left.classification.className)}
-                    {left.commonName}
-                    {winner === "left" ? <span className="compare-winner-pill">larger</span> : null}
-                  </div>
-                  <p className="text-sm leading-7 text-app-text">{row.left(left)}</p>
-                </div>
-                <div className={["compare-panel rounded-[1rem] border border-white/7 bg-white/[0.03] px-4 py-3", winner === "right" ? "compare-panel-winner" : ""].join(" ")}>
-                  <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-app-soft">
-                    {classIcon(right.classification.className)}
-                    {right.commonName}
-                    {winner === "right" ? <span className="compare-winner-pill">larger</span> : null}
-                  </div>
-                  <p className="text-sm leading-7 text-app-text">{row.right(right)}</p>
-                </div>
+      {/* Rows */}
+      <div className="divide-y divide-[var(--border-hairline)]">
+        {ROWS.map((row) => {
+          const winner =
+            row.label === "Weight"
+              ? compareNumbers(numericValue(left.weightKg), numericValue(right.weightKg))
+              : row.label === "Average lifespan"
+                ? compareNumbers(
+                    numericValue(left.averageLifespanYears),
+                    numericValue(right.averageLifespanYears),
+                  )
+                : row.label === "Body size"
+                  ? compareNumbers(numericValue(left.size.lengthCm), numericValue(right.size.lengthCm))
+                  : null;
+
+          return (
+            <div
+              key={row.label}
+              className="grid grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-2 px-4 py-3 text-sm"
+            >
+              <div className="flex items-center gap-2 font-bold text-xs text-[var(--ink-primary)]">
+                <span className="text-[var(--accent-primary)]">{row.icon}</span>
+                <span>{row.label}</span>
               </div>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+
+              <div
+                className={`text-xs leading-6 ${
+                  row.isScientific ? "scientific-name text-sm" : ""
+                } ${
+                  row.isStatus ? "font-bold text-[var(--accent-primary)]" : "text-[var(--ink-secondary)]"
+                }`}
+              >
+                <span>{row.left(left)}</span>
+                {winner === "left" && (
+                  <span className="ml-2 compare-winner-pill">greater</span>
+                )}
+              </div>
+
+              <div
+                className={`text-xs leading-6 md:border-l md:border-[var(--border-hairline)] md:pl-4 ${
+                  row.isScientific ? "scientific-name text-sm" : ""
+                } ${
+                  row.isStatus ? "font-bold text-[var(--accent-primary)]" : "text-[var(--ink-secondary)]"
+                }`}
+              >
+                <span>{row.right(right)}</span>
+                {winner === "right" && (
+                  <span className="ml-2 compare-winner-pill">greater</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

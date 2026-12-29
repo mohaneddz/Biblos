@@ -1,35 +1,62 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import {
+  ArrowRight,
+  Bookmark,
+  Clock,
+  EyeOff,
+  Folder as FolderLucide,
+  FolderPlus,
+  Heart,
+  NotebookPen,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
+import { EditorialOrnament } from "../components/EditorialOrnament";
+import { FolderIconDisplay } from "../components/FolderIconDisplay";
+import { FolderModal } from "../components/FolderModal";
+import { SpeciesImage } from "../components/SpeciesImage";
 import { animalMap } from "../data/animals";
 import {
+  addAnimalToFolder,
+  clearHiddenSpecies,
+  clearRecentlyViewed,
+  deleteFolder,
   getBookmarkedSpecies,
   getCachedSpecies,
   getFavorites,
-  getRecentlyViewedAnimals,
-  getHiddenSpecies,
   getFolders,
-  deleteFolder,
+  getHiddenSpecies,
+  getRecentlyViewedAnimals,
   removeAnimalFromFolder,
-  addAnimalToFolder,
-  clearHiddenSpecies,
   showSpecies,
-  clearRecentlyViewed,
 } from "../services/cache";
-import type { Animal, Folder } from "../types/animal";
-import { PageHeader } from "../components/PageHeader";
-import {
-  HeartSolidIcon,
-  BookmarkSolidIcon,
-  FolderIcon,
-  FolderPlusIcon,
-  ClockIcon,
-} from "../components/icons";
-import { FolderModal } from "../components/FolderModal";
-import { FolderIconDisplay } from "../components/FolderIconDisplay";
 import { confirmService } from "../services/confirmService";
 import { toastService } from "../services/toastService";
-import { SpeciesImage } from "../components/SpeciesImage";
+import type { Animal, Folder } from "../types/animal";
+import { isLatinText } from "../services/gbifService";
+
+const NOTES_PREFIX = "biblos.field_notes.";
+
+function getFieldNote(id: string): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(`${NOTES_PREFIX}${id}`) ?? "";
+}
+
+function saveFieldNote(id: string, note: string): void {
+  if (typeof window === "undefined") return;
+  if (note.trim()) {
+    window.localStorage.setItem(`${NOTES_PREFIX}${id}`, note);
+  } else {
+    window.localStorage.removeItem(`${NOTES_PREFIX}${id}`);
+  }
+}
+
+function nameOf(a: Animal) {
+  return isLatinText(a.commonName) ? a.commonName : a.classification?.species || a.scientificName;
+}
 
 export default function Collection() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,13 +64,13 @@ export default function Collection() {
 
   const [version, setVersion] = useState(0);
   const [filterQuery, setFilterQuery] = useState("");
-
-  // Folder modal states
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [editingFolder, setEditingFolder] = useState<Folder | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [isAddingSpeciesToFolder, setIsAddingSpeciesToFolder] = useState(false);
-  const [speciesSearchQuery, setSpeciesSearchQuery] = useState("");
+  const [selectedSpecimenId, setSelectedSpecimenId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [isAddingToFolder, setIsAddingToFolder] = useState(false);
+  const [folderAddQuery, setFolderAddQuery] = useState("");
 
   useEffect(() => {
     const handler = () => setVersion((v) => v + 1);
@@ -54,37 +81,39 @@ export default function Collection() {
   const setTab = (tabKey: string) => {
     setSearchParams({ tab: tabKey }, { replace: true });
     setFilterQuery("");
-    setSelectedFolderId(null);
+    if (tabKey !== "folders") setSelectedFolderId(null);
   };
 
-  const hidden = getHiddenSpecies();
+  const hidden = useMemo(() => getHiddenSpecies(), [version]);
 
-  const favoriteAnimals = useMemo(() => {
-    return getFavorites()
-      .filter((id) => !hidden.includes(id))
-      .map((id) => getCachedSpecies(id) ?? animalMap.get(id))
-      .filter((a): a is Animal => Boolean(a));
-  }, [hidden]);
+  const favoriteAnimals = useMemo(
+    () =>
+      getFavorites()
+        .filter((id) => !hidden.includes(id))
+        .map((id) => getCachedSpecies(id) ?? animalMap.get(id))
+        .filter((a): a is Animal => Boolean(a)),
+    [hidden],
+  );
 
-  const bookmarkedAnimals = useMemo(() => {
-    return getBookmarkedSpecies()
-      .filter((id) => !hidden.includes(id))
-      .map((id) => getCachedSpecies(id) ?? animalMap.get(id))
-      .filter((a): a is Animal => Boolean(a));
-  }, [hidden]);
+  const bookmarkedAnimals = useMemo(
+    () =>
+      getBookmarkedSpecies()
+        .filter((id) => !hidden.includes(id))
+        .map((id) => getCachedSpecies(id) ?? animalMap.get(id))
+        .filter((a): a is Animal => Boolean(a)),
+    [hidden],
+  );
 
-  const recentlyViewed = useMemo(() => {
-    return getRecentlyViewedAnimals().filter((animal) => !hidden.includes(animal.id));
-  }, [hidden]);
+  const recentlyViewed = useMemo(
+    () => getRecentlyViewedAnimals().filter((a) => !hidden.includes(a.id)),
+    [hidden],
+  );
 
-  const folders = useMemo(() => {
-    return getFolders();
-  }, [version]);
-
-  const selectedFolder = useMemo(() => {
-    if (!selectedFolderId) return null;
-    return folders.find((f) => f.id === selectedFolderId) ?? null;
-  }, [folders, selectedFolderId]);
+  const folders = useMemo(() => getFolders(), [version]);
+  const selectedFolder = useMemo(
+    () => folders.find((f) => f.id === selectedFolderId) ?? null,
+    [folders, selectedFolderId],
+  );
 
   const selectedFolderAnimals = useMemo(() => {
     if (!selectedFolder) return [];
@@ -94,649 +123,475 @@ export default function Collection() {
       .filter((a): a is Animal => Boolean(a));
   }, [selectedFolder, hidden]);
 
-  const hiddenAnimals = useMemo(() => {
-    return hidden
-      .map((id) => getCachedSpecies(id) ?? animalMap.get(id))
-      .filter((a): a is Animal => Boolean(a));
-  }, [hidden]);
+  const hiddenAnimals = useMemo(
+    () =>
+      hidden
+        .map((id) => getCachedSpecies(id) ?? animalMap.get(id))
+        .filter((a): a is Animal => Boolean(a)),
+    [hidden],
+  );
 
-  // Filtered lists based on filterQuery
-  const filteredFavorites = useMemo(() => {
-    if (!filterQuery.trim()) return favoriteAnimals;
-    const q = filterQuery.toLowerCase();
-    return favoriteAnimals.filter(
+  const activeList = useMemo(() => {
+    const base =
+      activeTab === "bookm"
+        ? bookmarkedAnimals
+        : activeTab === "folders" && selectedFolder
+          ? selectedFolderAnimals
+          : activeTab === "others"
+            ? recentlyViewed
+            : favoriteAnimals;
+
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
       (a) =>
         a.commonName.toLowerCase().includes(q) ||
         a.scientificName.toLowerCase().includes(q) ||
-        a.classification.family.toLowerCase().includes(q)
+        a.classification.family.toLowerCase().includes(q),
     );
-  }, [favoriteAnimals, filterQuery]);
+  }, [activeTab, bookmarkedAnimals, favoriteAnimals, selectedFolder, selectedFolderAnimals, recentlyViewed, filterQuery]);
 
-  const filteredBookmarks = useMemo(() => {
-    if (!filterQuery.trim()) return bookmarkedAnimals;
-    const q = filterQuery.toLowerCase();
-    return bookmarkedAnimals.filter(
-      (a) =>
-        a.commonName.toLowerCase().includes(q) ||
-        a.scientificName.toLowerCase().includes(q) ||
-        a.classification.family.toLowerCase().includes(q)
-    );
-  }, [bookmarkedAnimals, filterQuery]);
+  const selectedSpecimen = useMemo(() => {
+    if (selectedSpecimenId) {
+      const match =
+        activeList.find((a) => a.id === selectedSpecimenId) ??
+        getCachedSpecies(selectedSpecimenId) ??
+        animalMap.get(selectedSpecimenId);
+      if (match) return match;
+    }
+    return activeList[0] ?? recentlyViewed[0] ?? null;
+  }, [activeList, recentlyViewed, selectedSpecimenId]);
 
-  const filteredFolderAnimals = useMemo(() => {
-    if (!filterQuery.trim()) return selectedFolderAnimals;
-    const q = filterQuery.toLowerCase();
-    return selectedFolderAnimals.filter(
-      (a) =>
-        a.commonName.toLowerCase().includes(q) ||
-        a.scientificName.toLowerCase().includes(q) ||
-        a.classification.family.toLowerCase().includes(q)
-    );
-  }, [selectedFolderAnimals, filterQuery]);
+  useEffect(() => {
+    if (selectedSpecimen) {
+      setNoteDraft(getFieldNote(selectedSpecimen.id));
+    } else {
+      setNoteDraft("");
+    }
+  }, [selectedSpecimen?.id]);
 
-  // All available species for adding to a folder
-  const availableSpeciesForFolder = useMemo(() => {
-    if (!selectedFolder) return [];
-    const existingIds = new Set(selectedFolder.animalIds);
-
-    // Combine static animals + cached species
-    const allAnimals = Array.from(animalMap.values());
-    const q = speciesSearchQuery.toLowerCase().trim();
-
-    return allAnimals.filter(
-      (a) =>
-        !existingIds.has(a.id) &&
-        (!q ||
-          a.commonName.toLowerCase().includes(q) ||
-          a.scientificName.toLowerCase().includes(q))
-    );
-  }, [selectedFolder, speciesSearchQuery]);
+  const uniqueSavedCount = useMemo(() => {
+    const set = new Set<string>([
+      ...favoriteAnimals.map((a) => a.id),
+      ...bookmarkedAnimals.map((a) => a.id),
+    ]);
+    folders.forEach((f) => f.animalIds.forEach((id) => set.add(id)));
+    return set.size;
+  }, [favoriteAnimals, bookmarkedAnimals, folders]);
 
   const handleDeleteFolder = (folder: Folder) => {
     confirmService.show({
-      title: "Delete Folder",
-      message: `Are you sure you want to delete the folder "${folder.name}"? This will not delete the species from Biblos.`,
-      confirmText: "Delete Folder",
+      title: "Delete Collection Folder",
+      message: `Delete "${folder.name}"? Species records will remain in Biblos.`,
+      confirmText: "Delete",
       onConfirm: () => {
         deleteFolder(folder.id);
+        if (selectedFolderId === folder.id) setSelectedFolderId(null);
         toastService.success(`Deleted folder "${folder.name}"`);
-        if (selectedFolderId === folder.id) {
-          setSelectedFolderId(null);
-        }
       },
     });
   };
 
-  const handleClearRecents = () => {
-    confirmService.show({
-      title: "Clear Recently Viewed",
-      message: "Are you sure you want to clear your recently viewed history?",
-      confirmText: "Clear History",
-      onConfirm: () => {
-        clearRecentlyViewed();
-        toastService.success("Cleared recently viewed history");
-      },
-    });
-  };
-
-  const tabs = [
-    { key: "fav", label: "Favorites", count: favoriteAnimals.length, icon: HeartSolidIcon },
-    { key: "bookm", label: "Bookmarks", count: bookmarkedAnimals.length, icon: BookmarkSolidIcon },
-    { key: "folders", label: "Folders", count: folders.length, icon: FolderIcon },
-    { key: "others", label: "Others", count: recentlyViewed.length, icon: ClockIcon },
-  ];
+  const addableSpecies = useMemo(() => {
+    if (!selectedFolder) return [];
+    const existing = new Set(selectedFolder.animalIds);
+    const q = folderAddQuery.trim().toLowerCase();
+    return [...animalMap.values()].filter(
+      (a) =>
+        !existing.has(a.id) &&
+        (!q || a.commonName.toLowerCase().includes(q) || a.scientificName.toLowerCase().includes(q)),
+    );
+  }, [selectedFolder, folderAddQuery]);
 
   return (
-    <div className="page-frame">
-      <PageHeader
-        title="Collection"
-        description="Your personal sanctuary for saved species, research bookmarks, custom categories, and discovery history."
-        storageKey="collection"
-      />
-
-      {/* Modern Subpage Tabs Navigation */}
-      <div className="border-b border-white/10 pb-1">
-        <nav className="flex flex-wrap gap-2 sm:gap-3" aria-label="Collection tabs">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setTab(tab.key)}
-                className={`flex items-center gap-2.5 rounded-2xl px-4 py-2.5 text-xs font-medium transition cursor-pointer sm:text-sm ${
-                  isActive
-                    ? "bg-app-accent/15 text-app-accent border border-app-accent/30 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
-                    : "bg-white/[0.03] text-app-muted border border-white/5 hover:bg-white/8 hover:text-white"
-                }`}
-              >
-                <Icon className={`h-4 w-4 ${isActive ? "text-app-accent" : "text-app-soft"}`} />
-                <span>{tab.label}</span>
-                <span
-                  className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                    isActive
-                      ? "bg-app-accent/25 text-app-accent"
-                      : "bg-white/10 text-app-soft"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* TAB 1: FAVORITES */}
-      {activeTab === "fav" && (
-        <section className="space-y-6 animate-fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="page-section-title">Favorite Species</h2>
-              <p className="text-xs text-app-muted mt-1">Species you have starred for quick reference.</p>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {favoriteAnimals.length > 0 && (
-                <input
-                  type="text"
-                  value={filterQuery}
-                  onChange={(e) => setFilterQuery(e.target.value)}
-                  placeholder="Filter favorites..."
-                  className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white placeholder-app-muted focus:border-app-accent focus:outline-none"
-                />
-              )}
-              <Link to="/species" className="ghost-button text-xs min-h-0 py-2">
-                + Add species
-              </Link>
-            </div>
+    <div className="page-frame relative">
+      {/* Top Field Journal Discovery Strip (matches 08_Collection.png) */}
+      <section className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-4">
+        <EditorialOrnament
+          slot="collection-journal-margin"
+          className="hidden xl:block absolute right-2 -top-4 w-28 opacity-30"
+        />
+        <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <span className="eyebrow-label">Personal Archive</span>
+            <h1 className="page-title !text-2xl sm:!text-3xl mt-0.5">Your Field Journal</h1>
           </div>
 
-          {filteredFavorites.length > 0 ? (
-            <div className="page-grid page-grid-3">
-              {filteredFavorites.map((animal) => (
-                <AnimalCard key={animal.id} animal={animal} />
-              ))}
-            </div>
-          ) : favoriteAnimals.length > 0 ? (
-            <div className="page-card rounded-[1.5rem] p-6 text-center text-sm text-app-muted">
-              No favorites match "{filterQuery}".
-            </div>
-          ) : (
-            <div className="page-card rounded-[1.5rem] p-8 text-center space-y-3">
-              <HeartSolidIcon className="h-10 w-10 text-app-soft/40 mx-auto" />
-              <p className="text-sm text-app-text font-medium">No favorites saved yet</p>
-              <p className="text-xs text-app-muted max-w-sm mx-auto">
-                Click the heart icon on any species card to bookmark your top animals here.
-              </p>
-              <Link to="/species" className="primary-button inline-flex text-xs px-4 py-2 mt-2">
-                Browse Species Directory
-              </Link>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* TAB 2: BOOKMARKS */}
-      {activeTab === "bookm" && (
-        <section className="space-y-6 animate-fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
             <div>
-              <h2 className="page-section-title">Research Bookmarks</h2>
-              <p className="text-xs text-app-muted mt-1">Target species saved for current reading & study.</p>
+              <span className="block text-[0.65rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                Saved Specimens
+              </span>
+              <strong className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">
+                {uniqueSavedCount}
+              </strong>
             </div>
-
-            <div className="flex items-center gap-3">
-              {bookmarkedAnimals.length > 0 && (
-                <input
-                  type="text"
-                  value={filterQuery}
-                  onChange={(e) => setFilterQuery(e.target.value)}
-                  placeholder="Filter bookmarks..."
-                  className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white placeholder-app-muted focus:border-app-accent focus:outline-none"
-                />
-              )}
-              <Link to="/explorer" className="ghost-button text-xs min-h-0 py-2">
-                Explore species
-              </Link>
+            <div className="h-7 w-px bg-[var(--border-hairline)]" />
+            <div>
+              <span className="block text-[0.65rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                Custom Folders
+              </span>
+              <strong className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">
+                {folders.length}
+              </strong>
+            </div>
+            <div className="h-7 w-px bg-[var(--border-hairline)]" />
+            <div>
+              <span className="block text-[0.65rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                Recent Views
+              </span>
+              <strong className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">
+                {recentlyViewed.length}
+              </strong>
             </div>
           </div>
+        </div>
+      </section>
 
-          {filteredBookmarks.length > 0 ? (
-            <div className="page-grid page-grid-3">
-              {filteredBookmarks.map((animal) => (
-                <AnimalCard key={animal.id} animal={animal} />
-              ))}
-            </div>
-          ) : bookmarkedAnimals.length > 0 ? (
-            <div className="page-card rounded-[1.5rem] p-6 text-center text-sm text-app-muted">
-              No bookmarks match "{filterQuery}".
-            </div>
-          ) : (
-            <div className="page-card rounded-[1.5rem] p-8 text-center space-y-3">
-              <BookmarkSolidIcon className="h-10 w-10 text-app-soft/40 mx-auto" />
-              <p className="text-sm text-app-text font-medium">No bookmarks saved yet</p>
-              <p className="text-xs text-app-muted max-w-sm mx-auto">
-                Save species from the explorer or species directory to build your focused reading list.
-              </p>
-              <Link to="/explorer" className="primary-button inline-flex text-xs px-4 py-2 mt-2">
-                Open Species Explorer
-              </Link>
-            </div>
-          )}
-        </section>
-      )}
+      {/* 3-Pane Field Journal Layout */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)_20rem] items-start">
+        {/* Left Collections Rail */}
+        <aside className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+              My Collections
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingFolder(null);
+                setIsFolderModalOpen(true);
+              }}
+              className="flex h-6 w-6 items-center justify-center rounded border border-[var(--border-strong)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition cursor-pointer"
+              title="New folder"
+              aria-label="Create new collection folder"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-      {/* TAB 3: CUSTOM FOLDERS */}
-      {activeTab === "folders" && (
-        <section className="space-y-6 animate-fade-in">
-          {/* FOLDER DETAIL VIEW */}
-          {selectedFolder ? (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/8 pb-4">
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFolderId(null)}
-                    className="text-xs font-medium text-app-accent hover:underline mb-2 flex items-center gap-1 cursor-pointer"
-                  >
-                    ← Back to all folders
-                  </button>
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-app-accent">
-                      <FolderIconDisplay iconKey={selectedFolder.icon} className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <h2 className="text-xl font-bold text-white">
-                        {selectedFolder.name}
-                      </h2>
-                      {selectedFolder.description && (
-                        <p className="text-xs text-app-muted mt-0.5">{selectedFolder.description}</p>
-                      )}
-                    </div>
+          <nav className="grid gap-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setTab("fav")}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 font-semibold transition cursor-pointer ${
+                activeTab === "fav"
+                  ? "bg-[var(--accent-primary)] text-white"
+                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Heart className="h-3.5 w-3.5" /> Favorites
+              </span>
+              <span className="tabular-nums opacity-85">{favoriteAnimals.length}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("bookm")}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 font-semibold transition cursor-pointer ${
+                activeTab === "bookm"
+                  ? "bg-[var(--accent-primary)] text-white"
+                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Bookmark className="h-3.5 w-3.5" /> Bookmarks
+              </span>
+              <span className="tabular-nums opacity-85">{bookmarkedAnimals.length}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("others")}
+              className={`flex items-center justify-between rounded-lg px-3 py-2 font-semibold transition cursor-pointer ${
+                activeTab === "others"
+                  ? "bg-[var(--accent-primary)] text-white"
+                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Clock className="h-3.5 w-3.5" /> Recent &amp; Hidden
+              </span>
+              <span className="tabular-nums opacity-85">{recentlyViewed.length}</span>
+            </button>
+          </nav>
+
+          {/* Custom Folders List */}
+          <div className="border-t border-[var(--border-hairline)] pt-3">
+            <p className="text-[0.65rem] font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)] mb-2">
+              Folders ({folders.length})
+            </p>
+            <div className="grid gap-1">
+              {folders.map((folder) => {
+                const active = activeTab === "folders" && selectedFolderId === folder.id;
+                return (
+                  <div key={folder.id} className="group flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFolderId(folder.id);
+                        setSearchParams({ tab: "folders" }, { replace: true });
+                      }}
+                      className={`flex flex-1 min-w-0 items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                        active
+                          ? "bg-[var(--accent-primary-soft)] font-bold text-[var(--accent-primary)]"
+                          : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <FolderIconDisplay iconKey={folder.icon} className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{folder.name}</span>
+                      </span>
+                      <span className="tabular-nums opacity-75">{folder.animalIds.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFolder(folder)}
+                      aria-label={`Delete folder ${folder.name}`}
+                      className="opacity-0 group-hover:opacity-100 p-1 text-[var(--ink-muted)] hover:text-[#CB5A42] transition cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingSpeciesToFolder(true)}
-                    className="primary-button text-xs py-2 px-3 min-h-0 cursor-pointer flex items-center gap-1.5"
-                  >
-                    <span>+ Add species</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingFolder(selectedFolder);
-                      setIsFolderModalOpen(true);
-                    }}
-                    className="ghost-button text-xs py-2 px-3 min-h-0 cursor-pointer"
-                  >
-                    Edit Folder
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteFolder(selectedFolder)}
-                    className="ghost-button text-xs py-2 px-3 min-h-0 cursor-pointer text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-
-              {selectedFolderAnimals.length > 0 && (
-                <div className="flex justify-between items-center">
-                  <p className="text-xs text-app-soft font-medium uppercase tracking-wider">
-                    {selectedFolderAnimals.length} {selectedFolderAnimals.length === 1 ? "Species" : "Species"} in this folder
-                  </p>
-                  <input
-                    type="text"
-                    value={filterQuery}
-                    onChange={(e) => setFilterQuery(e.target.value)}
-                    placeholder="Filter species in folder..."
-                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white placeholder-app-muted focus:border-app-accent focus:outline-none"
-                  />
-                </div>
-              )}
-
-              {filteredFolderAnimals.length > 0 ? (
-                <div className="page-grid page-grid-3">
-                  {filteredFolderAnimals.map((animal) => (
-                    <div key={animal.id} className="relative group">
-                      <AnimalCard animal={animal} />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          removeAnimalFromFolder(selectedFolder.id, animal.id);
-                          toastService.success(`Removed "${animal.commonName}" from folder`);
-                        }}
-                        title="Remove from this folder"
-                        className="absolute top-3 right-3 z-20 h-7 w-7 rounded-full bg-black/70 hover:bg-red-600/90 text-white flex items-center justify-center text-xs backdrop-blur-md opacity-0 group-hover:opacity-100 transition cursor-pointer shadow-lg"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : selectedFolderAnimals.length > 0 ? (
-                <div className="page-card rounded-[1.5rem] p-6 text-center text-sm text-app-muted">
-                  No species match "{filterQuery}".
-                </div>
-              ) : (
-                <div className="page-card rounded-[1.5rem] p-8 text-center space-y-3">
-                  <FolderIcon className="h-10 w-10 text-app-soft/40 mx-auto" />
-                  <p className="text-sm text-app-text font-medium">This folder is currently empty</p>
-                  <p className="text-xs text-app-muted max-w-sm mx-auto">
-                    Add species to "{selectedFolder.name}" using the button below or right-click any animal card across Biblos.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingSpeciesToFolder(true)}
-                    className="primary-button inline-flex text-xs px-4 py-2 mt-2 cursor-pointer"
-                  >
-                    + Add Species to Folder
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            /* ALL FOLDERS GRID VIEW */
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="page-section-title">Custom Categories & Folders</h2>
-                  <p className="text-xs text-app-muted mt-1">Organize animals into your own customized categories.</p>
-                </div>
-
+                );
+              })}
+              {folders.length === 0 && (
                 <button
                   type="button"
                   onClick={() => {
                     setEditingFolder(null);
                     setIsFolderModalOpen(true);
                   }}
-                  className="primary-button text-xs py-2 px-4 min-h-0 cursor-pointer flex items-center gap-2 self-start"
+                  className="flex items-center gap-2 rounded-lg border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs text-[var(--ink-muted)] hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer"
                 >
-                  <FolderPlusIcon className="h-4 w-4" />
-                  <span>+ Create Folder</span>
+                  <FolderPlus className="h-3.5 w-3.5" /> Create first folder
                 </button>
-              </div>
-
-              {folders.length > 0 ? (
-                <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                  {folders.map((folder) => (
-                    <div
-                      key={folder.id}
-                      onClick={() => setSelectedFolderId(folder.id)}
-                      className="interactive-card group relative flex flex-col justify-between rounded-[1.25rem] border border-white/8 bg-white/[0.03] p-4 transition hover:border-white/20 cursor-pointer overflow-hidden"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-app-accent shadow-inner">
-                            <FolderIconDisplay iconKey={folder.icon} className="h-4.5 w-4.5" />
-                          </span>
-                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingFolder(folder);
-                                setIsFolderModalOpen(true);
-                              }}
-                              className="p-1 rounded-lg text-app-soft hover:text-white hover:bg-white/10 transition cursor-pointer text-xs"
-                              title="Edit folder"
-                            >
-                              ✎
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteFolder(folder);
-                              }}
-                              className="p-1 rounded-lg text-app-soft hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer text-xs"
-                              title="Delete folder"
-                            >
-                              🗑
-                            </button>
-                          </div>
-                        </div>
-
-                        <h3 className="mt-3 text-sm font-semibold text-white group-hover:text-app-accent transition truncate" title={folder.name}>
-                          {folder.name}
-                        </h3>
-
-                        <p className="mt-1 text-[11px] text-app-muted line-clamp-2 min-h-[1.75rem] leading-snug">
-                          {folder.description || "No description provided."}
-                        </p>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between border-t border-white/6 pt-2.5 text-[11px] text-app-soft">
-                        <span className="font-medium">
-                          {folder.animalIds.length} {folder.animalIds.length === 1 ? "species" : "species"}
-                        </span>
-                        <span className="text-app-accent font-medium group-hover:translate-x-0.5 transition text-[10px]">
-                          View →
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="page-card rounded-[1.5rem] p-8 text-center space-y-3">
-                  <FolderPlusIcon className="h-10 w-10 text-app-soft/40 mx-auto" />
-                  <p className="text-sm text-app-text font-medium">No custom folders yet</p>
-                  <p className="text-xs text-app-muted max-w-sm mx-auto">
-                    Create custom folders to categorize species by habitat, endangerment, diet, or personal themes.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingFolder(null);
-                      setIsFolderModalOpen(true);
-                    }}
-                    className="primary-button inline-flex text-xs px-4 py-2 mt-2 cursor-pointer"
-                  >
-                    + Create Your First Folder
-                  </button>
-                </div>
               )}
             </div>
-          )}
-        </section>
-      )}
+          </div>
+        </aside>
 
-      {/* TAB 4: OTHERS / RECENTS */}
-      {activeTab === "others" && (
-        <section className="space-y-8 animate-fade-in">
-          {/* Recently Viewed */}
-          <div className="page-card rounded-[1.5rem] p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-white/8 pb-3">
-              <div>
-                <h2 className="page-section-title">Recently Viewed Species</h2>
-                <p className="text-xs text-app-muted mt-0.5">Your recent exploration trail across Biblos.</p>
+        {/* Center Specimen Cabinet */}
+        <div className="space-y-4 min-w-0">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-xl font-extrabold text-[var(--ink-primary)]">
+                {activeTab === "bookm"
+                  ? "Bookmarked Specimens"
+                  : activeTab === "folders" && selectedFolder
+                    ? selectedFolder.name
+                    : activeTab === "others"
+                      ? "Recently Viewed & Hidden"
+                      : "Favorite Specimens"}
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative w-full sm:w-56">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
+                <input
+                  type="text"
+                  value={filterQuery}
+                  onChange={(e) => setFilterQuery(e.target.value)}
+                  placeholder="Filter cabinet..."
+                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-1.5 pl-8 pr-3 text-xs"
+                />
               </div>
 
-              {recentlyViewed.length > 0 && (
+              {activeTab === "folders" && selectedFolder && (
                 <button
                   type="button"
-                  onClick={handleClearRecents}
-                  className="ghost-button text-xs py-1.5 px-3 min-h-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
+                  onClick={() => setIsAddingToFolder((v) => !v)}
+                  className="primary-button !rounded-lg !min-h-8 !px-3 text-xs shrink-0"
                 >
-                  Clear recents
+                  <Plus className="h-3.5 w-3.5" /> Add species
                 </button>
               )}
             </div>
-
-            {recentlyViewed.length > 0 ? (
-              <div className="grid gap-3 md:grid-cols-2">
-                {recentlyViewed.map((animal) => (
-                  <Link
-                    key={animal.id}
-                    to={`/species/${animal.id}`}
-                    className="interactive-card rounded-[1.2rem] border border-white/7 bg-white/[0.03] p-4 flex gap-4 items-center"
-                  >
-                    <div className="h-14 w-14 overflow-hidden rounded-xl border border-white/10 shrink-0">
-                      <SpeciesImage animal={animal} className="h-full w-full object-cover" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-white truncate">{animal.commonName}</p>
-                      <p className="text-xs italic text-app-muted truncate">{animal.scientificName}</p>
-                      <p className="mt-1 text-xs text-app-soft truncate">{animal.shortDescription}</p>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-app-muted py-2">No recent entries yet.</p>
-            )}
           </div>
 
-          {/* Hidden Species Management */}
-          {hiddenAnimals.length > 0 && (
-            <div className="page-card rounded-[1.5rem] p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-white/8 pb-3">
-                <div>
-                  <h2 className="page-section-title">Hidden Species</h2>
-                  <p className="text-xs text-app-muted mt-0.5">Species currently hidden from your directory lists.</p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearHiddenSpecies();
-                    toastService.success("Unhid all species");
-                  }}
-                  className="ghost-button text-xs py-1.5 px-3 min-h-0 cursor-pointer"
-                >
-                  Unhide All
-                </button>
+          {activeTab === "folders" && selectedFolder && isAddingToFolder && (
+            <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[var(--ink-primary)]">
+                  Add curated species to {selectedFolder.name}
+                </span>
+                <input
+                  type="text"
+                  value={folderAddQuery}
+                  onChange={(e) => setFolderAddQuery(e.target.value)}
+                  placeholder="Filter species..."
+                  className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs"
+                />
               </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                {hiddenAnimals.map((animal) => (
-                  <div
-                    key={animal.id}
-                    className="rounded-[1.2rem] border border-white/7 bg-white/[0.02] p-4 flex items-center justify-between gap-3"
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                {addableSpecies.slice(0, 18).map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => {
+                      addAnimalToFolder(selectedFolder.id, sp.id);
+                      toastService.success(`Added ${sp.commonName} to ${selectedFolder.name}`);
+                    }}
+                    className="tag-chip"
                   >
-                    <div>
-                      <p className="font-semibold text-white text-sm">{animal.commonName}</p>
-                      <p className="text-xs italic text-app-muted">{animal.scientificName}</p>
-                    </div>
+                    + {sp.commonName}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeList.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+              {activeList.map((animal) => (
+                <div key={animal.id} className="relative">
+                  <AnimalCard
+                    animal={animal}
+                    compact
+                    selected={selectedSpecimen?.id === animal.id}
+                    onSelect={(item) => setSelectedSpecimenId(item.id)}
+                  />
+                  {activeTab === "folders" && selectedFolder && (
                     <button
                       type="button"
                       onClick={() => {
-                        showSpecies(animal.id);
-                        toastService.success(`Unhid "${animal.commonName}"`);
+                        removeAnimalFromFolder(selectedFolder.id, animal.id);
+                        toastService.info(`Removed ${nameOf(animal)} from ${selectedFolder.name}`);
                       }}
-                      className="primary-button text-xs py-1 px-3 min-h-0 cursor-pointer"
+                      className="absolute top-2 left-2 z-20 rounded bg-[#18211F]/80 px-2 py-0.5 text-[0.65rem] font-semibold text-white hover:bg-[#CB5A42] transition cursor-pointer"
                     >
-                      Unhide
+                      Remove
                     </button>
-                  </div>
-                ))}
-              </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-10 text-center">
+              <FolderLucide className="mx-auto h-8 w-8 text-[var(--ink-muted)]" />
+              <p className="mt-3 text-base font-bold text-[var(--ink-primary)]">
+                No specimens in this section yet
+              </p>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                Bookmark or favorite any species from Discover or the Species Catalogue to build your field journal.
+              </p>
+              <Link to="/species" className="primary-button mt-4 inline-flex text-xs">
+                Browse Species Catalogue <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           )}
-        </section>
-      )}
 
-      {/* FOLDER MODAL (Create / Edit) */}
-      <FolderModal
-        folder={editingFolder}
-        isOpen={isFolderModalOpen}
-        onClose={() => {
-          setIsFolderModalOpen(false);
-          setEditingFolder(null);
-        }}
-      />
+          {/* Recent & Hidden Management */}
+          {activeTab === "others" && (
+            <div className="space-y-4 border-t border-[var(--border-hairline)] pt-4">
+              {recentlyViewed.length > 0 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearRecentlyViewed();
+                      toastService.info("Cleared recent history");
+                    }}
+                    className="ghost-button !rounded-lg !min-h-8 !px-3 text-xs"
+                  >
+                    Clear recently viewed
+                  </button>
+                </div>
+              )}
 
-      {/* ADD SPECIES TO SELECTED FOLDER MODAL */}
-      {selectedFolder && isAddingSpeciesToFolder && (
-        <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-[6px] p-4 animate-fade-in"
-          onClick={() => setIsAddingSpeciesToFolder(false)}
-        >
-          <div
-            className="w-full max-w-lg overflow-hidden rounded-[1.8rem] border border-white/10 bg-[linear-gradient(180deg,rgba(25,30,27,0.98),rgba(10,13,11,0.98))] p-6 shadow-2xl animate-zoom-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div>
-                <h2 className="text-lg font-semibold text-white tracking-wide flex items-center gap-2">
-                  <FolderIconDisplay iconKey={selectedFolder.icon} className="h-5 w-5 text-app-accent" />
-                  <span>Add Species to "{selectedFolder.name}"</span>
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="text-app-soft hover:text-white transition p-1 cursor-pointer"
-                onClick={() => setIsAddingSpeciesToFolder(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-4">
-              <input
-                type="text"
-                value={speciesSearchQuery}
-                onChange={(e) => setSpeciesSearchQuery(e.target.value)}
-                placeholder="Search species name..."
-                autoFocus
-                className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs text-white placeholder-app-muted/40 focus:border-app-accent focus:outline-none mb-3"
-              />
-
-              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                {availableSpeciesForFolder.length > 0 ? (
-                  availableSpeciesForFolder.map((animal) => (
-                    <div
-                      key={animal.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/5 transition"
+              {hiddenAnimals.length > 0 && (
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
+                      <EyeOff className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> Hidden Species ({hiddenAnimals.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearHiddenSpecies();
+                        toastService.success("Restored all hidden species");
+                      }}
+                      className="text-xs font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="h-9 w-9 overflow-hidden rounded-lg border border-white/10 shrink-0">
-                          <SpeciesImage animal={animal} className="h-full w-full object-cover" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white truncate">{animal.commonName}</p>
-                          <p className="text-[11px] italic text-app-muted truncate">{animal.scientificName}</p>
-                        </div>
-                      </div>
-
+                      Unhide all
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {hiddenAnimals.map((sp) => (
                       <button
+                        key={sp.id}
                         type="button"
                         onClick={() => {
-                          addAnimalToFolder(selectedFolder.id, animal.id);
-                          toastService.success(`Added "${animal.commonName}" to folder`);
+                          showSpecies(sp.id);
+                          toastService.success(`Restored ${nameOf(sp)}`);
                         }}
-                        className="primary-button text-[11px] py-1 px-3 min-h-0 cursor-pointer shrink-0"
+                        className="tag-chip"
                       >
-                        + Add
+                        Restore {nameOf(sp)}
                       </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-center text-xs text-app-muted py-6">
-                    {speciesSearchQuery ? "No matching species found." : "All species are already in this folder!"}
-                  </p>
-                )}
-              </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Specimen Field Notes Inspector */}
+        {selectedSpecimen && (
+          <aside className="hidden xl:flex flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sticky top-4 space-y-3.5">
+            <div>
+              <span className="eyebrow-label">Specimen Notes</span>
+              <h3 className="mt-0.5 text-2xl font-extrabold leading-tight text-[var(--ink-primary)]">
+                {nameOf(selectedSpecimen)}
+              </h3>
+              <p className="text-xs scientific-name text-[var(--ink-muted)]">
+                {selectedSpecimen.scientificName}
+              </p>
             </div>
 
-            <div className="mt-5 flex justify-end border-t border-white/10 pt-3">
-              <button
-                type="button"
-                className="primary-button text-xs py-1.5 px-4 rounded-xl min-h-0 cursor-pointer"
-                onClick={() => setIsAddingSpeciesToFolder(false)}
-              >
-                Done
-              </button>
+            <div className="aspect-[16/10] w-full overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
+              <SpeciesImage
+                animal={selectedSpecimen}
+                className="h-full w-full"
+                fitClassName="h-full w-full object-cover"
+              />
             </div>
-          </div>
-        </div>
-      )}
+
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+                <NotebookPen className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> My Field Notes
+              </label>
+              <textarea
+                rows={5}
+                value={noteDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNoteDraft(val);
+                  saveFieldNote(selectedSpecimen.id, val);
+                }}
+                placeholder="Write observations, habitat notes, or study reminders (saved automatically locally)..."
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] resize-y"
+              />
+            </div>
+
+            <Link
+              to={`/species/${selectedSpecimen.id}`}
+              className="primary-button !rounded-lg w-full text-xs"
+            >
+              Open Full Species Profile <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </aside>
+        )}
+      </div>
+
+      <FolderModal
+        isOpen={isFolderModalOpen}
+        folder={editingFolder}
+        onClose={() => setIsFolderModalOpen(false)}
+      />
     </div>
   );
 }
