@@ -8,6 +8,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { useOnScreen, useReducedMotion } from "../../hooks/useAmbientMotion";
 import { reportError } from "../../services/errorReporter";
+import { SPLATS_TYPE } from "../../services/models/localModeller";
 
 /** Room left around the model when it is framed. */
 const BREATHING_SPACE = 0.85;
@@ -47,9 +48,44 @@ function unpolish(root: THREE.Object3D) {
   });
 }
 
-/** Shows a GLB that can be turned, zoomed and, when it has them, played through its movements. */
+type Opened = { object: THREE.Object3D; box: THREE.Box3; clips: THREE.AnimationClip[]; close: () => void };
+
+async function openMesh(file: Blob, matte: boolean): Promise<Opened> {
+  // Left to itself the loader finds its decoder only in production builds.
+  const draco = new DRACOLoader().setDecoderPath("/draco/");
+  try {
+    const gltf = await new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder).parseAsync(await file.arrayBuffer(), "");
+    if (matte) unpolish(gltf.scene);
+    return { object: gltf.scene, box: new THREE.Box3().setFromObject(gltf.scene), clips: gltf.animations, close: () => disposeOf(gltf.scene) };
+  } finally {
+    draco.dispose();
+  }
+}
+
+async function openSplats(file: Blob, renderer: THREE.WebGLRenderer): Promise<Opened> {
+  // The splat renderer is large, and most models are meshes.
+  const { SparkRenderer, SplatFileType, SplatMesh } = await import("@sparkjsdev/spark");
+  const splats = new SplatMesh({ fileBytes: await file.arrayBuffer(), fileType: SplatFileType.PLY });
+  await splats.initialized;
+  // Splat files are written with y pointing down.
+  splats.rotation.x = Math.PI;
+  splats.updateMatrixWorld();
+  const spark = new SparkRenderer({ renderer });
+  const object = new THREE.Group().add(spark, splats);
+  return {
+    object,
+    box: splats.getBoundingBox(true).applyMatrix4(splats.matrixWorld),
+    clips: [],
+    close: () => {
+      splats.dispose();
+      spark.dispose();
+    },
+  };
+}
+
+/** Shows a mesh or a cloud of splats that can be turned, zoomed and, when it has them, played through its movements. */
 export function ModelViewer({ file, label, front, matte = false, className = "" }: { file: Blob; label: string; front?: number; matte?: boolean; className?: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const holderRef = useRef<HTMLDivElement>(null);
   const [frameRef, onScreen] = useOnScreen<HTMLDivElement>();
   const reducedMotion = useReducedMotion();
   const [stage, setStage] = useState<Stage | null>(null);
@@ -58,18 +94,26 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
   const [clip, setClip] = useState(0);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const holder = holderRef.current;
     const frame = frameRef.current;
-    if (!canvas || !frame) return;
+    if (!holder || !frame) return;
     let active = true;
-    let loaded: THREE.Object3D | null = null;
+    let opened: Opened | null = null;
+    const splats = file.type === SPLATS_TYPE;
     setStage(null);
     setFailed(false);
     setClip(0);
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    // Smoothing edges does nothing for splats and slows them down, and a canvas cannot change its mind later.
+    const renderer = new THREE.WebGLRenderer({ antialias: !splats, alpha: true });
+    const canvas = renderer.domElement;
+    canvas.className = "absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing";
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `3D model: ${label}. Drag to turn it, scroll to zoom.`);
+    holder.append(canvas);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.toneMapping = THREE.NeutralToneMapping;
+    // Splats carry the colours of the photo, light included.
+    renderer.toneMapping = splats ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     const scene = new THREE.Scene();
     const generator = new THREE.PMREMGenerator(renderer);
     const surroundings = generator.fromScene(new RoomEnvironment(), 0.04);
@@ -96,28 +140,22 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
     const resizing = new ResizeObserver(fit);
     resizing.observe(frame);
 
-    // Left to itself the loader finds its decoder only in production builds.
-    const draco = new DRACOLoader().setDecoderPath("/draco/");
-    const loader = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
-    file
-      .arrayBuffer()
-      .then((bytes) => loader.parseAsync(bytes, ""))
-      .then((gltf) => {
+    (splats ? openSplats(file, renderer) : openMesh(file, matte))
+      .then((found) => {
         if (!active) {
-          disposeOf(gltf.scene);
+          found.close();
           return;
         }
-        loaded = gltf.scene;
-        if (matte) unpolish(loaded);
+        opened = found;
+        const { object, box, clips } = found;
         // Files use any unit, from millimetres to metres, so every model is brought to one size.
-        const box = new THREE.Box3().setFromObject(loaded);
         const size = box.getSize(new THREE.Vector3());
         const scale = 1 / Math.max(size.x, size.y, size.z, 1e-6);
-        const holder = new THREE.Group();
-        loaded.position.sub(box.getCenter(new THREE.Vector3()));
-        holder.add(loaded);
-        holder.scale.setScalar(scale);
-        scene.add(holder);
+        const stand = new THREE.Group();
+        object.position.sub(box.getCenter(new THREE.Vector3()));
+        stand.add(object);
+        stand.scale.setScalar(scale);
+        scene.add(stand);
 
         const radius = (size.length() * scale) / 2;
         const reset = () => {
@@ -131,7 +169,7 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
         };
         fit();
         reset();
-        const mixer = new THREE.AnimationMixer(loaded);
+        const mixer = new THREE.AnimationMixer(object);
         const timer = new THREE.Timer();
         const draw = () => {
           timer.update();
@@ -140,7 +178,7 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
           renderer.render(scene, camera);
         };
         draw();
-        setStage({ controls, mixer, clips: gltf.animations, reset, run: (running) => renderer.setAnimationLoop(running ? draw : null) });
+        setStage({ controls, mixer, clips, reset, run: (running) => renderer.setAnimationLoop(running ? draw : null) });
       })
       .catch((error) => {
         if (!active) return;
@@ -153,11 +191,11 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
       renderer.setAnimationLoop(null);
       resizing.disconnect();
       controls.dispose();
-      draco.dispose();
       surroundings.dispose();
       generator.dispose();
-      if (loaded) disposeOf(loaded);
+      opened?.close();
       renderer.dispose();
+      canvas.remove();
     };
     // The rest describes the file, and never changes without it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,7 +217,7 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
 
   return (
     <div ref={frameRef} className={`relative overflow-hidden ${className}`} aria-busy={!stage && !failed}>
-      <canvas ref={canvasRef} role="img" aria-label={`3D model: ${label}. Drag to turn it, scroll to zoom.`} className="absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing" />
+      <div ref={holderRef} className="absolute inset-0" />
       {!stage && (
         <p role="status" className="absolute inset-0 flex items-center justify-center px-6 text-center text-[0.96rem]">
           {failed ? "This model could not be opened." : "Opening the model"}

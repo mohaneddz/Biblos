@@ -11,6 +11,7 @@
     "seed:index": "cargo run --manifest-path src-tauri/Cargo.toml --bin biblos_seed --"
   },
   "dependencies": {
+    "@sparkjsdev/spark": "^2.5.0",
     "@tailwindcss/vite": "^4.0.17",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",

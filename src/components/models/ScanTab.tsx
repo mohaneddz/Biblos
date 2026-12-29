@@ -5,7 +5,7 @@ import { useSavedModels } from "../../hooks/useSavedModels";
 import { assetUrl } from "../../services/assetPackLoader";
 import { confirmService } from "../../services/confirmService";
 import { reportError } from "../../services/errorReporter";
-import { exportModel } from "../../services/models/exportModel";
+import { exportModel, formatOf } from "../../services/models/exportModel";
 import { modelFile, removeModel } from "../../services/models/modelStore";
 import { openExternal } from "../../services/openExternal";
 import { toastService } from "../../services/toastService";
@@ -52,7 +52,7 @@ export default function ScanTab({ animal }: { animal: Animal }) {
     if (!shown || !file) return;
     try {
       const path = await exportModel(shown.title, file);
-      toastService.success(path ? `Saved to ${path}` : "Saved the GLB");
+      toastService.success(path ? `Saved to ${path}` : `Saved the ${formatOf(file)}`);
     } catch (error) {
       reportError(`Could not save the model "${shown.title}"`, error);
     }
@@ -94,7 +94,7 @@ export default function ScanTab({ animal }: { animal: Animal }) {
             </p>
             <div className="flex gap-2">
               <button type="button" className="ghost-button" disabled={!file} onClick={() => void download()}>
-                <Download className="h-4 w-4" /> GLB, {sizeWords(shown.bytes)}
+                <Download className="h-4 w-4" /> {file ? formatOf(file) : "File"}, {sizeWords(shown.bytes)}
               </button>
               <button type="button" className="ghost-button" onClick={() => remove(shown)}>
                 <Trash2 className="h-4 w-4" /> Remove

@@ -1,4 +1,4 @@
-export type ModelFailure = "needsToken" | "badToken" | "notOffered" | "busy" | "quota" | "nothingFound" | "desktopOnly" | "cancelled" | "failed";
+export type ModelFailure = "needsToken" | "badToken" | "notOffered" | "busy" | "quota" | "nothingFound" | "desktopOnly" | "notInstalled" | "outOfMemory" | "noGraphicsCard" | "cancelled" | "failed";
 
 export class ModelError extends Error {
   constructor(readonly reason: ModelFailure, message: string = reason) {
