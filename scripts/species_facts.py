@@ -11,7 +11,7 @@ Precedence:
                 region lists, native country records and the Wikipedia lead; if none of those
                 exists, the continents where GBIF holds a meaningful share of the records
   habitat       curated entry, then the Wikipedia lead, Wikidata and marine/freshwater flags
-  activity      curated entry, then Wikidata's diel cycle, then the Wikipedia lead
+  activity      curated entry, then the Wikipedia lead, then Wikidata's diel cycle for land vertebrates
   diet          curated entry, then the Wikipedia lead
 """
 
@@ -495,15 +495,20 @@ def resolve_habitat(row: dict, evidence: Evidence, taxon: str, lead: str, facts:
 DIEL_LABELS = (("nocturnal", "Nocturnal"), ("diurnal", "Diurnal"), ("crepuscular", "Crepuscular"), ("cathemeral", "Cathemeral"))
 
 
+# Wikidata applies "diurnality" to insects in bulk, including known night-active ones.
+CLASSES_WITH_DIEL_DATA = {"Aves", "Mammalia", "Reptilia", "Amphibia"}
+
+
 def resolve_activity(row: dict, evidence: Evidence, lead: str, facts: Facts) -> None:
     if row["kingdom"] != "Animalia" or row["is_extinct"]:
         return
-    stated = {
-        name for label in evidence.wikidata_labels(row["wikidata_id"], "diel_cycle") for word, name in DIEL_LABELS if word in label
-    }
+    facts.state("activity_pattern", single_term(lead, ACTIVITY_TERMS, needs_subject=False), "Wikipedia")
+    if facts.values.get("class_name") not in CLASSES_WITH_DIEL_DATA:
+        return
+    labels = evidence.wikidata_labels(row["wikidata_id"], "diel_cycle")
+    stated = {name for label in labels for word, name in DIEL_LABELS if word in label}
     if len(stated) == 1:
         facts.state("activity_pattern", stated.pop(), "Wikidata")
-    facts.state("activity_pattern", single_term(lead, ACTIVITY_TERMS, needs_subject=False), "Wikipedia")
 
 
 def resolve_diet(row: dict, evidence: Evidence, lead: str, facts: Facts) -> None:
