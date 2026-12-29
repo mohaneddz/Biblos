@@ -1,15 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  ArrowRight,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  GitCompare,
+  LayoutGrid,
+  List,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
 import { SearchBar } from "../components/SearchBar";
+import { SpeciesImage } from "../components/SpeciesImage";
+import { PageHeader } from "../components/PageHeader";
+import { EDITORIAL_ASSETS } from "../data/assetManifest";
 import { activityPatterns, continents } from "../data/discovery";
 import { animals } from "../data/animals";
-import { flattenTree, treeOfLife } from "../data/treeOfLife";
 import {
-  getBookmarkedSpecies,
-  getFavorites,
   getAllCachedSpecies,
+  getBookmarkedSpecies,
   getHiddenSpecies,
+  toggleBookmark,
 } from "../services/cache";
 import {
   lookupSpeciesAndStore,
@@ -19,10 +34,9 @@ import {
 } from "../services/speciesStore";
 import type { Animal, Continent } from "../types/animal";
 import type { LocalSearchFilters } from "../types/speciesStore";
-import { RefreshIcon, CopyIcon } from "../components/icons";
 import { reportError } from "../services/errorReporter";
 import { toastService } from "../services/toastService";
-import { PageHeader } from "../components/PageHeader";
+import { isLatinText } from "../services/gbifService";
 
 const PAGE_SIZE = 36;
 
@@ -30,17 +44,56 @@ const REALM_TABS = [
   { id: "Animals", label: "Animals" },
   { id: "Plants", label: "Plants" },
   { id: "Fungi", label: "Fungi" },
-  { id: "DeepSea", label: "Deep Sea" },
   { id: "Prehistoric", label: "Prehistoric" },
+  { id: "DeepSea", label: "Deep Sea" },
   { id: "Microcosmos", label: "Microcosmos" },
   { id: "All", label: "All Life" },
 ] as const;
 
-function unique<T>(items: T[]) {
-  return [...new Set(items)].sort();
+const ANIMAL_CLASSES = [
+  "Mammalia",
+  "Aves",
+  "Reptilia",
+  "Amphibia",
+  "Actinopterygii",
+  "Chondrichthyes",
+  "Insecta",
+  "Arachnida",
+  "Cephalopoda",
+] as const;
+
+const IUCN_TIERS = [
+  { code: "CR", label: "Critically Endangered" },
+  { code: "EN", label: "Endangered" },
+  { code: "VU", label: "Vulnerable" },
+  { code: "NT", label: "Near Threatened" },
+  { code: "LC", label: "Least Concern" },
+  { code: "EX", label: "Extinct" },
+] as const;
+
+const HABITAT_OPTIONS = [
+  "Rainforest",
+  "Forest",
+  "Savannah",
+  "Grassland",
+  "Desert",
+  "Mountain",
+  "Wetland",
+  "Ocean",
+  "Coast",
+  "Tundra",
+] as const;
+
+const DIET_OPTIONS = ["Carnivore", "Herbivore", "Omnivore", "Insectivore", "Filter Feeder"] as const;
+
+function displayName(animal: Animal) {
+  return isLatinText(animal.commonName)
+    ? animal.commonName
+    : animal.classification?.species || animal.scientificName;
 }
 
 export default function Species() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [storageVersion, setStorageVersion] = useState(0);
   const [queryDraft, setQueryDraft] = useState(searchParams.get("q") ?? "");
@@ -50,13 +103,20 @@ export default function Species() {
   const [page, setPage] = useState(1);
   const [totalIndexedCount, setTotalIndexedCount] = useState(0);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
+  const [sortMode, setSortMode] = useState<"relevance" | "name-asc" | "class">("relevance");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
 
-  const favorites = useMemo(() => getFavorites(), [storageVersion]);
-  const bookmarks = useMemo(() => getBookmarkedSpecies(), [storageVersion]);
+  useEffect(() => {
+    const handler = () => setStorageVersion((v) => v + 1);
+    window.addEventListener("biblos-cache-updated", handler);
+    return () => window.removeEventListener("biblos-cache-updated", handler);
+  }, []);
+
+  const bookmarks = useMemo(() => new Set(getBookmarkedSpecies()), [storageVersion]);
   const hiddenSet = useMemo(() => new Set(getHiddenSpecies()), [storageVersion]);
 
-  // Memoize filters from URL searchParams so identity is stable across renders
   const filters = useMemo(
     () => ({
       realm: searchParams.get("realm") ?? (searchParams.get("kingdom") ? "All" : "Animals"),
@@ -112,13 +172,20 @@ export default function Species() {
     setQueryDraft(filters.query);
   }, [filters.query]);
 
-  // Reset to page 1 when query or any filter changes
   useEffect(() => {
     setPage(1);
   }, [filters]);
 
-  // Fast lookup map of locally hydrated profiles (used only to enrich a hit's
-  // card metadata without changing backend rank order)
+  // Debounce search query into URL
+  useEffect(() => {
+    if (queryDraft === filters.query) return;
+    const timer = window.setTimeout(() => {
+      updateParam("q", queryDraft.trim());
+    }, 150);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryDraft]);
+
   const cachedById = useMemo(() => {
     const map = new Map<string, Animal>();
     for (const animal of getAllCachedSpecies()) {
@@ -127,9 +194,6 @@ export default function Species() {
     return map;
   }, [storageVersion]);
 
-  // Local-only, server-side filtered, paged SQLite search.
-  // Ranked deterministically by match tier + global popularity; never reordered
-  // by background online calls while typing.
   useEffect(() => {
     const seq = ++requestSeqRef.current;
     setSearchLoading(true);
@@ -157,501 +221,639 @@ export default function Species() {
       if (cached) {
         out.push({
           ...cached,
-          // Always preserve the checked DB image if cached entry lacks one
           heroImage: cached.heroImage || preview.heroImage,
           images: cached.images.length > 0 ? cached.images : preview.images,
+          geologicalEra: cached.geologicalEra || preview.geologicalEra,
+          depthZone: cached.depthZone || preview.depthZone,
+          isExtinct: cached.isExtinct ?? preview.isExtinct,
         });
       } else {
         out.push(preview);
       }
     }
+    if (sortMode === "name-asc") {
+      out.sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    } else if (sortMode === "class") {
+      out.sort((a, b) =>
+        (a.classification.className || "").localeCompare(b.classification.className || ""),
+      );
+    }
     return out;
-  }, [indexedHits, hiddenSet, cachedById]);
+  }, [indexedHits, hiddenSet, cachedById, sortMode]);
 
-  const effectiveQuery = queryDraft.trim() || filters.query.trim();
-  const typingAhead = queryDraft !== filters.query;
-  const useIndexedSearch = filters.query.trim().length > 0;
-  const hasActiveFilters = Object.values(filters).some(Boolean);
-
-  const visibleFavoritesCount = useMemo(
-    () => visibleResults.filter((animal) => favorites.includes(animal.id)).length,
-    [visibleResults, favorites],
-  );
-
-  const visibleBookmarksCount = useMemo(
-    () => visibleResults.filter((animal) => bookmarks.includes(animal.id)).length,
-    [visibleResults, bookmarks],
-  );
-
-  const classes = useMemo(
-    () =>
-      unique(
-        [
-          "Mammalia",
-          "Aves",
-          "Reptilia",
-          "Squamata",
-          "Testudines",
-          "Crocodylia",
-          "Amphibia",
-          "Actinopterygii",
-          "Elasmobranchii",
-          "Holocephali",
-          "Sarcopterygii",
-          "Insecta",
-          "Arachnida",
-          "Malacostraca",
-          "Gastropoda",
-          "Cephalopoda",
-          "Bivalvia",
-          "Anthozoa",
-          "Hydrozoa",
-          "Scyphozoa",
-          "Asteroidea",
-          "Echinoidea",
-          "Placodermi",
-          "Synapsida",
-          "Trilobita",
-          ...flattenTree(treeOfLife)
-            .filter((node) => node.rank === "Class" && node.scope?.kingdom !== "Plantae" && node.scope?.kingdom !== "Fungi")
-            .map((node) => node.scope?.className ?? node.label),
-        ].filter(Boolean),
-      ),
-    [],
-  );
-
-  const habitats = useMemo(
-    () =>
-      unique([
-        "Savannah",
-        "Tropical Rainforest",
-        "Ocean",
-        "Desert",
-        "Forest",
-        "Wetlands",
-        "Grassland",
-        "Arctic & Tundra",
-        "Mountains",
-        "Coral Reef",
-        "Coastal",
-        "Freshwater",
-      ]),
-    [],
-  );
-
-  const diets = useMemo(
-    () =>
-      unique([
-        "Carnivore",
-        "Herbivore",
-        "Omnivore",
-        "Insectivore",
-        "Piscivore",
-        "Frugivore",
-        "Filter Feeder",
-        "Detritivore",
-        "Photosynthetic",
-        "Saprotrophic",
-      ]),
-    [],
-  );
-
-  const statuses = useMemo(
-    () =>
-      unique([
-        "Least Concern",
-        "Near Threatened",
-        "Vulnerable",
-        "Endangered",
-        "Critically Endangered",
-        "Extinct",
-      ]),
-    [],
-  );
-
-  function setFilter(key: string, value: string) {
-    const next = new URLSearchParams(searchParams);
-    if (value) {
-      next.set(key, value);
-    } else {
-      next.delete(key);
+  const selectedAnimal = useMemo(() => {
+    if (visibleResults.length === 0) return null;
+    if (selectedId) {
+      const match = visibleResults.find((a) => a.id === selectedId);
+      if (match) return match;
     }
-    setSearchParams(next);
+    return visibleResults[0];
+  }, [visibleResults, selectedId]);
+
+  function updateParam(key: string, value: string) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) {
+        next.set(key, value);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
   }
 
-  function clearFilters() {
+  function switchRealm(realmId: string) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("realm", realmId);
+      next.delete("kingdom");
+      next.delete("class");
+      return next;
+    });
+  }
+
+  function resetAllFilters() {
     setQueryDraft("");
-    setSearchParams(new URLSearchParams());
+    setSearchParams({ realm: "Animals" });
   }
 
-  function bumpStorage() {
-    setStorageVersion((value) => value + 1);
-  }
-
-  const handleCopyResults = () => {
-    const jsonStr = JSON.stringify(visibleResults, null, 2);
-    navigator.clipboard
-      .writeText(jsonStr)
-      .then(() => {
-        toastService.success(`Copied ${visibleResults.length} species as JSON`);
-      })
-      .catch((err) => {
-        console.error("Failed to copy results", err);
-        reportError("Failed to copy search results", err);
-      });
-  };
-
-  // Explicit online lookup: only runs when the user clicks the Lookup button.
-  async function runLookup() {
-    const query = queryDraft.trim() || filters.query.trim();
-    if (!query) return;
-
-    if (query !== filters.query.trim()) {
-      const next = new URLSearchParams(searchParams);
-      next.set("q", query);
-      setSearchParams(next);
-    }
-
+  async function handleOnlineLookup() {
+    const q = queryDraft.trim();
+    if (!q || lookupLoading) return;
     setLookupLoading(true);
     try {
-      const response = await lookupSpeciesAndStore(query, 36);
-      if (response.hits.length === 0) {
-        reportError(`No online matches found for "${query}". Try a scientific name.`);
+      const res = await lookupSpeciesAndStore(q, PAGE_SIZE);
+      if (res.hits.length > 0) {
+        toastService.success(`Indexed ${res.hits.length} online matches for "${q}"`);
+        setRefreshToken((t) => t + 1);
       } else {
-        toastService.success(`Synced ${response.hits.length} online match(es) into local index`);
-        setRefreshToken((n) => n + 1);
+        toastService.info(`No new online matches found for "${q}"`);
       }
     } catch (error) {
-      reportError(`Failed to look up "${query}". Check connectivity.`, error);
+      reportError(`Online lookup failed for "${q}"`, error);
     } finally {
       setLookupLoading(false);
     }
   }
 
-  // Smooth debounce for typing into the local index
-  useEffect(() => {
-    if (queryDraft === filters.query) return;
-
-    const timer = window.setTimeout(() => {
-      setFilter("q", queryDraft);
-    }, 140);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [filters.query, queryDraft]);
-
-  useEffect(() => {
-    const handler = () => bumpStorage();
-    window.addEventListener("biblos-cache-updated", handler);
-    return () => window.removeEventListener("biblos-cache-updated", handler);
-  }, []);
+  function handleCopyPageJson() {
+    navigator.clipboard
+      .writeText(JSON.stringify(visibleResults, null, 2))
+      .then(() => toastService.success(`Copied ${visibleResults.length} catalogue records`))
+      .catch((err) => reportError("Failed to copy page results", err));
+  }
 
   const totalPages = Math.max(1, Math.ceil(totalIndexedCount / PAGE_SIZE));
+  const activeFilterChips = [
+    filters.className ? { key: "class", label: `Class: ${filters.className}` } : null,
+    filters.kingdom ? { key: "kingdom", label: `Kingdom: ${filters.kingdom}` } : null,
+    filters.phylum ? { key: "phylum", label: `Phylum: ${filters.phylum}` } : null,
+    filters.order ? { key: "order", label: `Order: ${filters.order}` } : null,
+    filters.family ? { key: "family", label: `Family: ${filters.family}` } : null,
+    filters.conservationStatus ? { key: "status", label: `Status: ${filters.conservationStatus}` } : null,
+    filters.habitat ? { key: "habitat", label: `Habitat: ${filters.habitat}` } : null,
+    filters.diet ? { key: "diet", label: `Diet: ${filters.diet}` } : null,
+    filters.continent ? { key: "continent", label: `Region: ${filters.continent}` } : null,
+    filters.activityPattern ? { key: "activity", label: `Activity: ${filters.activityPattern}` } : null,
+  ].filter((c): c is { key: string; label: string } => Boolean(c));
 
   return (
-    <div className="page-frame">
-      <PageHeader
-        title="Species Directory"
-        description="Search the local Book of Life across Animals, Plants, Fungi, Deep Sea, Prehistoric, and Microcosmos. Online GBIF lookup runs only when requested."
-        storageKey="species"
+    <div className="page-frame relative">
+      {/* Subtle botanical leaf ornament in top-right header margin */}
+      <img
+        src={EDITORIAL_ASSETS.fernFrond.filepath}
+        alt=""
+        aria-hidden="true"
+        className="botanical-plate-subtle pointer-events-none hidden xl:block absolute right-6 top-2 w-40 opacity-35"
       />
 
-      <section className="page-card rounded-[1.75rem] p-6 mt-4">
-        <div className="flex flex-wrap items-center gap-2 pb-4 mb-4 border-b border-white/8">
-          {REALM_TABS.map((tab) => {
-            const active = filters.realm === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  if (tab.id === "Animals") {
-                    next.delete("realm");
-                  } else {
-                    next.set("realm", tab.id);
-                  }
-                  next.delete("kingdom");
-                  next.delete("class");
-                  setSearchParams(next);
-                }}
-                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-                  active
-                    ? "border-app-accent/70 bg-app-accent/15 text-app-accent shadow-[0_0_12px_rgba(221,191,135,0.16)]"
-                    : "border-white/8 bg-white/[0.02] text-app-muted hover:border-white/20 hover:text-app-text"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      <PageHeader
+        eyebrow="ENCYCLOPEDIA"
+        title="Species Catalogue"
+        description="A curated, searchable catalogue of documented life with verified specimens, taxonomy filters, and instant inspection."
+        storageKey="species"
+        actions={
+          <button
+            type="button"
+            onClick={handleCopyPageJson}
+            className="ghost-button !rounded-lg !min-h-8 !px-3 text-xs"
+            title="Copy current page results as JSON"
+          >
+            <Copy className="h-3.5 w-3.5" /> Export JSON
+          </button>
+        }
+      />
 
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="tag-chip">
-              {hasActiveFilters
-                ? `${totalIndexedCount.toLocaleString()} matches`
-                : `${totalIndexedCount.toLocaleString()} indexed animals`}
+      {/* 3-PANE DESKTOP CATALOGUE LAYOUT */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)_19.5rem] items-start">
+        {/* ── LEFT PANE: COMPACT FILTER RAIL ──────────────────────────────────── */}
+        <aside className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:sticky lg:top-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
+            <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.16em] text-[var(--ink-primary)]">
+              Filters
             </span>
-            {visibleFavoritesCount > 0 ? (
-              <span className="tag-chip">{visibleFavoritesCount} favorites</span>
-            ) : null}
-            {visibleBookmarksCount > 0 ? (
-              <span className="tag-chip">{visibleBookmarksCount} bookmarks</span>
-            ) : null}
-
-            <div className="flex items-center gap-1.5 ml-2 border-l border-white/10 pl-3">
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="ghost-button p-2 rounded-xl min-h-0 text-app-muted hover:text-app-accent hover:border-app-accent/30 transition cursor-pointer"
-                title="Reset filters"
-              >
-                <RefreshIcon className="h-4.5 w-4.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <SearchBar
-            value={queryDraft}
-            onChange={setQueryDraft}
-            onLookup={runLookup}
-            lookupDisabled={lookupLoading || effectiveQuery.length === 0}
-            busy={searchLoading || lookupLoading}
-            statusLabel={
-              lookupLoading
-                ? `Looking up ${effectiveQuery || "species"} online...`
-                : searchLoading
-                  ? `Searching local index for ${effectiveQuery || "species"}...`
-                  : undefined
-            }
-          />
-        </div>
-
-        {[
-          ["Kingdom", filters.kingdom],
-          ["Phylum", filters.phylum],
-          ["Class", filters.className],
-          ["Order", filters.order],
-          ["Family", filters.family],
-          ["Genus", filters.genus],
-          ["Species", filters.species],
-          ["Taxon", filters.taxon],
-        ]
-          .filter(([, value]) => value)
-          .map(([label, value]) => (
-            <div key={label} className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="tag-chip text-app-accent border-app-accent/25">
-                {label}: {value}
-              </span>
-            </div>
-          ))}
-
-        <div className="mt-5 grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 min-w-0 w-full">
-          {[
-            { key: "class", label: "Class", current: filters.className, options: classes },
-            { key: "habitat", label: "Habitat", current: filters.habitat, options: habitats },
-            { key: "diet", label: "Diet", current: filters.diet, options: diets },
-            { key: "activity", label: "Activity", current: filters.activityPattern, options: activityPatterns },
-            { key: "status", label: "Status", current: filters.conservationStatus, options: statuses },
-            { key: "continent", label: "Continent", current: filters.continent, options: continents },
-          ].map(({ key, label, current, options }) => {
-            const isActive = Boolean(current);
-            return (
-              <label key={key} className="flex flex-col gap-1.5 text-xs font-medium text-app-muted min-w-0">
-                <span className={`truncate transition-colors ${isActive ? "text-app-accent font-semibold" : ""}`}>
-                  {label}
-                </span>
-                <select
-                  value={current}
-                  onChange={(event) => setFilter(key, event.target.value)}
-                  className={`appearance-none w-full min-w-0 rounded-[1rem] border px-3 py-2.5 text-sm truncate focus:outline-none cursor-pointer transition-all duration-200 ${
-                    isActive
-                      ? "border-app-accent/70 bg-app-accent/10 text-app-accent font-medium shadow-[0_0_12px_rgba(221,191,135,0.18)] focus:border-app-accent ring-1 ring-app-accent/30"
-                      : "border-white/8 bg-black/30 text-app-text focus:border-app-accent/40"
-                  }`}
-                >
-                  <option value="" className="bg-stone-900 text-white">
-                    All
-                  </option>
-                  {options.map((option) => (
-                    <option key={option} value={option} className="bg-stone-900 text-white">
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            );
-          })}
-        </div>
-
-        {useIndexedSearch || searchLoading || lookupLoading ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {indexedHits.slice(0, 6).map((hit) => (
-              <Link key={hit.id} to={`/species/${hit.id}`} className="tag-chip interactive-chip">
-                {hit.common_name ?? hit.canonical_name}
-              </Link>
-            ))}
-            {searchLoading ? (
-              <span className="loading-chip tag-chip">
-                <span className="spinner-dots" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                <span>Searching local index</span>
-              </span>
-            ) : null}
-            {lookupLoading ? (
-              <span className="loading-chip tag-chip">
-                <span className="spinner-dots" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                <span>Looking up online</span>
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
-
-      {searchLoading || lookupLoading ? (
-        <div className="relative h-1 w-full bg-white/5 rounded-full overflow-hidden mt-5 mb-3">
-          <div className="absolute top-0 bottom-0 bg-[linear-gradient(90deg,var(--app-accent),#7e8364)] rounded-full animate-progress-slide" />
-        </div>
-      ) : null}
-
-      {visibleResults.length > 0 ? (
-        <>
-          <section className="page-grid page-grid-3">
-            {visibleResults.map((animal) => (
-              <AnimalCard key={animal.id} animal={animal} />
-            ))}
-          </section>
-
-          {totalIndexedCount > PAGE_SIZE && (
-            <section className="page-card rounded-[1.5rem] p-4 mt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-sm text-app-muted">
-                Showing{" "}
-                <span className="font-semibold text-white">{(page - 1) * PAGE_SIZE + 1}</span>–
-                <span className="font-semibold text-white">
-                  {Math.min(page * PAGE_SIZE, totalIndexedCount)}
-                </span>{" "}
-                of{" "}
-                <span className="font-semibold text-app-accent">
-                  {totalIndexedCount.toLocaleString()}
-                </span>{" "}
-                species
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page === 1}
-                  onClick={() => {
-                    setPage((p) => Math.max(1, p - 1));
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="ghost-button px-3.5 py-1.5 text-xs disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                >
-                  ← Previous
-                </button>
-
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
-                    let pageNum = i + 1;
-                    if (totalPages > 7) {
-                      if (page > 4 && page < totalPages - 3) {
-                        pageNum = page - 3 + i;
-                      } else if (page >= totalPages - 3) {
-                        pageNum = totalPages - 6 + i;
-                      }
-                    }
-                    return (
-                      <button
-                        key={pageNum}
-                        type="button"
-                        onClick={() => {
-                          setPage(pageNum);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                        className={[
-                          "h-8 w-8 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center",
-                          page === pageNum
-                            ? "bg-app-accent text-white font-bold shadow-md"
-                            : "hover:bg-white/10 text-app-muted hover:text-white",
-                        ].join(" ")}
-                      >
-                        {pageNum}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => {
-                    setPage((p) => Math.min(totalPages, p + 1));
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="ghost-button px-3.5 py-1.5 text-xs disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                >
-                  Next →
-                </button>
-              </div>
-            </section>
-          )}
-
-          <div className="flex justify-center mt-6">
-            <button type="button" onClick={handleCopyResults} className="ghost-button">
-              <CopyIcon className="h-5 w-5 text-app-accent" />
-              <span>Copy Page Results</span>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset
             </button>
           </div>
-        </>
-      ) : (
-        <section className="flex items-start gap-4 rounded-[1.25rem] border border-white/8 bg-black/15 px-5 py-5 text-app-muted">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-app-text">
-              {effectiveQuery ? `No local matches for "${effectiveQuery}"` : "No species match these filters"}
-            </p>
-            <p className="text-sm leading-6 text-app-muted">
-              {lookupLoading
-                ? "Looking up online now..."
-                : typingAhead
-                  ? "Updating local results..."
-                  : effectiveQuery
-                    ? "Click Lookup Online to query GBIF/iNaturalist and save matches to your local database."
-                    : "Try clearing one or more filters."}
-            </p>
-            {effectiveQuery ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="tag-chip interactive-chip cursor-pointer"
-                  onClick={runLookup}
-                  disabled={lookupLoading}
-                >
-                  {lookupLoading ? "Looking up..." : "Lookup Online"}
-                </button>
-                <button
-                  type="button"
-                  className="tag-chip interactive-chip cursor-pointer"
-                  onClick={clearFilters}
-                >
-                  Clear search
-                </button>
+
+          {/* Realms & Taxonomy */}
+          <div className="mt-4">
+            <p className="text-xs font-bold text-[var(--ink-primary)] mb-2">Taxonomy & Realm</p>
+            <div className="grid gap-1">
+              {REALM_TABS.map((tab) => {
+                const active = filters.realm === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => switchRealm(tab.id)}
+                    className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition cursor-pointer ${
+                      active
+                        ? "bg-[var(--accent-eucalyptus-soft)] font-bold text-[var(--ink-primary)] border-l-2 border-[var(--accent-primary)]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {filters.realm === "Animals" && (
+              <div className="mt-2.5 ml-2 border-l border-[var(--border-hairline)] pl-2.5 grid gap-0.5">
+                {ANIMAL_CLASSES.map((cls) => {
+                  const active = filters.className === cls;
+                  return (
+                    <button
+                      key={cls}
+                      type="button"
+                      onClick={() => updateParam("class", active ? "" : cls)}
+                      className={`rounded px-2 py-1 text-left text-[0.74rem] transition cursor-pointer ${
+                        active
+                          ? "bg-[var(--accent-primary)] text-white font-semibold"
+                          : "text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {cls}
+                    </button>
+                  );
+                })}
               </div>
-            ) : null}
+            )}
           </div>
-        </section>
-      )}
+
+          {/* Conservation Status (IUCN) */}
+          <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
+            <p className="text-xs font-bold text-[var(--ink-primary)] mb-2">
+              Conservation status (IUCN)
+            </p>
+            <div className="grid gap-1">
+              {IUCN_TIERS.map((tier) => {
+                const active = filters.conservationStatus === tier.label;
+                return (
+                  <button
+                    key={tier.code}
+                    type="button"
+                    onClick={() => updateParam("status", active ? "" : tier.label)}
+                    className={`flex items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition cursor-pointer ${
+                      active
+                        ? "bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-5 w-6 shrink-0 items-center justify-center rounded text-[0.62rem] font-extrabold ${
+                        tier.code === "CR" || tier.code === "EN"
+                          ? "bg-[#CB5A42] text-white"
+                          : tier.code === "VU" || tier.code === "NT"
+                            ? "bg-[#C0A574] text-[#18211F]"
+                            : tier.code === "LC"
+                              ? "bg-[#4A664D] text-white"
+                              : "bg-[var(--ink-primary)] text-[var(--bg-canvas)]"
+                      }`}
+                    >
+                      {tier.code}
+                    </span>
+                    <span className="truncate">{tier.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Geographic Region */}
+          <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
+            <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+              Geographic range
+            </label>
+            <select
+              value={filters.continent}
+              onChange={(e) => updateParam("continent", e.target.value)}
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="">All regions</option>
+              {continents.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Habitat */}
+          <div className="mt-4">
+            <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+              Habitat
+            </label>
+            <select
+              value={filters.habitat}
+              onChange={(e) => updateParam("habitat", e.target.value)}
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="">All habitats</option>
+              {HABITAT_OPTIONS.map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Diet & Activity */}
+          <div className="mt-4 grid grid-cols-1 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">Diet</label>
+              <select
+                value={filters.diet}
+                onChange={(e) => updateParam("diet", e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+              >
+                <option value="">All diets</option>
+                {DIET_OPTIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+                Activity pattern
+              </label>
+              <select
+                value={filters.activityPattern}
+                onChange={(e) => updateParam("activity", e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+              >
+                <option value="">All patterns</option>
+                {activityPatterns.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </aside>
+
+        {/* ── CENTER PANE: SEARCH BAR + SPECIMEN GRID / LIST ─────────────────── */}
+        <div className="flex flex-col gap-4 min-w-0">
+          {/* Search + Sort + Grid/List Controls */}
+          <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+            <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
+              <div className="flex-1 min-w-0">
+                <SearchBar
+                  value={queryDraft}
+                  onChange={setQueryDraft}
+                  onLookup={() => void handleOnlineLookup()}
+                  lookupLabel="Lookup Online"
+                  lookupDisabled={!queryDraft.trim() || lookupLoading}
+                  busy={lookupLoading}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  aria-label="Sort results"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
+                  className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-medium"
+                >
+                  <option value="relevance">Sort: Relevance</option>
+                  <option value="name-asc">Sort: Name (A–Z)</option>
+                  <option value="class">Sort: Class</option>
+                </select>
+
+                <div className="inline-flex rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewLayout("grid")}
+                    aria-label="Specimen grid view"
+                    className={`flex h-8 w-8 items-center justify-center rounded-md transition cursor-pointer ${
+                      viewLayout === "grid"
+                        ? "bg-[var(--accent-primary)] text-white"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewLayout("list")}
+                    aria-label="Compact list view"
+                    className={`flex h-8 w-8 items-center justify-center rounded-md transition cursor-pointer ${
+                      viewLayout === "list"
+                        ? "bg-[var(--accent-primary)] text-white"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    <List className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Active Result Count & Filter Chips */}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
+              <span className="font-semibold text-[var(--ink-primary)] tabular-nums">
+                {searchLoading ? "Searching..." : `${totalIndexedCount.toLocaleString()} results`}
+              </span>
+              <span>· Realm: {filters.realm}</span>
+              {activeFilterChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => updateParam(chip.key, "")}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-muted)] px-2.5 py-0.5 text-[0.72rem] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-primary)] transition cursor-pointer"
+                >
+                  {chip.label}
+                  <X className="h-3 w-3" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Results Grid or List */}
+          {visibleResults.length === 0 && !searchLoading ? (
+            <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-10 text-center">
+              <Search className="mx-auto h-8 w-8 text-[var(--ink-muted)]" />
+              <p className="mt-3 text-base font-bold text-[var(--ink-primary)]">
+                No matching records in local catalogue
+              </p>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                Try clearing a filter or use &ldquo;Lookup Online&rdquo; to query GBIF and iNaturalist.
+              </p>
+              <div className="mt-4 flex justify-center gap-2">
+                <button type="button" onClick={resetAllFilters} className="ghost-button text-xs">
+                  Reset all filters
+                </button>
+                {queryDraft.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOnlineLookup()}
+                    className="primary-button text-xs"
+                  >
+                    Lookup &ldquo;{queryDraft.trim()}&rdquo; Online
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : viewLayout === "grid" ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+              {visibleResults.map((animal) => (
+                <AnimalCard
+                  key={animal.id}
+                  animal={animal}
+                  compact
+                  selected={selectedAnimal?.id === animal.id}
+                  onSelect={(item) => setSelectedId(item.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)]">
+              {visibleResults.map((animal) => {
+                const isSelected = selectedAnimal?.id === animal.id;
+                return (
+                  <div
+                    key={animal.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedId(animal.id)}
+                    onDoubleClick={() => navigate(`/species/${animal.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") setSelectedId(animal.id);
+                    }}
+                    className={`flex items-center gap-3.5 px-3.5 py-2.5 transition cursor-pointer ${
+                      isSelected
+                        ? "bg-[var(--accent-primary-soft)]"
+                        : "hover:bg-[var(--bg-surface-muted)]"
+                    }`}
+                  >
+                    <div className="h-12 w-14 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-surface-muted)]">
+                      <SpeciesImage
+                        animal={animal}
+                        className="h-full w-full"
+                        fitClassName="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[var(--ink-primary)]">
+                        {displayName(animal)}
+                      </p>
+                      <p className="truncate text-xs scientific-name text-[var(--ink-muted)]">
+                        {animal.scientificName}
+                      </p>
+                    </div>
+                    <div className="hidden sm:block text-right text-xs text-[var(--ink-secondary)]">
+                      <p className="font-medium">{animal.classification.className || "—"}</p>
+                      <p className="text-[0.7rem] text-[var(--ink-muted)]">
+                        {animal.classification.family || "—"}
+                      </p>
+                    </div>
+                    <Link
+                      to={`/species/${animal.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="ghost-button !min-h-8 !px-3 text-xs shrink-0"
+                    >
+                      Profile
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="ghost-button !min-h-8 !px-3 text-xs"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Previous
+              </button>
+              <span className="font-semibold text-[var(--ink-secondary)] tabular-nums">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="ghost-button !min-h-8 !px-3 text-xs"
+              >
+                Next <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ── RIGHT PANE: SPECIMEN QUICK INSPECTOR (Desktop XL+) ──────────────── */}
+        {selectedAnimal && (
+          <aside className="hidden xl:flex flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sticky top-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="eyebrow-label">Species Inspector</span>
+                <h2 className="mt-1 text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[var(--ink-primary)]">
+                  {displayName(selectedAnimal)}
+                </h2>
+                <p className="mt-0.5 text-sm scientific-name text-[var(--ink-muted)]">
+                  {selectedAnimal.scientificName}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 aspect-[16/10] w-full overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
+              <SpeciesImage
+                animal={selectedAnimal}
+                className="h-full w-full"
+                fitClassName="h-full w-full object-cover"
+              />
+            </div>
+
+            {/* Taxonomy Breadcrumb */}
+            <p className="mt-3 text-[0.72rem] leading-relaxed text-[var(--accent-primary)] font-medium">
+              {[
+                selectedAnimal.classification.kingdom,
+                selectedAnimal.classification.phylum,
+                selectedAnimal.classification.className,
+                selectedAnimal.classification.order,
+                selectedAnimal.classification.family,
+              ]
+                .filter((x) => x && x !== "Unknown")
+                .join(" › ")}
+            </p>
+
+            {/* Structured Field Atlas Ledger */}
+            <dl className="mt-3 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] text-xs">
+              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
+                <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
+                  Conservation
+                </dt>
+                <dd className="font-semibold text-[var(--ink-primary)]">
+                  {selectedAnimal.conservationStatus || "Unknown"}
+                </dd>
+              </div>
+              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
+                <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
+                  Habitat
+                </dt>
+                <dd className="text-[var(--ink-secondary)]">
+                  {selectedAnimal.habitat.length > 0 ? selectedAnimal.habitat.join(", ") : "Unknown"}
+                </dd>
+              </div>
+              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
+                <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
+                  Diet
+                </dt>
+                <dd className="text-[var(--ink-secondary)]">{selectedAnimal.diet || "Unknown"}</dd>
+              </div>
+              {selectedAnimal.continents.length > 0 && (
+                <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
+                  <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
+                    Range
+                  </dt>
+                  <dd className="text-[var(--ink-secondary)]">
+                    {selectedAnimal.continents.join(", ")}
+                  </dd>
+                </div>
+              )}
+              {selectedAnimal.geologicalEra && (
+                <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
+                  <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
+                    Geological Era
+                  </dt>
+                  <dd className="font-semibold text-[var(--accent-primary)]">
+                    {selectedAnimal.geologicalEra}
+                  </dd>
+                </div>
+              )}
+              {selectedAnimal.depthZone && (
+                <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
+                  <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
+                    Depth Zone
+                  </dt>
+                  <dd className="text-[var(--ink-secondary)]">{selectedAnimal.depthZone}</dd>
+                </div>
+              )}
+            </dl>
+
+            {selectedAnimal.shortDescription &&
+              !selectedAnimal.shortDescription.toLowerCase().includes("pending") && (
+                <p className="mt-3 text-xs leading-relaxed text-[var(--ink-secondary)] line-clamp-4">
+                  {selectedAnimal.shortDescription}
+                </p>
+              )}
+
+            {/* Primary Actions */}
+            <div className="mt-4 flex items-center gap-2">
+              <Link
+                to={`/species/${selectedAnimal.id}`}
+                className="primary-button !rounded-lg flex-1 text-xs"
+              >
+                View profile <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleBookmark(selectedAnimal.id);
+                  toastService.success(
+                    bookmarks.has(selectedAnimal.id)
+                      ? "Removed from bookmarks"
+                      : "Saved to bookmarks",
+                  );
+                }}
+                aria-label="Toggle bookmark"
+                title="Bookmark species"
+                className="ghost-button !rounded-lg !px-2.5"
+              >
+                <Bookmark
+                  className={`h-4 w-4 ${
+                    bookmarks.has(selectedAnimal.id)
+                      ? "fill-current text-[var(--accent-primary)]"
+                      : ""
+                  }`}
+                />
+              </button>
+              <Link
+                to={`/compare?left=${encodeURIComponent(selectedAnimal.id)}`}
+                aria-label="Compare species"
+                title="Compare species"
+                className="ghost-button !rounded-lg !px-2.5"
+              >
+                <GitCompare className="h-4 w-4" />
+              </Link>
+            </div>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
