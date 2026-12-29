@@ -25,9 +25,9 @@ const NORMAL_URL = "/asset-pack/planet/earth_normal_nasa.webp?v=pbr3";
 const SPECULAR_URL = "/asset-pack/planet/earth_specular_nasa.webp?v=pbr3";
 const STATIC_FALLBACK_URL = "/asset-pack/planet/earth_globe.webp?v=nasa";
 
-const VERTEX_SHADER_SRC = `
-attribute vec2 a_pos;
-varying vec2 v_uv;
+const VERTEX_SHADER_SRC = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
 void main() {
   v_uv = a_pos;
   gl_Position = vec4(a_pos, 0.0, 1.0);
@@ -42,10 +42,11 @@ void main() {
  * - Real NASA coastline ocean specular mask for crisp orbital sun-glint
  * - Restrained physical Rayleigh atmospheric limb & crisp anti-aliased alpha silhouette
  */
-const FRAGMENT_SHADER_SRC = `
+const FRAGMENT_SHADER_SRC = `#version 300 es
 precision highp float;
 
-varying vec2 v_uv;
+in vec2 v_uv;
+out vec4 fragColor;
 uniform sampler2D u_albedo;
 uniform sampler2D u_clouds;
 uniform sampler2D u_normal;
@@ -58,6 +59,7 @@ uniform vec3 u_focusDir;
 uniform vec3 u_accentColor;
 
 const float PI = 3.14159265359;
+const float MAX_LON_STEP = 1.0 / 64.0;
 
 mat3 rotY(float a) {
   float c = cos(a), s = sin(a);
@@ -75,15 +77,6 @@ void main() {
   float r2 = dot(p, p);
   float dist = sqrt(r2);
 
-  // Delicate, realistic thin Rayleigh atmospheric scattering outside the horizon
-  if (dist >= R) {
-    float halo = exp(-(dist - R) * 42.0) * 0.24;
-    if (halo < 0.004) discard;
-    vec3 skyHalo = vec3(0.56, 0.77, 0.94);
-    gl_FragColor = vec4(skyHalo * halo, halo);
-    return;
-  }
-
   // Camera-space unit sphere normal
   float z = sqrt(max(0.0, R * R - r2));
   vec3 nCam = normalize(vec3(p.x, p.y, z));
@@ -98,10 +91,30 @@ void main() {
   float lat = asin(clamp(nWorld.y, -1.0, 1.0));
   vec2 texUv = vec2(0.5 + lon / (2.0 * PI), 0.5 - lat / PI);
 
+  // Longitude jumps from 1 to 0 at the date line. Left alone, that jump makes the GPU pick the
+  // blurriest mip there and draws a dotted seam, so remove the whole turn from the gradients.
+  // They are taken before the halo branch because derivatives are undefined after it.
+  vec2 uvDx = dFdx(texUv);
+  vec2 uvDy = dFdy(texUv);
+  uvDx.x -= round(uvDx.x);
+  uvDy.x -= round(uvDy.x);
+  // Every longitude meets at the poles, so cap the step or the pole samples half the planet.
+  uvDx.x = clamp(uvDx.x, -MAX_LON_STEP, MAX_LON_STEP);
+  uvDy.x = clamp(uvDy.x, -MAX_LON_STEP, MAX_LON_STEP);
+
+  // Delicate, realistic thin Rayleigh atmospheric scattering outside the horizon
+  if (dist >= R) {
+    float halo = exp(-(dist - R) * 42.0) * 0.24;
+    if (halo < 0.004) discard;
+    vec3 skyHalo = vec3(0.56, 0.77, 0.94);
+    fragColor = vec4(skyHalo * halo, halo);
+    return;
+  }
+
   // Sample all 4 NASA PBR maps
-  vec3 albedo = texture2D(u_albedo, texUv).rgb;
-  float oceanMask = texture2D(u_specular, texUv).r;
-  vec3 normalSample = texture2D(u_normal, texUv).rgb * 2.0 - 1.0;
+  vec3 albedo = textureGrad(u_albedo, texUv, uvDx, uvDy).rgb;
+  float oceanMask = textureGrad(u_specular, texUv, uvDx, uvDy).r;
+  vec3 normalSample = textureGrad(u_normal, texUv, uvDx, uvDy).rgb * 2.0 - 1.0;
 
   // Slightly enrich authentic satellite ocean & vegetation tones (filmic, zero neon!)
   albedo = mix(
@@ -122,8 +135,8 @@ void main() {
   // Real NASA global cloud map slowly drifting eastward + cloud drop-shadow offset
   vec2 cloudUv = vec2(fract(texUv.x - u_time * 0.0022), texUv.y);
   vec2 shadowUv = vec2(fract(cloudUv.x + 0.0032), clamp(cloudUv.y + 0.0025, 0.001, 0.999));
-  float cloudAlpha = clamp(texture2D(u_clouds, cloudUv).r * 1.15, 0.0, 0.95);
-  float cloudShadow = clamp(texture2D(u_clouds, shadowUv).r * 0.42, 0.0, 0.42);
+  float cloudAlpha = clamp(textureGrad(u_clouds, cloudUv, uvDx, uvDy).r * 1.15, 0.0, 0.95);
+  float cloudShadow = clamp(textureGrad(u_clouds, shadowUv, uvDx, uvDy).r * 0.42, 0.0, 0.42);
 
   // Natural orbital key sunlight (upper-left front) + gentle ambient earthshine
   vec3 lightDir = normalize(vec3(-0.52, 0.38, 0.76));
@@ -165,7 +178,7 @@ void main() {
 
   // Crisp anti-aliased horizon edge
   float edgeAlpha = smoothstep(R, R - 0.006, dist);
-  gl_FragColor = vec4(color * edgeAlpha, edgeAlpha);
+  fragColor = vec4(color * edgeAlpha, edgeAlpha);
 }
 `;
 
@@ -260,7 +273,7 @@ export function PlanetaryEarthGlobe({
     );
     io.observe(container);
 
-    const gl = canvas.getContext("webgl", {
+    const gl = canvas.getContext("webgl2", {
       alpha: true,
       antialias: true,
       premultipliedAlpha: true,
