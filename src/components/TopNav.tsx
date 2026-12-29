@@ -94,13 +94,13 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
   return (
     <header
       data-tauri-drag-region
-      className="z-50 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)]/95 pl-4 pr-0 text-[var(--ink-primary)] backdrop-blur-md select-none"
+      className="z-50 flex h-13 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)]/95 pl-2.5 sm:pl-4 pr-0 text-[var(--ink-primary)] backdrop-blur-md select-none"
     >
       {/* Left: Editorial Branch-Cell Emblem + BIBLOS ZOES Serif Wordmark + History + Nav */}
-      <div className="flex min-w-0 flex-1 items-center gap-3 lg:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:gap-4">
         <Link
           to="/"
-          className="flex shrink-0 items-center gap-2.5 pr-3 border-r border-[var(--border-hairline)] group"
+          className="flex shrink-0 items-center gap-2 sm:gap-2.5 pr-2 sm:pr-3 border-r border-[var(--border-hairline)] group"
           title="Biblos Zoes — Discover"
         >
           {brandImgFailed ? (
@@ -114,7 +114,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
               className="h-7 w-7 object-contain transition-transform duration-200 group-hover:scale-105"
             />
           )}
-          <span className="font-display text-[1.15rem] font-semibold tracking-[0.14em] uppercase text-[var(--ink-primary)]">
+          <span className="hidden sm:inline font-display text-[1.05rem] lg:text-[1.15rem] font-semibold tracking-[0.14em] uppercase text-[var(--ink-primary)]">
             Biblos Zoes
           </span>
         </Link>
@@ -144,7 +144,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
         {/* Clean Editorial Navigation Tabs with Understated Bottom Rule */}
         <nav
           aria-label="Primary navigation"
-          className="flex min-w-0 flex-1 items-center gap-1 lg:gap-2 overflow-x-auto"
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1 lg:gap-2 overflow-x-auto"
         >
           {NAV_ITEMS.map((item) => (
             <NavLink
@@ -172,11 +172,11 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
           type="button"
           onClick={onOpenGlobalSearch}
           aria-label="Global search (Ctrl+K)"
-          className="flex h-8 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer w-36 md:w-44 xl:w-56"
+          className="flex h-8 w-8 sm:w-36 md:w-44 xl:w-56 items-center justify-center sm:justify-start gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-0 sm:px-3 text-xs text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer"
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
-          <span className="truncate flex-1 text-left scientific-name text-[0.82rem]">Search life...</span>
-          <kbd className="hidden sm:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[0.62rem] font-semibold text-[var(--ink-muted)] shrink-0">
+          <span className="hidden sm:inline truncate flex-1 text-left scientific-name text-[0.82rem]">Search life...</span>
+          <kbd className="hidden md:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[0.62rem] font-semibold text-[var(--ink-muted)] shrink-0">
             Ctrl K
           </kbd>
         </button>

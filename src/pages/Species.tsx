@@ -133,6 +133,7 @@ export default function Species() {
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
   const [sortMode, setSortMode] = useState<"relevance" | "name-asc" | "class">("relevance");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const requestSeqRef = useRef(0);
 
   useEffect(() => {
@@ -363,10 +364,34 @@ export default function Species() {
         }
       />
 
+      {/* Mobile / Narrow Filter Toggle */}
+      <div className="flex items-center justify-between gap-2 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileFiltersOpen((v) => !v)}
+          className="ghost-button !rounded-lg !min-h-9 !px-3.5 text-xs font-semibold"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <span>{mobileFiltersOpen ? "Hide Filters" : "Filters & Realms"}</span>
+          {activeFilterChips.length > 0 && (
+            <span className="ml-1 rounded-full bg-[var(--accent-primary)] px-1.5 py-0.5 text-[0.62rem] font-bold text-white">
+              {activeFilterChips.length}
+            </span>
+          )}
+        </button>
+        <span className="text-xs font-medium text-[var(--ink-muted)]">
+          {totalIndexedCount.toLocaleString()} results · {filters.realm}
+        </span>
+      </div>
+
       {/* 3-PANE DESKTOP CATALOGUE LAYOUT */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)_19.5rem] items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)_19.5rem] 2xl:grid-cols-[16rem_minmax(0,1fr)_21rem] items-start">
         {/* ── LEFT PANE: COMPACT FILTER RAIL ──────────────────────────────────── */}
-        <aside className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:sticky lg:top-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
+        <aside
+          className={`${
+            mobileFiltersOpen ? "block" : "hidden"
+          } lg:block rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto`}
+        >
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
             <span className="inline-flex items-center gap-1.5 text-[0.7rem] font-extrabold uppercase tracking-[0.16em] text-[var(--ink-primary)]">
               <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />

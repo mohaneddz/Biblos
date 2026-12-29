@@ -390,14 +390,14 @@ export default function SpeciesDetail() {
       </div>
 
       {/* ── FLAGSHIP EDITORIAL PLATE HERO (matches 03_Species_Profile.png) ──────── */}
-      <section className="relative z-10 grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] items-stretch rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-panel)]">
-        {/* Left: Immersive Specimen Photograph */}
-        <div className="relative min-h-[19rem] lg:min-h-[25rem] bg-[var(--bg-dark-exhibit)]">
+      <section className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.12fr_1fr] items-stretch rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-panel)]">
+        {/* Left: Consistent-Height Specimen Photograph */}
+        <div className="relative h-[16rem] sm:h-[21rem] lg:h-[26rem] overflow-hidden bg-[var(--bg-dark-exhibit)]">
           <SpeciesImage
             animal={animal}
             allowLiveFetch
             className="h-full w-full"
-            fitClassName="h-full w-full object-cover"
+            fitClassName="h-full w-full object-cover object-center"
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#101814]/80 to-transparent" />
           <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2 text-[0.7rem] text-[#E6E3D6]/90">
