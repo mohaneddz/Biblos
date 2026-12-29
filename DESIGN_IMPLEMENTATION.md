@@ -44,19 +44,29 @@
 ## 3. Phased Execution Checklist
 
 - [x] **Phase 1 — Audit & Checkpoint:** Full inventory, `checkpoint/pre-redesign` git tag, `DESIGN_IMPLEMENTATION.md`.
-- [ ] **Phase 2 — Identity, Tokens, Fonts & Unified Shell:** CSS token system (`light` + `dark`), Manrope + Source Serif 4 typography, new branching-cell `BiblosEmblem` vector logo + app favicon, unified `TopNav` desktop bar with native Tauri window controls, Back/Forward, theme toggle, and global `Ctrl+K` Command Palette (`GlobalSearchModal`).
-- [ ] **Phase 3 — Curated Asset Pilot & Manifest:** Generate 8 non-evidentiary editorial/botanical ornaments, inspect quality, record in `src/data/assetManifest.ts` and `docs/ASSET_GENERATION_LOG.md`.
-- [ ] **Phase 4 — Core Editorial Pages:**
-  - `Home.tsx` (Discover): Living Systems asymmetric editorial hero with global search, rotating real DB featured species (deterministic daily + next/shuffle), illustrated browse-by-realm taxonomy ribbon (Animals, Plants, Fungi, Prehistoric, Deep Sea, Microcosmos), living specimen showcase, real recent/saved activity, curated habitats strip, and Tree of Life / Deep Time entry points.
-  - `Species.tsx` (Species Catalogue): 3-pane desktop layout — compact left filter rail (Taxonomy tree + IUCN status + Continent + Habitat), dense specimen grid/list toggle in center, and live right Quick Inspector panel with mini range map & "View profile" CTA; preserves all URL params, pagination, and online lookup.
-  - `SpeciesDetail.tsx` (Species Profile): Flagship editorial plate header (scientific italic binomial, taxonomy breadcrumb, Bookmark/Compare/Collection actions, structured facts), clean tabbed sections (`Overview`, `Characteristics & Measurements`, `Distribution & Habitat`, `Gallery & Media`, `Evolution & Relatives`), real `geologicalEra` / `depthZone` badges, and clean citation block (no developer-facing hydration banners).
-- [ ] **Phase 5 — Explorers & Systems:**
-  - `TreeOfLife.tsx` & `InteractiveTreeCanvas.tsx`: Full Living Systems / Nocturnal Museum dual-theme canvas with left control rail (View mode: Cladogram / Radial / Taxonomic List, Display toggles including specimen thumbnails & ranks, Clade filter, live interactive **Overview Minimap**), explicit distinction between taxonomic hierarchy & phylogeny, and clean right Selected Clade Inspector.
-  - `Explorer.tsx`: Unified 3-mode explorer (`Geography` interactive map + species rail + bottom detail drawer; `Traits` filter explorer; `Deep Time` scrollable ICS geological timeline backed by real SQLite `geological_era` extinct taxa!).
-  - `Ecosystems.tsx` & `EcosystemDetail.tsx`: Editorial Habitats hero showcase, fixed biome category filters, structured habitat overview + notable real species + related habitats strip.
-- [ ] **Phase 6 — Lab, Journal & Companion:**
-  - `Compare.tsx`: Comparative Biology Laboratory with species selectors, swap, side-by-side editorial trait table, verified-only common-scale silhouette comparison (honest "Unknown" handling), shared taxonomy ancestry tree, and AI Naturalist comparison summary.
-  - `Collection.tsx`: Field Journal with real discovery progress bar, left collections/folders rail, central specimen cabinet grid/list, and right specimen field notes inspector (persisted in `localStorage` under `biblos.notes.<id>` while preserving all existing favorites/bookmarks/folders/hidden/recent data).
-  - `AiNaturalist.tsx` & `AiNaturalistPanel.tsx`: Editorial 3-column Naturalist workspace (dark/ink history rail, clean paper/nocturnal reading canvas with cited sources & follow-up chips, right Current Species context card).
-  - `Settings.tsx` & `LifeClass.tsx` & `TraitDetail.tsx`: Harmonized with the new Living Systems / Nocturnal Museum tokens and typography.
-- [ ] **Phase 7 — Verification & Documentation:** Build (`tsc && vite build`), live visual verification in both Light and Dark themes across all screens, responsive checks (`1280×720` and wide), keyboard shortcut verification (`Ctrl+K`), README & `Biblos.md` updates, atomic commits.
+- [x] **Phase 2 — Identity, Tokens, Fonts & Unified Shell:** CSS token system (`light` + `dark`), Manrope + Source Serif 4 typography, new branching-cell `BiblosEmblem` vector logo + app favicon, unified `TopNav` desktop bar with native Tauri window controls, Back/Forward, theme toggle, and global `Ctrl+K` Command Palette (`GlobalSearchModal`).
+- [x] **Phase 3 — Replaceable Asset System & Manifest:** Versioned `src/data/assetManifest.ts`, slot-based `src/services/assetPackLoader.ts` with drop-in external override support (`/asset-pack/manifest.json`), and `<EditorialOrnament slot="..." />` component with graceful failure fallback (zero hardcoded decorative file paths in pages).
+- [x] **Phase 4 — Core Editorial Pages:** `Home.tsx` (Discover), 3-pane `Species.tsx` (Species Catalogue + live Inspector), and flagship tabbed `SpeciesDetail.tsx` (Species Profile + real `geologicalEra`/`depthZone`).
+- [x] **Phase 5 — Explorers & Systems:** Dual-theme `TreeOfLife.tsx` & `InteractiveTreeCanvas.tsx` (Cladogram, Radial Canopy, Taxonomic Outline, specimen thumbnails, live Overview Minimap), 3-mode `Explorer.tsx` (Geography + Traits + ICS Deep Time backed by SQLite prehistoric records), and spotlight `Ecosystems.tsx` (Habitats) with corrected biome category IDs.
+- [x] **Phase 6 — Lab, Journal & Companion:** `Compare.tsx` + `CompareTable.tsx` (Comparative Biology Lab with verified relative scale & shared taxonomy fork), `Collection.tsx` (3-pane Field Journal with persisted per-species field notes), `AiNaturalist.tsx`, and `Settings.tsx` (with Living Systems / Nocturnal Museum appearance switcher).
+- [x] **Phase 7 — Verification & Documentation:** `tsc && vite build` clean, live Light/Dark browser verification, and project docs synced.
+
+---
+
+## 4. Integrating `Biblos_Zoes_Asset_Pack.zip`
+
+No page code edits are required when the external asset pack is ready:
+1. Extract `Biblos_Zoes_Asset_Pack.zip` into `public/asset-pack/`.
+2. Add `public/asset-pack/manifest.json` mapping any subset of the 9 semantic slots (`discover-taxonomy-margin`, `discover-featured-corner`, `discover-habitats-margin`, `catalogue-header-corner`, `profile-context-margin`, `compare-header-margin`, `collection-journal-margin`, `deeptime-mural`, `deeptime-fossil-corner`) to relative file paths:
+```json
+{
+  "version": "1.0.0",
+  "baseUrl": "/asset-pack/",
+  "slots": {
+    "discover-taxonomy-margin": { "filepath": "botanical/leaf-skeleton.webp" },
+    "compare-header-margin": { "filepath": "botanical/branch-corner.webp" },
+    "deeptime-mural": { "filepath": "scenes/late-jurassic.webp", "altText": "Artistic Late Jurassic reconstruction" }
+  }
+}
+```
+3. `loadExternalAssetPack()` loads `/asset-pack/manifest.json` automatically at runtime and notifies every `<EditorialOrnament />` instance; missing or invalid files fall back cleanly without errors.

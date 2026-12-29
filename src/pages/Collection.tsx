@@ -14,7 +14,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
-import { EditorialOrnament } from "../components/EditorialOrnament";
 import { FolderIconDisplay } from "../components/FolderIconDisplay";
 import { FolderModal } from "../components/FolderModal";
 import { SpeciesImage } from "../components/SpeciesImage";
@@ -207,10 +206,6 @@ export default function Collection() {
     <div className="page-frame relative">
       {/* Top Field Journal Discovery Strip (matches 08_Collection.png) */}
       <section className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-4">
-        <EditorialOrnament
-          slot="collection-journal-margin"
-          className="hidden xl:block absolute right-2 -top-4 w-28 opacity-30"
-        />
         <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <span className="eyebrow-label">Personal Archive</span>

@@ -92,19 +92,19 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
       className="z-50 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[var(--bg-topbar)] pl-3 pr-0 text-[#F2F0E6] select-none"
     >
       {/* Left: Brand Emblem + Back/Forward + Single Primary Nav */}
-      <div className="flex min-w-0 items-center gap-2 lg:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
         <Link
           to="/"
-          className="flex shrink-0 items-center gap-2.5 pr-2 border-r border-white/12 group"
+          className="flex shrink-0 items-center gap-2 pr-2.5 border-r border-white/12 group"
           title="Biblos Zoes — Discover"
         >
           <BiblosEmblem className="h-7 w-7 text-[#F2F0E6] transition-transform duration-200 group-hover:scale-105" />
           <div className="flex flex-col leading-none">
-            <span className="text-[0.98rem] font-extrabold tracking-[-0.02em] text-[#F2F0E6]">
+            <span className="text-[0.95rem] font-extrabold tracking-[-0.02em] text-[#F2F0E6]">
               Biblos Zoes
             </span>
             <span className="hidden xl:block mt-0.5 text-[0.55rem] font-semibold uppercase tracking-[0.2em] text-[#A5B8A2]">
-              Living Systems
+              {theme === "dark" ? "Nocturnal Museum" : "Living Systems"}
             </span>
           </div>
         </Link>
@@ -162,11 +162,11 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
           type="button"
           onClick={onOpenGlobalSearch}
           aria-label="Global search (Ctrl+K)"
-          className="flex h-8 items-center gap-2 rounded-md border border-white/14 bg-white/[0.06] px-2.5 text-xs text-[#C7CBC2] hover:border-white/28 hover:bg-white/[0.11] hover:text-white transition cursor-pointer w-36 md:w-48 xl:w-56"
+          className="flex h-8 items-center gap-2 rounded-md border border-white/14 bg-white/[0.06] px-2.5 text-xs text-[#C7CBC2] hover:border-white/28 hover:bg-white/[0.11] hover:text-white transition cursor-pointer w-32 md:w-44 xl:w-60"
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-[#A5B8A2]" />
-          <span className="truncate flex-1 text-left">Search encyclopedia...</span>
-          <kbd className="hidden sm:inline-flex items-center rounded border border-white/16 bg-black/25 px-1.5 py-0.5 text-[0.65rem] font-semibold text-[#B9C2BA]">
+          <span className="truncate flex-1 text-left">Search...</span>
+          <kbd className="hidden sm:inline-flex items-center rounded border border-white/16 bg-black/25 px-1.5 py-0.5 text-[0.65rem] font-semibold text-[#B9C2BA] shrink-0">
             Ctrl K
           </kbd>
         </button>

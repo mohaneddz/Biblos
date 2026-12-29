@@ -15,7 +15,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { SpeciesImage } from "../components/SpeciesImage";
-import { EditorialOrnament } from "../components/EditorialOrnament";
 import { resolveEditorialAsset } from "../services/assetPackLoader";
 import { continents } from "../data/discovery";
 import { ecosystems } from "../data/ecosystems";
@@ -669,7 +668,7 @@ export default function Explorer() {
               </span>
             </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-1">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5">
               {GEOLOGICAL_PERIODS.map((period, idx) => {
                 const isSelected = idx === periodIndex;
                 return (
@@ -721,10 +720,6 @@ export default function Explorer() {
             </div>
 
             <aside className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between">
-              <EditorialOrnament
-                slot="deeptime-fossil-corner"
-                className="absolute -right-8 -top-6 w-36 opacity-35"
-              />
               <div className="relative z-10">
                 <span className="eyebrow-label">Stratigraphic Dossier</span>
                 <h3 className="mt-1 text-2xl font-extrabold text-[var(--ink-primary)]">

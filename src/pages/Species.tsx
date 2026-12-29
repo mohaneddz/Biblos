@@ -17,7 +17,6 @@ import { AnimalCard } from "../components/AnimalCard";
 import { SearchBar } from "../components/SearchBar";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { PageHeader } from "../components/PageHeader";
-import { EditorialOrnament } from "../components/EditorialOrnament";
 import { activityPatterns, continents } from "../data/discovery";
 import { animals } from "../data/animals";
 import {
@@ -319,12 +318,6 @@ export default function Species() {
 
   return (
     <div className="page-frame relative">
-      {/* Replaceable botanical ornament (slot-resolved from asset manifest / external pack) */}
-      <EditorialOrnament
-        slot="catalogue-header-corner"
-        className="hidden xl:block absolute right-6 top-2 w-40 opacity-35"
-      />
-
       <PageHeader
         eyebrow="ENCYCLOPEDIA"
         title="Species Catalogue"

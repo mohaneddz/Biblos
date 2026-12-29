@@ -227,7 +227,10 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                     <img
                       src={item.image}
                       alt=""
-                      className="h-9 w-9 shrink-0 rounded-lg object-cover border border-[var(--border-hairline)]"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                      className="h-9 w-9 shrink-0 rounded-lg object-cover border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]"
                     />
                   ) : (
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)] text-[var(--accent-primary)]">

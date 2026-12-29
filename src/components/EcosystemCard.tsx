@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Compass } from "lucide-react";
 import { getFeaturedEcosystemSpecies, type Ecosystem } from "../data/ecosystems";
 import { useWikipediaSummaries } from "../services/wikipedia";
@@ -13,6 +13,7 @@ const FALLBACK_IMAGES: Record<string, string> = {
 };
 
 export function EcosystemCard({ ecosystem }: { ecosystem: Ecosystem }) {
+  const navigate = useNavigate();
   const featured = getFeaturedEcosystemSpecies(ecosystem);
   const summaries = useWikipediaSummaries([ecosystem.articleTitle]);
   const image =
@@ -38,14 +39,19 @@ export function EcosystemCard({ ecosystem }: { ecosystem: Ecosystem }) {
           {ecosystem.region}
         </div>
 
-        <Link
-          to={`/explorer?continent=${encodeURIComponent(ecosystem.continents[0] ?? "Africa")}`}
-          onClick={(e) => e.stopPropagation()}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            navigate(`/explorer?continent=${encodeURIComponent(ecosystem.continents[0] ?? "Africa")}`);
+          }}
           title="Open region in Explorer"
-          className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#101814]/75 text-[#E6E3D6] backdrop-blur-sm hover:bg-[#CB5A42] hover:text-white transition"
+          aria-label={`Open ${ecosystem.title} region in Explorer`}
+          className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#101814]/75 text-[#E6E3D6] backdrop-blur-sm hover:bg-[#CB5A42] hover:text-white transition cursor-pointer"
         >
           <Compass className="h-3.5 w-3.5" />
-        </Link>
+        </button>
 
         <div className="absolute bottom-3 left-3.5 right-3.5">
           <h3 className="text-xl font-extrabold leading-tight text-white">{ecosystem.title}</h3>

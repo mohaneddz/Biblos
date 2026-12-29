@@ -500,7 +500,7 @@ export function InteractiveTreeCanvas({
                     d={edge.path}
                     fill="none"
                     stroke={isHighlighted ? palette.highlight : palette.edgeBase}
-                    strokeOpacity={isHighlighted ? 0.96 : isDimmed ? 0.2 : 0.58}
+                    strokeOpacity={isHighlighted ? 0.96 : isDimmed ? 0.36 : 0.62}
                     strokeWidth={isHighlighted ? 3 : 1.7}
                     strokeLinecap="round"
                     style={{ transition: "stroke-opacity 160ms ease, stroke-width 160ms ease" }}
@@ -547,7 +547,7 @@ export function InteractiveTreeCanvas({
                     key={item.id}
                     data-tree-node="true"
                     transform={`translate(${item.x.toFixed(1)}, ${item.y.toFixed(1)})`}
-                    opacity={isDimmed ? 0.32 : 1}
+                    opacity={isDimmed ? 0.62 : 1}
                     className="cursor-pointer"
                     style={{ transition: "opacity 160ms ease" }}
                     onMouseEnter={() => setHoveredId(item.id)}
@@ -790,10 +790,14 @@ export function InteractiveTreeCanvas({
           </div>
 
           {selectedCover?.thumbnailUrl && (
-            <div className="mt-3 aspect-[16/9] w-full overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
+            <div className="mt-3 h-36 w-full shrink-0 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
               <img
                 src={selectedCover.thumbnailUrl}
                 alt={selectedNode.label}
+                onError={(e) => {
+                  const parent = e.currentTarget.parentElement;
+                  if (parent) parent.style.display = "none";
+                }}
                 className="h-full w-full object-cover"
               />
             </div>
