@@ -21,10 +21,10 @@ Biblos is a Tauri desktop application for exploring species, ecosystems, taxonom
 
 ## Features
 
-- Explore a clean, deduplicated **20,436-species Book of Life** local SQLite + FTS5 index across **Animals** (10,891), **Plants** (5,210), **Fungi** (2,508), **Deep Sea** (829 tagged), **Prehistoric** (843 extinct), and **Microcosmos** (1,827)
+- Explore a clean, deduplicated **26,528-species Book of Life** local SQLite + FTS5 index across **Animals** (11,943), **Plants** (8,658), **Fungi** (4,100), **Deep Sea** (828 tagged), **Prehistoric** (843 extinct), and **Microcosmos** (1,827)
 - Fast local-only species search with a clean **Realm Switcher**, ranked by match tier, phonetic typo tolerance, and global popularity, with server-side filtering and pagination (online GBIF/iNaturalist lookup runs only when clicked)
-- **18,184 checked medium-size photos (89.0%)** stored per species with explicit open licenses, photographer credits, and a commercial-safe flag (preferring life photos and paleoart reconstructions; rejecting skeletons, museum specimens, diagrams, and text scans)
-- Enriched with **Wikidata Q-IDs (97.0%)**, official IUCN statuses, quantitative physical traits (weight, length, wingspan, lifespan, top speed), **Wikipedia summaries & URLs**, and prehistoric geological eras
+- **23,796 checked medium-size photos (89.7%)** stored per species with explicit open licenses, photographer credits, and a commercial-safe flag (preferring life photos and paleoart reconstructions; rejecting skeletons, museum specimens, diagrams, and text scans)
+- Enriched with **Wikidata Q-IDs (97.3%)**, official IUCN statuses, quantitative physical traits (weight, length, wingspan, lifespan, top speed), **Wikipedia summaries & URLs**, and prehistoric geological eras
 - Personal collections, bookmarks, favorites, and custom folders
 - AI Naturalist workspace (with live Groq & YouTube API key test buttons in Settings) and side-by-side species comparison
 - Reproducible Python multi-realm catalog rebuild (`scripts/rebuild_catalog.py`) and Hugging Face / Kaggle dataset exporter (`scripts/export_dataset.py`)

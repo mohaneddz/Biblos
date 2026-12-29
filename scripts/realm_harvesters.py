@@ -16,13 +16,18 @@ import urllib.parse
 # ─── UPDATE 1: THE VERDANT UPDATE (PLANTS / PLANTAE) ─────────────────────────
 # (clade_name, inat_taxon_id, pages_of_200)
 PLANT_CLADE_TARGETS = [
-    ("Magnoliopsida", 47124, 12),   # up to 2,400 dicots / flowering plants & trees
-    ("Liliopsida", 47163, 5),       # up to 1,000 monocots (orchids, palms, grasses, lilies)
+    ("Magnoliopsida", 47124, 15),   # up to 3,000 dicots / flowering plants & trees
+    ("Liliopsida", 47163, 6),       # up to 1,200 monocots (orchids, palms, grasses, lilies)
     ("Pinopsida", 136329, 2),       # up to 400 conifers (pines, redwoods, cedars)
     ("Polypodiopsida", 121943, 2),  # up to 400 ferns
     ("Bryophyta", 311249, 2),       # up to 400 mosses
-    ("Cactaceae", 47903, 2),        # up to 400 cacti & succulents
-    ("Orchidaceae", 47217, 2),      # up to 400 orchids
+    ("Cactaceae", 47903, 3),        # up to 600 cacti & succulents
+    ("Orchidaceae", 47217, 3),      # up to 600 orchids
+    ("Arecaceae", 48867, 2),        # up to 400 palms
+    ("Rosaceae", 47148, 3),         # up to 600 roses, apples, cherries, berries
+    ("Fabaceae", 47122, 4),         # up to 800 legumes, acacias, wisteria, clovers
+    ("Asteraceae", 47604, 5),       # up to 1,000 sunflowers, daisies, asters
+    ("Solanaceae", 48516, 2),       # up to 400 nightshades, peppers, tomatoes
 ]
 
 ICONIC_PLANTS: list[dict[str, object]] = [
@@ -51,15 +56,30 @@ ICONIC_PLANTS: list[dict[str, object]] = [
     {"canonical": "Theobroma cacao", "common": "Cacao Tree", "aliases": ["Cocoa Tree", "Chocolate Tree"], "habitat": "Tropical Rainforest", "continents": "South America", "pop": 0.87},
     {"canonical": "Lavandula angustifolia", "common": "English Lavender", "aliases": ["Lavender"], "habitat": "Mountains, Grassland", "continents": "Europe", "pop": 0.88},
     {"canonical": "Taraxacum officinale", "common": "Common Dandelion", "aliases": ["Dandelion"], "habitat": "Grassland, Forest", "continents": "Europe, Asia, North America", "pop": 0.92},
+    {"canonical": "Citrus sinensis", "common": "Sweet Orange", "aliases": ["Orange Tree", "Orange"], "habitat": "Forest", "continents": "Asia", "pop": 0.88},
+    {"canonical": "Camellia sinensis", "common": "Tea Plant", "aliases": ["Tea", "Green Tea"], "habitat": "Forest, Mountains", "continents": "Asia", "pop": 0.88},
 ]
 
 
 # ─── UPDATE 2: THE MYCELIUM UPDATE (FUNGI) ───────────────────────────────────
 FUNGI_CLADE_TARGETS = [
-    ("Agaricomycetes", 50814, 10),   # up to 2,000 mushrooms, boletes, brackets, chanterelles, puffballs
-    ("Lecanoromycetes", 54743, 3),   # up to 600 lichens
-    ("Pezizomycetes", 55415, 2),     # up to 400 morels, truffles, cup fungi
-    ("Sordariomycetes", 55175, 2),   # up to 400 cordyceps, dead man's fingers, crust fungi
+    ("Agaricomycetes", 50814, 12),   # up to 2,400 mushrooms, boletes, brackets, chanterelles, puffballs
+    ("Lecanoromycetes", 54743, 4),   # up to 800 lichens
+    ("Pezizomycetes", 152032, 3),    # up to 600 morels, truffles, cup fungi
+    ("Sordariomycetes", 53539, 3),   # up to 600 cordyceps, dead man's fingers, crust fungi
+]
+
+# ─── TREE-OF-LIFE GAP FILL CLADES (LOW-COUNT ANIMALIA BRANCHES) ──────────────
+TREE_GAP_ANIMAL_CLADES = [
+    ("Felidae", 41944, 1),           # all wild cats
+    ("Canidae", 42043, 1),           # all wolves, foxes, jackals, wild dogs
+    ("Sphenisciformes", 67564, 1),   # all 18 penguins
+    ("Falconiformes", 67570, 1),     # all falcons & caracaras
+    ("Testudines", 39532, 2),        # up to 400 turtles & tortoises
+    ("Caudata", 26718, 2),           # up to 400 salamanders & newts (Urodela)
+    ("Anura", 20979, 2),             # up to 400 frogs & toads
+    ("Bivalvia", 47584, 2),          # up to 400 clams, oysters, mussels, scallops
+    ("Gastropoda", 47114, 3),        # up to 600 snails, slugs, nudibranchs
 ]
 
 ICONIC_FUNGI: list[dict[str, object]] = [

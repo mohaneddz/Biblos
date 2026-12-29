@@ -247,6 +247,7 @@ export default function LifeClass() {
   const [selectedFamilyFilter, setSelectedFamilyFilter] = useState("All");
 
   const [dbSpecies, setDbSpecies] = useState<Animal[]>([]);
+  const [dbTotalCount, setDbTotalCount] = useState<number | null>(null);
   const [storageVersion, setStorageVersion] = useState(0);
 
   const node = findTreeNode(treeOfLife, id);
@@ -267,16 +268,50 @@ export default function LifeClass() {
     return () => window.removeEventListener("biblos-cache-updated", handler);
   }, []);
 
-  // Fetch up to 500 species from local SQLite database index for this node's term
+  // Query local SQLite directly with structured taxonomic filters (not FTS text!)
+  // so phylum, kingdom, order, class, and family nodes always load real species.
   useEffect(() => {
     if (!node) return;
-    const searchTerm = node.scope?.order || node.scope?.family || node.scope?.className || node.scope?.phylum || node.scope?.kingdom || node.label;
-    searchSpeciesLocal(searchTerm, 500, 0).then((res) => {
-      if (res && res.hits && res.hits.length > 0) {
-        const previewAnimals = res.hits.map(previewAnimalFromHit);
-        setDbSpecies(previewAnimals);
-      }
-    }).catch(() => {});
+    let active = true;
+    setDbSpecies([]);
+    setDbTotalCount(null);
+
+    const scope = node.scope ?? {};
+    const sqlFilters = {
+      realm: "All",
+      kingdom: scope.kingdom || undefined,
+      phylum: scope.phylum || undefined,
+      className: scope.className || undefined,
+      order: scope.order || undefined,
+      family: scope.family || undefined,
+      genus: scope.genus || undefined,
+    };
+    const hasScopeFilter = Boolean(
+      sqlFilters.kingdom ||
+      sqlFilters.phylum ||
+      sqlFilters.className ||
+      sqlFilters.order ||
+      sqlFilters.family ||
+      sqlFilters.genus,
+    );
+
+    const req = hasScopeFilter
+      ? searchSpeciesLocal("", 200, 0, sqlFilters)
+      : searchSpeciesLocal(node.label === "Life" ? "" : node.label, 200, 0, { realm: "All" });
+
+    void req
+      .then((res) => {
+        if (!active || !res) return;
+        setDbSpecies(res.hits.map(previewAnimalFromHit));
+        if (typeof res.total_count === "number") {
+          setDbTotalCount(res.total_count);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [node]);
 
   const availableAnimals = useMemo(() => {
@@ -291,6 +326,9 @@ export default function LifeClass() {
 
   const classAnimals = useMemo(() => {
     if (!node) return [];
+    if (dbSpecies.length > 0 && (node.scope && Object.keys(node.scope).length > 0)) {
+      return dbSpecies.filter((animal) => !getHiddenSpecies().includes(animal.id));
+    }
     const directMatches = getAnimalsForNode(node, availableAnimals);
     if (directMatches.length > 0) return directMatches;
 
@@ -454,7 +492,7 @@ export default function LifeClass() {
           <div className="mt-6 flex flex-wrap gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
               <PawIcon className="h-3.5 w-3.5 text-[#E88D77]" />
-              {classAnimals.length} indexed species
+              {(dbTotalCount ?? classAnimals.length).toLocaleString()} indexed species
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
               <BranchIcon className="h-3.5 w-3.5 text-[#E88D77]" />
@@ -477,7 +515,7 @@ export default function LifeClass() {
       {/* Stat Tiles */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ["Species", classAnimals.length, PawIcon, "Indexed species in branch"],
+          ["Species", (dbTotalCount ?? classAnimals.length).toLocaleString(), PawIcon, "Indexed species in branch"],
           ["Families", Math.max(1, families.length - 1), BranchIcon, "Distinct biological families"],
           ["Genera", Math.max(1, genera.size), TreeLogoIcon, "Represented taxonomic genera"],
           ["At-risk records", threatened, LeafClusterIcon, "Vulnerable / Endangered"],

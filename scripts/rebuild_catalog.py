@@ -47,6 +47,7 @@ from realm_harvesters import (
     ICONIC_PLANTS,
     MICROCOSMOS_CLADE_TARGETS,
     PLANT_CLADE_TARGETS,
+    TREE_GAP_ANIMAL_CLADES,
     fetch_inat_realm_clades,
 )
 
@@ -1712,15 +1713,20 @@ def build_catalog(
                 "source": source_label,
             }
 
+    if "animals" in enabled_realms:
+        add_realm_candidates(
+            "Animals", "Animalia", TREE_GAP_ANIMAL_CLADES, [],
+            "inat_tree_gaps_clades.json", "iNaturalist+GBIF",
+        )
     if "plants" in enabled_realms:
         add_realm_candidates(
             "Plants", "Plantae", PLANT_CLADE_TARGETS, ICONIC_PLANTS,
-            "inat_plants_clades.json", "iNaturalist+GBIF",
+            "inat_plants_clades_v2.json", "iNaturalist+GBIF",
         )
     if "fungi" in enabled_realms:
         add_realm_candidates(
             "Fungi", "Fungi", FUNGI_CLADE_TARGETS, ICONIC_FUNGI,
-            "inat_fungi_clades.json", "iNaturalist+GBIF",
+            "inat_fungi_clades_v2.json", "iNaturalist+GBIF",
         )
     if "deep_sea" in enabled_realms:
         add_realm_candidates(
@@ -1792,12 +1798,38 @@ def build_catalog(
 
         realm = cand.get("realm") or "Animals"
         kingdom = gbif.get("kingdom") or cand.get("kingdom_hint") or "Animalia"
+        # Strict kingdom guard so stray arthropods never leak into Plants or Fungi
+        if realm == "Plants" and kingdom != "Plantae":
+            continue
+        if realm == "Fungi" and kingdom != "Fungi":
+            continue
+        if realm == "Animals" and kingdom != "Animalia":
+            continue
         depth_zone = cand.get("depth_zone")
         class_name = gbif.get("class_name") or cand.get("class_hint") or cand.get("clade_hint")
         order_name = gbif.get("order_name") or cand.get("order_hint")
         family = gbif.get("family") or cand.get("family_hint")
         genus = gbif.get("genus") or canonical.split()[0]
         phylum = gbif.get("phylum") or ("Tracheophyta" if kingdom == "Plantae" else "Basidiomycota" if kingdom == "Fungi" else "Chordata")
+
+        # Normalize GBIF taxonomic quirks so every Tree of Life branch matches cleanly
+        if class_name == "Squamata":
+            order_name = "Squamata"
+            class_name = "Reptilia"
+        elif class_name == "Testudines":
+            order_name = "Testudines"
+            class_name = "Reptilia"
+        elif class_name == "Crocodylia":
+            order_name = "Crocodylia"
+            class_name = "Reptilia"
+        if order_name == "Caudata":
+            order_name = "Urodela"
+        if class_name in ("Cephalopoda", "Gastropoda", "Bivalvia", "Polyplacophora"):
+            phylum = "Mollusca"
+        elif class_name in ("Insecta", "Arachnida", "Malacostraca", "Diplopoda", "Chilopoda", "Merostomata"):
+            phylum = "Arthropoda"
+        elif class_name in ("Anthozoa", "Hydrozoa", "Scyphozoa", "Cubozoa"):
+            phylum = "Cnidaria"
 
         is_extinct = bool(cand["is_extinct"])
         wiki = wiki_map.get(key) or {}
