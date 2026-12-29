@@ -24,11 +24,11 @@ import { ClassificationTree } from "../components/ClassificationTree";
 import { FactGrid } from "../components/FactGrid";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { AddToFolderModal } from "../components/AddToFolderModal";
+import { EditorialOrnament } from "../components/EditorialOrnament";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import { clearAnimalMediaCache } from "../services/speciesMedia";
 import { animalMap, animals } from "../data/animals";
 import { findMatchingEcosystem } from "../data/ecosystems";
-import { selectContextualOrnament } from "../data/assetManifest";
 import {
   deleteSpeciesRecordOnly,
   getAllCachedSpecies,
@@ -251,15 +251,15 @@ export default function SpeciesDetail() {
     [animal],
   );
 
-  const ornament = useMemo(
+  const ornamentContext = useMemo(
     () =>
       animal
-        ? selectContextualOrnament({
+        ? {
             realm: animal.realm ?? undefined,
             isExtinct: animal.isExtinct,
             habitat: animal.habitat,
-          })
-        : null,
+          }
+        : undefined,
     [animal],
   );
 
@@ -334,15 +334,12 @@ export default function SpeciesDetail() {
 
   return (
     <div className="page-frame relative">
-      {/* Subtle contextual botanical/fossil margin accent (non-evidentiary) */}
-      {ornament && (
-        <img
-          src={ornament.filepath}
-          alt=""
-          aria-hidden="true"
-          className="botanical-plate-subtle pointer-events-none hidden xl:block fixed right-6 bottom-6 w-48 opacity-20 z-0"
-        />
-      )}
+      {/* Replaceable contextual botanical/fossil margin accent (non-evidentiary) */}
+      <EditorialOrnament
+        slot="profile-context-margin"
+        context={ornamentContext}
+        className="hidden xl:block fixed right-6 bottom-6 w-48 opacity-20 z-0"
+      />
 
       {/* Top Breadcrumb & Back Strip */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">

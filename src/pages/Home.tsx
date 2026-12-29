@@ -13,7 +13,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { SpeciesImage } from "../components/SpeciesImage";
-import { EDITORIAL_ASSETS } from "../data/assetManifest";
+import { EditorialOrnament } from "../components/EditorialOrnament";
+import { resolveEditorialAsset } from "../services/assetPackLoader";
 import { animals } from "../data/animals";
 import { ecosystems } from "../data/ecosystems";
 import {
@@ -71,7 +72,7 @@ const REALM_CARDS = [
     countKey: "prehistoric" as const,
     subtitle: "Dinosaurs, trilobites, ammonoids & ancient lineages",
     to: "/species?realm=Prehistoric",
-    image: EDITORIAL_ASSETS.deepTimeMesozoic.filepath,
+    image: resolveEditorialAsset("deeptime-mural").filepath,
   },
   {
     id: "DeepSea",
@@ -337,12 +338,10 @@ export default function Home() {
 
       {/* ── SECTION 2: EXPLORE THE LIVING WORLD (TAXONOMY REALMS) ───────────────── */}
       <section className="relative border-b border-[var(--border-hairline)] overflow-hidden">
-        {/* Decorative Skeletonized Leaf Margin Ornament (Non-evidentiary) */}
-        <img
-          src={EDITORIAL_ASSETS.leafSkeleton.filepath}
-          alt=""
-          aria-hidden="true"
-          className="botanical-plate-subtle pointer-events-none hidden xl:block absolute -left-20 top-4 w-72 -rotate-12"
+        {/* Replaceable botanical ornament (slot-resolved from asset manifest / external pack) */}
+        <EditorialOrnament
+          slot="discover-taxonomy-margin"
+          className="hidden xl:block absolute -left-20 top-4 w-72 -rotate-12"
         />
 
         <div className="relative mx-auto max-w-[1680px] px-6 py-10 md:px-10">
@@ -403,11 +402,9 @@ export default function Home() {
       {/* ── SECTION 3: FEATURED SPECIES OF THE DAY (EDITORIAL SPLIT PLATE) ─────── */}
       {featuredSpecies && (
         <section className="relative border-b border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]/45 overflow-hidden">
-          <img
-            src={EDITORIAL_ASSETS.fernFrond.filepath}
-            alt=""
-            aria-hidden="true"
-            className="botanical-plate-subtle pointer-events-none hidden lg:block absolute -right-14 -bottom-10 w-64 rotate-12"
+          <EditorialOrnament
+            slot="discover-featured-corner"
+            className="hidden lg:block absolute -right-14 -bottom-10 w-64 rotate-12"
           />
 
           <div className="relative mx-auto grid max-w-[1680px] grid-cols-1 lg:grid-cols-[1fr_1.15fr] items-center gap-8 px-6 py-11 md:px-10">
@@ -598,8 +595,8 @@ export default function Home() {
               className="group relative flex min-h-[16.5rem] flex-col justify-end overflow-hidden rounded-2xl border border-white/12 bg-[#16211B] p-6 transition hover:border-[#CB5A42]"
             >
               <img
-                src={EDITORIAL_ASSETS.deepTimeMesozoic.filepath}
-                alt={EDITORIAL_ASSETS.deepTimeMesozoic.altText}
+                src={resolveEditorialAsset("deeptime-mural").filepath}
+                alt={resolveEditorialAsset("deeptime-mural").altText}
                 loading="lazy"
                 className="absolute inset-0 h-full w-full object-cover opacity-55 transition duration-500 group-hover:scale-105 group-hover:opacity-65"
               />
@@ -646,11 +643,9 @@ export default function Home() {
 
       {/* ── SECTION 6: EXPLORE BY HABITAT ──────────────────────────────────────── */}
       <section className="relative border-b border-[var(--border-hairline)] overflow-hidden">
-        <img
-          src={EDITORIAL_ASSETS.diatomCells.filepath}
-          alt=""
-          aria-hidden="true"
-          className="botanical-plate-subtle pointer-events-none hidden xl:block absolute -left-16 bottom-2 w-56"
+        <EditorialOrnament
+          slot="discover-habitats-margin"
+          className="hidden xl:block absolute -left-16 bottom-2 w-56"
         />
 
         <div className="relative mx-auto max-w-[1680px] px-6 py-10 md:px-10">
