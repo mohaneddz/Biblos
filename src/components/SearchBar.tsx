@@ -1,4 +1,4 @@
-import { SearchIcon } from "./icons";
+import { Search, X } from "lucide-react";
 
 type SearchBarProps = {
   value: string;
@@ -14,17 +14,17 @@ type SearchBarProps = {
 export function SearchBar({
   value,
   onChange,
-  placeholder = "Search species, taxonomy, habitat, or facts...",
+  placeholder = "Search species, scientific name, family...",
   onLookup,
-  lookupLabel = "lookup",
+  lookupLabel = "Lookup Online",
   lookupDisabled,
   busy = false,
   statusLabel,
 }: SearchBarProps) {
   return (
-    <div className="page-card flex flex-col gap-4 rounded-[1.75rem] px-5 py-4 lg:flex-row lg:items-center">
-      <label className="flex min-w-0 flex-1 items-center gap-3 rounded-[1.25rem] border border-white/6 bg-black/20 px-4 py-3 focus-within:border-app-accent/40 focus-within:ring-1 focus-within:ring-app-accent/40 transition duration-150">
-        <SearchIcon className="h-5 w-5 text-app-accent flex-shrink-0" />
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <label className="relative flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 focus-within:border-[var(--accent-primary)] transition">
+        <Search className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
         <input
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -36,33 +36,48 @@ export function SearchBar({
               onLookup();
             }
           }}
-          className="min-w-0 flex-1 bg-transparent text-base text-app-text placeholder:text-app-muted/85 outline-none focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
         />
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            aria-label="Clear search"
+            className="rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </label>
 
-      <div className="flex items-center gap-3">
-        {onLookup ? (
-          <button type="button" className="primary-button text-sm" onClick={onLookup} disabled={lookupDisabled}>
-            {busy ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="spinner-dots" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                <span>{lookupLabel}</span>
+      {onLookup ? (
+        <button
+          type="button"
+          className="primary-button shrink-0 !rounded-lg !min-h-[2.45rem] !px-4 text-xs"
+          onClick={onLookup}
+          disabled={lookupDisabled}
+        >
+          {busy ? (
+            <span className="inline-flex items-center gap-2">
+              <span className="spinner-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
               </span>
-            ) : (
-              <>
-                <SearchIcon className="h-4.5 w-4.5" />
-                <span>{lookupLabel}</span>
-              </>
-            )}
-          </button>
-        ) : null}
-      </div>
+              <span>{lookupLabel}</span>
+            </span>
+          ) : (
+            <>
+              <Search className="h-3.5 w-3.5" />
+              <span>{lookupLabel}</span>
+            </>
+          )}
+        </button>
+      ) : null}
 
-      {statusLabel ? <span className="text-sm leading-6 text-app-soft lg:hidden">{statusLabel}</span> : null}
+      {statusLabel ? (
+        <span className="text-xs text-[var(--ink-muted)] lg:hidden">{statusLabel}</span>
+      ) : null}
     </div>
   );
 }
