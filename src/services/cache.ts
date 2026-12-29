@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { animalMap } from "../data/animals";
+import { DEFAULT_GROQ_MODEL, normalizeGroqModel } from "../data/groqModels";
 import type { Animal, AppSettings, Folder } from "../types/animal";
 
 const FAVORITES_KEY = "biblos.favorites";
@@ -25,7 +26,7 @@ const defaultSettings: AppSettings = {
   theme: "dark-academic",
   aiEnabled: true,
   groqApiKey: "",
-  aiModel: "openai/gpt-oss-120b",
+  aiModel: DEFAULT_GROQ_MODEL,
   ecosystemMediaSource: "wikipedia",
   storageLocation: "Browser LocalStorage",
   enableErrorToasts: true,
@@ -34,9 +35,7 @@ const defaultSettings: AppSettings = {
 };
 
 function currentGroqModel(model: string | undefined) {
-  if (model === "llama-3.1-8b-instant") return "openai/gpt-oss-20b";
-  if (!model || model === "llama-3.3-70b-versatile") return "openai/gpt-oss-120b";
-  return model;
+  return normalizeGroqModel(model);
 }
 
 function hasStorage() {

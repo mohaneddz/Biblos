@@ -2149,8 +2149,26 @@ fn build_filter_sql_clauses(
     push_eq(&mut clauses, &mut binds, prefix, "depth_zone", &f.depth_zone);
     push_eq(&mut clauses, &mut binds, prefix, "kingdom", &f.kingdom);
     push_eq(&mut clauses, &mut binds, prefix, "phylum", &f.phylum);
-    push_eq(&mut clauses, &mut binds, prefix, "class_name", &f.class_name);
-    push_eq(&mut clauses, &mut binds, prefix, "order_name", &f.order);
+    if let Some(cls) = f.class_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if cls.eq_ignore_ascii_case("Chondrichthyes") {
+            clauses.push(format!(
+                "lower(coalesce({prefix}class_name, '')) IN ('chondrichthyes', 'elasmobranchii', 'holocephali')"
+            ));
+        } else {
+            clauses.push(format!("lower(coalesce({prefix}class_name, '')) = lower(?)"));
+            binds.push(cls.to_string());
+        }
+    }
+    if let Some(ord) = f.order.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if ord.eq_ignore_ascii_case("Urodela") || ord.eq_ignore_ascii_case("Caudata") {
+            clauses.push(format!(
+                "lower(coalesce({prefix}order_name, '')) IN ('urodela', 'caudata')"
+            ));
+        } else {
+            clauses.push(format!("lower(coalesce({prefix}order_name, '')) = lower(?)"));
+            binds.push(ord.to_string());
+        }
+    }
     push_eq(&mut clauses, &mut binds, prefix, "family", &f.family);
     push_eq(&mut clauses, &mut binds, prefix, "genus", &f.genus);
     if let Some(sp) = f.species.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -2721,6 +2739,68 @@ fn infer_continents(parts: &[String]) -> Vec<String> {
     found
 }
 
+/// Normalizes retired/deprecated Groq model IDs onto active supported production models.
+pub fn normalize_groq_model(model: Option<&str>) -> String {
+    let trimmed = model.map(str::trim).unwrap_or("");
+    if trimmed.is_empty() {
+        return "openai/gpt-oss-120b".to_string();
+    }
+    match trimmed {
+        "mixtral-8x7b-32768"
+        | "llama-3.2-90b-vision-preview"
+        | "meta-llama/llama-4-scout-17b-16e-instruct"
+        | "meta-llama/llama-4-maverick-17b-128e-instruct"
+        | "moonshotai/kimi-k2-instruct"
+        | "moonshotai/kimi-k2-instruct-0905"
+        | "groq/compound"
+        | "deepseek-r1-distill-llama-70b" => "openai/gpt-oss-120b".to_string(),
+        "groq/compound-mini" => "openai/gpt-oss-20b".to_string(),
+        "gemma2-9b-it" | "gemma-7b-it" | "llama3-8b-8192" => "llama-3.1-8b-instant".to_string(),
+        "llama3-70b-8192" | "llama-3.1-70b-versatile" => "llama-3.3-70b-versatile".to_string(),
+        "qwen/qwen3-32b" | "qwen/qwen3.6-27b" | "qwen-qwq-32b" => "qwen/qwen3.8-27b".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Applies current Groq API conventions (`max_completion_tokens` instead of deprecated `max_tokens`,
+/// plus mutually-exclusive model-family reasoning parameters so JSON mode and chat responses stay clean).
+pub fn apply_groq_model_params(
+    body: &mut serde_json::Map<String, serde_json::Value>,
+    model: &str,
+    json_mode: bool,
+    max_completion_tokens: u32,
+) {
+    body.insert("max_completion_tokens".to_string(), json!(max_completion_tokens));
+
+    if model.starts_with("openai/gpt-oss") {
+        body.insert("include_reasoning".to_string(), json!(false));
+        body.insert(
+            "reasoning_effort".to_string(),
+            json!(if json_mode { "low" } else { "medium" }),
+        );
+    } else if model.starts_with("qwen/qwen3") {
+        body.insert("reasoning_format".to_string(), json!("hidden"));
+        body.insert(
+            "reasoning_effort".to_string(),
+            json!(if json_mode { "none" } else { "default" }),
+        );
+    }
+}
+
+/// Defensively strips any stray `<think>...</think>` blocks emitted by custom/preview reasoning models.
+pub fn strip_think_tags(raw: &str) -> String {
+    let mut output = raw.to_string();
+    while let Some(start) = output.find("<think>") {
+        if let Some(end_rel) = output[start..].find("</think>") {
+            let end = start + end_rel + "</think>".len();
+            output.replace_range(start..end, "");
+        } else {
+            break;
+        }
+    }
+    output.trim().to_string()
+}
+
 async fn groq_enrich(
     raw: &Value,
     api_key_override: Option<&str>,
@@ -2762,15 +2842,20 @@ async fn groq_enrich(
         raw
     );
 
-    let body = json!({
-        "model": model.filter(|value| !value.trim().is_empty()).unwrap_or("openai/gpt-oss-120b"),
-        "temperature": 0.2,
-        "response_format": { "type": "json_object" },
-        "messages": [
+    let selected_model = normalize_groq_model(model);
+    let mut body_map = serde_json::Map::new();
+    body_map.insert("model".to_string(), json!(selected_model));
+    body_map.insert("temperature".to_string(), json!(0.2));
+    body_map.insert("response_format".to_string(), json!({ "type": "json_object" }));
+    body_map.insert(
+        "messages".to_string(),
+        json!([
             {"role": "system", "content": "Return only a single valid JSON object matching the requested schema. No markdown, no commentary, no code fences."},
             {"role": "user", "content": prompt}
-        ]
-    });
+        ]),
+    );
+    apply_groq_model_params(&mut body_map, &selected_model, true, 2048);
+    let body = serde_json::Value::Object(body_map);
 
     for (attempt, delay_ms) in [0_u64, 1000, 3000].into_iter().enumerate() {
         if delay_ms > 0 {
@@ -2791,8 +2876,8 @@ async fn groq_enrich(
             return None;
         }
         let payload: GroqChatResponse = response.json().await.ok()?;
-        let content = payload.choices.first()?.message.content.as_ref()?;
-        return serde_json::from_str(content).ok();
+        let content = strip_think_tags(payload.choices.first()?.message.content.as_deref()?);
+        return serde_json::from_str(&content).ok();
     }
     None
 }
@@ -3446,9 +3531,7 @@ pub async fn parse_query_to_filters(
         });
     };
 
-    let selected_model = model
-        .filter(|m| !m.trim().is_empty())
-        .unwrap_or_else(|| "openai/gpt-oss-120b".to_owned());
+    let selected_model = normalize_groq_model(model.as_deref());
 
     let system_prompt = "You are a taxonomy filter parser. Your ONLY job is to extract filter constraints from the user query. \
         You MUST NOT suggest, invent, or name any species. Return ONLY a JSON object with these optional string keys: \
@@ -3459,15 +3542,19 @@ pub async fn parse_query_to_filters(
         className (e.g. 'Mammalia', 'Aves', 'Reptilia'), \
         text_remainder (any part of the query not mapped to a filter). Omit keys you are not confident about.";
 
-    let body = json!({
-        "model": selected_model,
-        "temperature": 0.0,
-        "response_format": { "type": "json_object" },
-        "messages": [
+    let mut body_map = serde_json::Map::new();
+    body_map.insert("model".to_string(), json!(selected_model));
+    body_map.insert("temperature".to_string(), json!(0.0));
+    body_map.insert("response_format".to_string(), json!({ "type": "json_object" }));
+    body_map.insert(
+        "messages".to_string(),
+        json!([
             { "role": "system", "content": system_prompt },
             { "role": "user", "content": format!("Parse this query into filters: \"{}\"", trimmed) }
-        ]
-    });
+        ]),
+    );
+    apply_groq_model_params(&mut body_map, &selected_model, true, 512);
+    let body = serde_json::Value::Object(body_map);
 
     let client = build_http_client(30)?;
     let resp = client
@@ -3494,6 +3581,7 @@ pub async fn parse_query_to_filters(
         .into_iter()
         .next()
         .and_then(|c| c.message.content)
+        .map(|s| strip_think_tags(&s))
         .unwrap_or_default();
 
     let data: serde_json::Value = serde_json::from_str(&content).unwrap_or_default();

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { animals } from "../data/animals";
 import { ecosystems } from "../data/ecosystems";
 import { flattenTree, treeOfLife } from "../data/treeOfLife";
+import { DEFAULT_GROQ_MODEL, normalizeGroqModel } from "../data/groqModels";
 import type { Animal } from "../types/animal";
 import { getSpeciesMedia } from "./speciesMedia";
 import { getSettings } from "./cache";
@@ -127,15 +128,13 @@ export type ChatSettings = {
 };
 
 function currentChatModel(model: string | undefined) {
-  if (model === "llama-3.1-8b-instant") return "openai/gpt-oss-20b";
-  if (!model || model === "llama-3.3-70b-versatile") return "openai/gpt-oss-120b";
-  return model;
+  return normalizeGroqModel(model);
 }
 
 export function getChatSettings(): ChatSettings {
   if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
     return {
-      model: "openai/gpt-oss-120b",
+      model: DEFAULT_GROQ_MODEL,
       useLocal: true,
       useCached: true,
       useWebSearch: true,
@@ -160,7 +159,7 @@ export function getChatSettings(): ChatSettings {
     // ignore
   }
   return {
-    model: "openai/gpt-oss-120b",
+    model: DEFAULT_GROQ_MODEL,
     useLocal: true,
     useCached: true,
     useWebSearch: true,
@@ -422,7 +421,7 @@ export async function askNaturalist(params: {
     context = `${params.extraContext}\n\n${context}`;
   }
 
-  const selectedModel = params.model?.trim() || settings.model.trim();
+  const selectedModel = normalizeGroqModel(params.model?.trim() || settings.model.trim());
 
   try {
     const answer = await invoke<string>("ask_ai_naturalist", {
@@ -529,7 +528,7 @@ export async function generateComparisonSummary(left: Animal, right: Animal) {
 
   const context = `System Instruction: Compare the two species in an interesting, deeply scientific, and engaging way. Focus on physical adaptations, evolutionary divergence (Tree of Life differences), dietary strategies, and conservation. Make the writing style elegant and structured using markdown headings (##). Keep the comparative insights rich and educational.\n\n[SPECIES 1 DETAILS]\n${leftContext}\n\n[SPECIES 2 DETAILS]\n${rightContext}`;
 
-  const selectedModel = settings.aiModel || "openai/gpt-oss-120b";
+  const selectedModel = normalizeGroqModel(settings.aiModel);
 
   try {
     const answer = await invoke<string>("ask_ai_naturalist", {

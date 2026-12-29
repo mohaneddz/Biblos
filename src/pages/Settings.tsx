@@ -3,6 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { Moon, Sun } from "lucide-react";
 import { clearSpeciesCache, clearLookupSpeciesCache, clearLibraryData, factoryReset, getBookmarkedSpecies, getFavorites, getRecentlyViewedIds, getSettings, updateSettings, getHiddenSpecies, clearHiddenSpecies } from "../services/cache";
 import { applyTheme, getStoredTheme, subscribeTheme, type BiblosTheme } from "../services/themeService";
+import {
+  DEFAULT_GROQ_MODEL,
+  GROQ_CHAT_MODELS,
+  getGroqModelInfo,
+  isChatCompletionModelId,
+  normalizeGroqModel,
+} from "../data/groqModels";
 import type { AppSettings } from "../types/animal";
 import { confirmService } from "../services/confirmService";
 import { toastService } from "../services/toastService";
@@ -20,6 +27,7 @@ export default function Settings() {
   const [theme, setTheme] = useState<BiblosTheme>(() => getStoredTheme());
   const [cacheMessage, setCacheMessage] = useState("Cached species records and local enrichments are ready for reuse.");
   const [groqTest, setGroqTest] = useState<KeyTestState>({ status: "idle", message: "" });
+  const [liveGroqModels, setLiveGroqModels] = useState<string[]>([]);
   const [youtubeTest, setYoutubeTest] = useState<KeyTestState>({ status: "idle", message: "" });
   const [, setVersion] = useState(0);
 
@@ -56,9 +64,15 @@ export default function Settings() {
           toastService.error("Groq API key test failed");
           return;
         }
-        const data = (await res.json()) as { data?: unknown[] };
-        const count = Array.isArray(data.data) ? data.data.length : 0;
-        const msg = `Connected! Key is valid (${count} models available).`;
+        const data = (await res.json()) as { data?: Array<{ id?: string }> };
+        const liveIds = Array.isArray(data.data)
+          ? data.data
+              .map((m) => (typeof m?.id === "string" ? m.id : ""))
+              .filter(isChatCompletionModelId)
+              .sort()
+          : [];
+        setLiveGroqModels(liveIds);
+        const msg = `Connected! Key is valid (${liveIds.length} active chat models discovered).`;
         setGroqTest({ status: "ok", message: msg });
         toastService.success("Groq API key works!");
         return;
@@ -75,7 +89,7 @@ export default function Settings() {
           history: [],
           context: "",
           groqApiKey: null,
-          model: settings.aiModel || "openai/gpt-oss-120b",
+          model: normalizeGroqModel(settings.aiModel) || DEFAULT_GROQ_MODEL,
         });
         setGroqTest({ status: "ok", message: "Connected! .env GROQ_API_KEY is valid." });
         toastService.success("Groq .env key works!");
@@ -216,15 +230,42 @@ export default function Settings() {
               <label className="grid gap-2 text-sm text-app-muted">
                 <span>Groq model</span>
                 <select
-                  value={settings.aiModel}
+                  value={normalizeGroqModel(settings.aiModel)}
                   onChange={(event) => apply({ aiModel: event.target.value })}
                   className="appearance-none rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[var(--ink-primary)] cursor-pointer"
                 >
-                  <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Recommended)</option>
-                  <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Fast)</option>
-                  <option value="mixtral-8x7b-32768">mixtral-8x7b-32768</option>
-                  <option value="gemma2-9b-it">gemma2-9b-it</option>
+                  <optgroup label="Curated Active Groq Models">
+                    {GROQ_CHAT_MODELS.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {liveGroqModels.filter((id) => !GROQ_CHAT_MODELS.some((m) => m.id === id)).length > 0 && (
+                    <optgroup label="Live Account Models (from Groq API)">
+                      {liveGroqModels
+                        .filter((id) => !GROQ_CHAT_MODELS.some((m) => m.id === id))
+                        .map((id) => (
+                          <option key={id} value={id}>
+                            {id}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
                 </select>
+                {(() => {
+                  const info = getGroqModelInfo(settings.aiModel);
+                  return info ? (
+                    <span className="text-xs leading-5 text-app-soft">
+                      {info.notes} ({info.contextWindow} context · {info.maxOutput} max output
+                      {info.supportsReasoning ? " · reasoning-aware" : ""})
+                    </span>
+                  ) : (
+                    <span className="text-xs leading-5 text-app-soft">
+                      Custom Groq model ID selected. Click &ldquo;Test Key&rdquo; to refresh live models from your Groq account.
+                    </span>
+                  );
+                })()}
               </label>
 
               <div className="grid gap-2 text-sm text-app-muted">

@@ -188,11 +188,13 @@ async fn ask_ai_naturalist(
         .build()
         .map_err(|error| error.to_string())?;
 
-    let body = json!({
-        "model": model.unwrap_or_else(|| "openai/gpt-oss-120b".to_string()),
-        "temperature": 0.2,
-        "messages": messages,
-    });
+    let selected_model = species_store::normalize_groq_model(model.as_deref());
+    let mut body_map = serde_json::Map::new();
+    body_map.insert("model".to_string(), json!(selected_model));
+    body_map.insert("temperature".to_string(), json!(0.2));
+    body_map.insert("messages".to_string(), json!(messages));
+    species_store::apply_groq_model_params(&mut body_map, &selected_model, false, 4096);
+    let body = serde_json::Value::Object(body_map);
 
     let mut response = None;
     let mut last_err = String::new();
@@ -248,7 +250,9 @@ async fn ask_ai_naturalist(
     payload
         .choices
         .first()
-        .and_then(|choice| choice.message.content.clone())
+        .and_then(|choice| choice.message.content.as_deref())
+        .map(species_store::strip_think_tags)
+        .filter(|text| !text.is_empty())
         .ok_or_else(|| "Groq returned an empty response.".to_string())
 }
 

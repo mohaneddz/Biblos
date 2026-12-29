@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { askNaturalist, getChatSettings, type ChatSettings } from "../services/aiNaturalist";
+import { GROQ_CHAT_MODELS, normalizeGroqModel } from "../data/groqModels";
 import { getSettings } from "../services/cache";
 import { BinocularsIcon, BrainSparkIcon, HistoryIcon } from "./icons";
 import { animals } from "../data/animals";
@@ -672,14 +673,15 @@ export function AiNaturalistPanel({
                   LLM Model
                 </label>
                 <select
-                  value={chatSettings.model}
+                  value={normalizeGroqModel(chatSettings.model)}
                   onChange={(e) => saveSettings({ model: e.target.value })}
                   className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-primary)] transition"
                 >
-                  <option value="openai/gpt-oss-120b">GPT-OSS 120B (Quality)</option>
-                  <option value="openai/gpt-oss-20b">GPT-OSS 20B (Fast)</option>
-                  <option value="mixtral-8x7b-32768">Mixtral 8x7B (Large Context)</option>
-                  <option value="gemma2-9b-it">Gemma 2 9B</option>
+                  {GROQ_CHAT_MODELS.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.shortLabel}
+                    </option>
+                  ))}
                 </select>
               </div>
 
