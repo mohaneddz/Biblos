@@ -5,7 +5,7 @@ Every response is stored unmodified in `scripts/cache/species_sources.sqlite3`, 
 `species_facts.py` can be changed and re-run without touching the network.
 
 Sources:
-  - GBIF Backbone: name match, distributions, species profiles, IUCN category
+  - GBIF: name match, distributions, species profiles, IUCN category, record counts by continent
   - Wikidata: diel cycle, habitat, taxon range, endemism
   - Wikipedia: the full lead section
   - Paleobiology Database: fossil occurrences of extinct species
@@ -35,13 +35,14 @@ SOURCE_CACHE_PATH = REPO_ROOT / "scripts" / "cache" / "species_sources.sqlite3"
 USER_AGENT = "species-index-sources/1.0 (Python urllib)"
 
 GBIF_API = "https://api.gbif.org/v1/species"
+GBIF_OCCURRENCES = "https://api.gbif.org/v1/occurrence/search"
 WIKIDATA_ENDPOINT = "https://query.wikidata.org/sparql"
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 PBDB_OCCURRENCES = "https://paleobiodb.org/data1.2/occs/list.json"
 INAT_TAXA = "https://api.inaturalist.org/v1/taxa"
 
 # A source that asks for a longer pause than this is left alone until the next run.
-LONGEST_WAIT_SECONDS = 30.0
+LONGEST_WAIT_SECONDS = 120.0
 
 WIKIDATA_PROPERTIES = {
     "P9566": "diel_cycle",
@@ -191,6 +192,19 @@ def fetch_gbif_iucn(batch: list[str]) -> dict[str, object]:
     return {key: get_json(f"{GBIF_API}/{key}/iucnRedListCategory") for key in batch}
 
 
+def fetch_gbif_occurrences(batch: list[str]) -> dict[str, object]:
+    """Number of present, georeferenced records per continent and country."""
+    out: dict[str, object] = {}
+    for key in batch:
+        query = [("taxonKey", key), ("occurrenceStatus", "PRESENT"), ("hasGeospatialIssue", "false"), ("limit", 0)]
+        query += [("facet", "continent"), ("facet", "country"), ("facetLimit", 300)]
+        payload = get_json(f"{GBIF_OCCURRENCES}?{urllib.parse.urlencode(query)}")
+        counts = {facet["field"].lower(): facet["counts"] for facet in payload.get("facets") or []}
+        out[key] = {field: {entry["name"]: entry["count"] for entry in entries} for field, entries in counts.items()}
+        out[key]["total"] = payload.get("count")
+    return out
+
+
 def query_wikidata(sparql: str) -> list[dict]:
     payload = get_json(f"{WIKIDATA_ENDPOINT}?{urllib.parse.urlencode({'format': 'json', 'query': sparql})}", timeout=60)
     if not isinstance(payload, dict):
@@ -224,7 +238,7 @@ def fetch_wikidata_values(batch: list[str]) -> dict[str, object]:
 
 
 def fetch_wikipedia_leads(batch: list[str]) -> dict[str, object]:
-    time.sleep(0.5)
+    time.sleep(2.0)
     query = {
         "action": "query",
         "prop": "extracts|info|pageprops",
@@ -328,6 +342,7 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
         ("gbif_iucn", fetch_gbif_iucn),
         ("gbif_distributions", fetch_gbif_pages("distributions")),
         ("gbif_profiles", fetch_gbif_pages("speciesProfiles")),
+        ("gbif_occurrences", fetch_gbif_occurrences),
     ):
         if wanted(kind):
             harvest(cache, kind, taxon_keys, fetch, workers=8)
