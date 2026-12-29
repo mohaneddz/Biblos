@@ -331,7 +331,48 @@
 
 /* Catalogue -------------------------------------------------------------- */
 
-.realm-specimen img {
+.realm-backdrop {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  width: 5.4rem;
+  height: 4.7rem;
+  overflow: hidden;
+  opacity: 0.82;
+  transform: translateX(-50%);
+  transition:
+    width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms ease;
+}
+
+.realm-backdrop::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--realm-ground) 10%, transparent 34%);
+  content: "";
+}
+
+.realm-backdrop img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+.realm-specimen:hover .realm-backdrop {
+  opacity: 1;
+  height: 5.1rem;
+}
+
+.realm-specimen.is-active .realm-backdrop {
+  opacity: 1;
+  width: 6.1rem;
+  height: 6.4rem;
+}
+
+
+.realm-cutout {
+  position: relative;
   transform-origin: 50% 100%;
   transform: scale(0.6);
   filter: saturate(0.6) drop-shadow(0 6px 6px rgba(10, 20, 14, 0.24));
@@ -340,26 +381,26 @@
     filter 300ms ease;
 }
 
-.realm-specimen span {
+.realm-label {
   color: rgba(242, 240, 230, 0.66);
   transition: color 200ms ease;
 }
 
-.realm-specimen:hover img {
+.realm-specimen:hover .realm-cutout {
   transform: scale(0.74);
   filter: drop-shadow(0 8px 8px rgba(10, 20, 14, 0.3));
 }
 
-.realm-specimen:hover span,
-.realm-specimen.is-active span {
+.realm-specimen:hover .realm-label,
+.realm-specimen.is-active .realm-label {
   color: #fff;
 }
 
-.realm-specimen.is-active span {
+.realm-specimen.is-active .realm-label {
   font-weight: 700;
 }
 
-.realm-specimen.is-active img {
+.realm-specimen.is-active .realm-cutout {
   transform: scale(1);
   filter: drop-shadow(0 10px 10px rgba(10, 20, 14, 0.36));
 }

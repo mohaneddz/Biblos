@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { REALMS, realmById } from "../../data/realms";
 import { assetUrl } from "../../services/assetPackLoader";
 import { FloraBand } from "../living/FloraBand";
@@ -19,7 +19,7 @@ export function RealmShelf({ realmId, onSelect, children }: RealmShelfProps) {
 
   return (
     <>
-      <header className="relative overflow-clip pt-6">
+      <header className="relative overflow-clip pt-6" style={{ "--realm-ground": realm.ground } as CSSProperties}>
         <div className="relative z-10 flex items-end justify-between gap-x-8 px-6 sm:px-10 lg:px-14">
           <div key={realm.id} className="reveal-in shrink-0 self-start pb-[5.6rem] pt-1 max-md:hidden">
             <h1 className="font-display text-[clamp(2.4rem,4.4vw,4.4rem)] font-medium leading-[0.96] tracking-[-0.028em]">{realm.label}</h1>
@@ -34,8 +34,11 @@ export function RealmShelf({ realmId, onSelect, children }: RealmShelfProps) {
                 onClick={() => onSelect(option.id)}
                 className={`realm-specimen relative flex w-[6.1rem] shrink-0 cursor-pointer flex-col items-center justify-end 2xl:w-[7.4rem] ${option.id === realm.id ? "is-active" : ""}`}
               >
-                <img src={assetUrl(option.specimen)} alt="" style={{ height: `${option.height}rem` }} className="w-auto max-w-none object-contain" />
-                <span className="flex h-9 items-center whitespace-nowrap text-[0.84rem] font-medium">{option.label}</span>
+                <span aria-hidden="true" className="realm-backdrop" style={{ borderRadius: option.backdrop.shape }}>
+                  <img src={assetUrl(option.backdrop.asset)} alt="" style={{ objectPosition: option.backdrop.position }} />
+                </span>
+                <img src={assetUrl(option.specimen)} alt="" style={{ height: `${option.height}rem` }} className="realm-cutout w-auto max-w-none object-contain" />
+                <span className="realm-label flex h-9 items-center whitespace-nowrap text-[0.84rem] font-medium">{option.label}</span>
               </button>
             ))}
           </div>
