@@ -1,5 +1,5 @@
-import * as ort from "onnxruntime-web/wasm";
-import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
+import * as ort from "onnxruntime-web/webgpu";
+import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { judgeMask, measureSilhouetteMetrics, type CutoutIssue, type CutoutMetrics } from "../utils/cutoutMask";
 
 export type CutoutReply =
@@ -8,14 +8,12 @@ export type CutoutReply =
   | { id: number; status: "noModel" }
   | { id: number; status: "failed"; message: string };
 
-/** U²-Net sees every photo at this size. */
-const INPUT = 320;
+/** BiRefNet sees every photo at this size. */
+const INPUT = 1024;
 const MEAN = [0.485, 0.456, 0.406];
 const SPREAD = [0.229, 0.224, 0.225];
 /** Tiny anti-aliasing margin around the tight opaque silhouette bounds. */
 const MARGIN = 2;
-const ALPHA_LOW = 0.22;
-const ALPHA_HIGH = 0.78;
 const TRIM_ALPHA = 128;
 
 class MissingModel extends Error {}
@@ -23,13 +21,39 @@ class MissingModel extends Error {}
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = { wasm: wasmUrl };
 
-let session: Promise<ort.InferenceSession> | null = null;
+type Engine = "webgpu" | "wasm";
 
-async function openSession(modelUrl: string) {
+let session: Promise<ort.InferenceSession> | null = null;
+let engine: Engine | null = null;
+
+/** The model's weights are half precision, which not every graphics card can work with. */
+async function bestEngine(): Promise<Engine> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ features: ReadonlySet<string> } | null> } }).gpu;
+  const adapter = await gpu?.requestAdapter().catch(() => null);
+  return adapter?.features.has("shader-f16") ? "webgpu" : "wasm";
+}
+
+async function openSession(modelUrl: string, chosen: Engine) {
   const response = await fetch(modelUrl);
   // The dev server answers a missing file with the app's own page.
   if (!response.ok || (response.headers.get("content-type") ?? "").includes("text/html")) throw new MissingModel();
-  return ort.InferenceSession.create(new Uint8Array(await response.arrayBuffer()), { executionProviders: ["wasm"] });
+  return ort.InferenceSession.create(new Uint8Array(await response.arrayBuffer()), { executionProviders: [chosen] });
+}
+
+async function runModel(input: Float32Array, modelUrl: string): Promise<Float32Array> {
+  engine ??= await bestEngine();
+  try {
+    session ??= openSession(modelUrl, engine);
+    const model = await session;
+    const output = await model.run({ [model.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, INPUT, INPUT]) });
+    return (await output[model.outputNames[0]].getData()) as Float32Array;
+  } catch (error) {
+    session = null;
+    if (error instanceof MissingModel || engine === "wasm") throw error;
+    console.warn("The graphics card could not cut the photo out, using the processor", error);
+    engine = "wasm";
+    return runModel(input, modelUrl);
+  }
 }
 
 function context(width: number, height: number) {
@@ -77,34 +101,17 @@ function defringeEdges(data: Uint8ClampedArray, width: number, height: number) {
 }
 
 async function maskOf(photo: ImageBitmap, modelUrl: string) {
-  session ??= openSession(modelUrl);
-  const model = await session.catch((error) => {
-    session = null;
-    throw error;
-  });
-
   const { ctx } = context(INPUT, INPUT);
   ctx.drawImage(photo, 0, 0, INPUT, INPUT);
   const { data } = ctx.getImageData(0, 0, INPUT, INPUT);
-  let peak = 1;
-  for (let i = 0; i < data.length; i += 1) if (i % 4 !== 3) peak = Math.max(peak, data[i]);
   const area = INPUT * INPUT;
   const input = new Float32Array(area * 3);
   for (let i = 0; i < area; i += 1) {
-    for (let c = 0; c < 3; c += 1) input[c * area + i] = (data[i * 4 + c] / peak - MEAN[c]) / SPREAD[c];
+    for (let c = 0; c < 3; c += 1) input[c * area + i] = (data[i * 4 + c] / 255 - MEAN[c]) / SPREAD[c];
   }
 
-  const output = await model.run({ [model.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, INPUT, INPUT]) });
-  const raw = output[model.outputNames[0]].data as Float32Array;
-  let low = Infinity;
-  let high = -Infinity;
-  for (const value of raw) {
-    low = Math.min(low, value);
-    high = Math.max(high, value);
-  }
-  // Stretching a flat answer to full range would turn noise into an animal.
-  if (high < 0.5) return null;
-  const verdict = judgeMask(raw.map((value) => (value - low) / (high - low)), INPUT);
+  const scores = await runModel(input, modelUrl);
+  const verdict = judgeMask(scores.map((score) => 1 / (1 + Math.exp(-score))), INPUT);
   return verdict.found ? verdict : null;
 }
 
@@ -114,11 +121,8 @@ async function cut(photo: ImageBitmap, modelUrl: string) {
 
   const stencil = context(INPUT, INPUT);
   const pixels = stencil.ctx.createImageData(INPUT, INPUT);
-  const range = ALPHA_HIGH - ALPHA_LOW;
   verdict.mask.forEach((value, i) => {
-    const t = Math.min(1, Math.max(0, (value - ALPHA_LOW) / range));
-    const smooth = t * t * (3 - 2 * t);
-    pixels.data[i * 4 + 3] = Math.round(smooth * 255);
+    pixels.data[i * 4 + 3] = Math.round(value * 255);
   });
   stencil.ctx.putImageData(pixels, 0, 0);
 

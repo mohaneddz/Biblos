@@ -89,7 +89,7 @@ export class CutoutError extends Error {
   }
 }
 
-const MODEL_URL = "/models/u2netInt8.onnx";
+const MODEL_URL = "/models/birefnetLite.onnx";
 export const CUTOUTS_CHANGED = "biblos-cutouts-changed";
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;

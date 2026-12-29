@@ -28,8 +28,8 @@ const SECOND_SUBJECT = 0.3;
 /** Share of the animal's own extent that may lie on the edge of the photo. */
 const EDGE_CONTACT = 0.12;
 const SOFT_SHARE = 0.42;
-/** Mask pixels kept around solid foreground so anti-aliased edges stay smooth while distant fog is erased. */
-const COLLAR_RADIUS = 2;
+/** Share of the mask's side kept around solid foreground, so soft edges stay smooth while distant fog is erased. */
+const COLLAR_SHARE = 1 / 160;
 
 /** Labels touching solid pixels. Returns the label per pixel and the size of each blob. */
 function blobsOf(mask: Float32Array, size: number) {
@@ -61,14 +61,15 @@ function blobsOf(mask: Float32Array, size: number) {
 /** Keeps soft pixels only within a small collar of kept solid pixels, erasing disconnected background haze. */
 function suppressBackgroundHaze(mask: Float32Array, size: number) {
   const nearSolid = new Uint8Array(mask.length);
+  const collar = Math.max(2, Math.round(size * COLLAR_SHARE));
   for (let y = 0; y < size; y += 1) {
     const row = y * size;
     for (let x = 0; x < size; x += 1) {
       if (mask[row + x] < SOLID) continue;
-      const y0 = Math.max(0, y - COLLAR_RADIUS);
-      const y1 = Math.min(size - 1, y + COLLAR_RADIUS);
-      const x0 = Math.max(0, x - COLLAR_RADIUS);
-      const x1 = Math.min(size - 1, x + COLLAR_RADIUS);
+      const y0 = Math.max(0, y - collar);
+      const y1 = Math.min(size - 1, y + collar);
+      const x0 = Math.max(0, x - collar);
+      const x1 = Math.min(size - 1, x + collar);
       for (let ny = y0; ny <= y1; ny += 1) {
         nearSolid.fill(1, ny * size + x0, ny * size + x1 + 1);
       }
@@ -83,7 +84,7 @@ function suppressBackgroundHaze(mask: Float32Array, size: number) {
 export function judgeMask(raw: Float32Array, size: number): MaskVerdict {
   const mask = raw.slice();
   const { labels, sizes } = blobsOf(mask, size);
-  const largest = Math.max(0, ...sizes);
+  const largest = sizes.reduce((most, count) => Math.max(most, count), 0);
   const covered = sizes.reduce((sum, count) => sum + count, 0) / mask.length;
   if (largest / mask.length < 0.01 || covered > 0.92) return { mask, found: false, issues: [] };
 
