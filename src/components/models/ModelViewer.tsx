@@ -96,6 +96,7 @@ export function ModelViewer({ file, label, front = 0, matte = false, className =
     const resizing = new ResizeObserver(fit);
     resizing.observe(frame);
 
+    // Left to itself the loader finds its decoder only in production builds.
     const draco = new DRACOLoader().setDecoderPath("/draco/");
     const loader = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
     file
