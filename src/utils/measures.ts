@@ -1,4 +1,20 @@
+import type { ComponentType } from "react";
+import { Bone, Earth, Gauge, HeartPulse, Hourglass, Ruler, SunMoon, Trees, Utensils, Waves, Weight } from "lucide-react";
+import { HeightIcon, WingspanIcon } from "../components/icons";
 import type { Animal } from "../types/animal";
+
+export type TraitIcon = ComponentType<{ className?: string }>;
+
+/** One icon per recorded trait, the same wherever the trait is shown. */
+export const TRAIT_ICONS: Record<"diet" | "active" | "habitat" | "range" | "status" | "era" | "depth", TraitIcon> = {
+  diet: Utensils,
+  active: SunMoon,
+  habitat: Trees,
+  range: Earth,
+  status: HeartPulse,
+  era: Bone,
+  depth: Waves,
+};
 
 const round = (value: number) => (value >= 100 ? Math.round(value) : Number(value.toPrecision(2)));
 
@@ -10,6 +26,7 @@ export const formatMass = (kg: number) =>
 
 export type Measure = {
   label: string;
+  icon: TraitIcon;
   value: (animal: Animal) => number | null | undefined;
   format: (value: number) => string;
   /** Completes "20% ...". */
@@ -17,12 +34,12 @@ export type Measure = {
 };
 
 export const MEASURES: Measure[] = [
-  { label: "Weight", value: (a) => a.weightKg, format: formatMass, more: "heavier" },
-  { label: "Length", value: (a) => a.size.lengthCm, format: formatLength, more: "longer" },
-  { label: "Height", value: (a) => a.size.heightCm, format: formatLength, more: "taller" },
-  { label: "Wingspan", value: (a) => a.size.wingspanCm, format: formatLength, more: "wider" },
-  { label: "Lifespan", value: (a) => a.averageLifespanYears, format: (years) => `${round(years)} years`, more: "longer lived" },
-  { label: "Top speed", value: (a) => a.topSpeedKmh, format: (speed) => `${Math.round(speed)} km/h`, more: "faster" },
+  { label: "Weight", icon: Weight, value: (a) => a.weightKg, format: formatMass, more: "heavier" },
+  { label: "Length", icon: Ruler, value: (a) => a.size.lengthCm, format: formatLength, more: "longer" },
+  { label: "Height", icon: HeightIcon, value: (a) => a.size.heightCm, format: formatLength, more: "taller" },
+  { label: "Wingspan", icon: WingspanIcon, value: (a) => a.size.wingspanCm, format: formatLength, more: "wider" },
+  { label: "Lifespan", icon: Hourglass, value: (a) => a.averageLifespanYears, format: (years) => `${round(years)} years`, more: "longer lived" },
+  { label: "Top speed", icon: Gauge, value: (a) => a.topSpeedKmh, format: (speed) => `${Math.round(speed)} km/h`, more: "faster" },
 ];
 
 export const knownNumber = (value: number | null | undefined) =>
@@ -31,7 +48,7 @@ export const knownNumber = (value: number | null | undefined) =>
 export function measuresOf(animal: Animal) {
   const all = MEASURES.map((measure) => ({ measure, value: knownNumber(measure.value(animal)) }));
   return {
-    known: all.flatMap(({ measure, value }) => (value ? [{ label: measure.label, text: measure.format(value) }] : [])),
+    known: all.flatMap(({ measure, value }) => (value ? [{ label: measure.label, icon: measure.icon, text: measure.format(value) }] : [])),
     missing: all.filter(({ value }) => !value).map(({ measure }) => measure.label.toLowerCase()),
   };
 }

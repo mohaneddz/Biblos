@@ -660,3 +660,23 @@ export function AlertShieldIcon(props: IconProps) {
   );
 }
 
+/** Open wings over a span line. */
+export function WingspanIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 8.2C10.4 5.4 6.6 4 2.5 4.6c.6 3.4 2.6 5.6 5.4 6.3L12 13.2l4.1-2.3c2.8-.7 4.8-2.9 5.4-6.3-4.1-.6-7.9.8-9.5 3.6Z" />
+      <path d="M12 8.2v5" />
+      <path d="M2.5 18.5h19M2.5 16.4v4.2M21.5 16.4v4.2" />
+    </IconBase>
+  );
+}
+
+/** Two marks and the distance from the ground between them. */
+export function HeightIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M5 20.5h14M5 3.5h14M12 6.5v11" />
+      <path d="m8.8 9.6 3.2-3.2 3.2 3.2M8.8 14.4l3.2 3.2 3.2-3.2" />
+    </IconBase>
+  );
+}

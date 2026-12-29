@@ -1,15 +1,14 @@
 import type { Animal } from "../../types/animal";
 import { displayNameOf } from "../../utils/lineage";
-import { knownNumber, listOut, MEASURES, type Measure } from "../../utils/measures";
+import { knownNumber, listOut, MEASURES, TRAIT_ICONS, type Measure, type TraitIcon } from "../../utils/measures";
 
-const NAMED: { label: string; value: (animal: Animal) => string[] }[] = [
-  { label: "Diet", value: (a) => [a.diet] },
-  { label: "Active", value: (a) => [a.activityPattern] },
-  { label: "Habitat", value: (a) => a.habitat },
-  { label: "Range", value: (a) => a.continents },
-  { label: "Status", value: (a) => [a.conservationStatus] },
+const NAMED: { label: string; icon: TraitIcon; value: (animal: Animal) => string[] }[] = [
+  { label: "Diet", icon: TRAIT_ICONS.diet, value: (a) => [a.diet] },
+  { label: "Active", icon: TRAIT_ICONS.active, value: (a) => [a.activityPattern] },
+  { label: "Habitat", icon: TRAIT_ICONS.habitat, value: (a) => a.habitat },
+  { label: "Range", icon: TRAIT_ICONS.range, value: (a) => a.continents },
+  { label: "Status", icon: TRAIT_ICONS.status, value: (a) => [a.conservationStatus] },
 ];
-
 
 function ratioNote(mine: number | null, other: number | null, more: string): string | null {
   if (!mine || !other || mine <= other) return null;
@@ -18,7 +17,7 @@ function ratioNote(mine: number | null, other: number | null, more: string): str
   return ratio < 2 ? `${Math.round((ratio - 1) * 100)}% ${more}` : `${Number(ratio.toPrecision(ratio >= 100 ? 3 : 2)).toLocaleString()} times ${more}`;
 }
 
-function Vertebra({ label }: { label: string }) {
+function Vertebra({ label, icon: Icon }: { label: string; icon: TraitIcon }) {
   return (
     <div className="relative z-10 flex h-[4.6rem] w-[11rem] items-center justify-center">
       <svg viewBox="0 0 176 74" aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
@@ -29,7 +28,10 @@ function Vertebra({ label }: { label: string }) {
         <path d="M58,15 C74,11 102,11 118,15 M60,63 C76,66 100,66 116,63" fill="none" stroke="var(--bone-shade)" strokeWidth="2" strokeLinecap="round" />
         <path d="M14,28 C24,31 34,31 42,29 M162,28 C152,31 142,31 134,29" fill="none" stroke="var(--bone-shade)" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      <span className="relative text-[0.92rem] font-bold text-[#2A2119]">{label}</span>
+      <span className="relative flex items-center gap-1.5 text-[0.88rem] font-bold text-[#2A2119]">
+        <Icon className="h-[1.05rem] w-[1.05rem] shrink-0 text-[#6E5637]" />
+        {label}
+      </span>
     </div>
   );
 }
@@ -97,14 +99,14 @@ export function TraitSpine({ left, right }: { left: Animal; right: Animal }) {
       {shown.map(({ trait, a, b }) => (
         <div key={trait.label} role="row" className={`${ROW} -mb-1`}>
           <div role="cell" className="grid"><NumericSide trait={trait} mine={a} other={b} side="left" /></div>
-          <div role="rowheader"><Vertebra label={trait.label} /></div>
+          <div role="rowheader"><Vertebra label={trait.label} icon={trait.icon} /></div>
           <div role="cell" className="grid"><NumericSide trait={trait} mine={b} other={a} side="right" /></div>
         </div>
       ))}
       {NAMED.map((trait) => (
         <div key={trait.label} role="row" className={`${ROW} -mb-1`}>
           <div role="cell" className="grid"><NamedSide mine={trait.value(left)} other={trait.value(right)} side="left" /></div>
-          <div role="rowheader"><Vertebra label={trait.label} /></div>
+          <div role="rowheader"><Vertebra label={trait.label} icon={trait.icon} /></div>
           <div role="cell" className="grid"><NamedSide mine={trait.value(right)} other={trait.value(left)} side="right" /></div>
         </div>
       ))}
