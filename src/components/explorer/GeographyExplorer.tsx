@@ -75,7 +75,7 @@ export function GeographyExplorer({ continent, onContinent }: GeographyExplorerP
         </Link>
       </div>
 
-      <div className="relative min-h-[30rem]">
+      <div className="relative min-h-[30rem] overflow-clip">
         <InteractiveEarthGlobe selectedContinent={continent} onSelectContinent={onContinent} />
         <ul aria-label="Regions" className="absolute left-4 top-5 z-20 grid gap-1">
           {REGIONS.map((region) => (
