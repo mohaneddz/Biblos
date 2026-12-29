@@ -475,3 +475,16 @@
 .ground-tab[aria-selected="true"]::after {
   transform: none;
 }
+
+/* Engravings on a coloured sky read as chalk in both themes. */
+.trait-engraving {
+  filter: invert(1) sepia(0.25) brightness(1.12);
+  opacity: 0.8;
+  animation: habitat-arrive 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Muted text inside a dark ground section, whatever the theme. */
+.ground-section {
+  --ink-muted: rgba(242, 240, 230, 0.68);
+  --accent-primary: #f0a58f;
+}
