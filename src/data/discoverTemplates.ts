@@ -8,7 +8,6 @@ export type HeroOrnamentLayer = {
 
 export type OrganicHeroTemplate = {
   id: string;
-  eyebrow: string;
   titleLine1: string;
   titleLine2: string;
   subtitle: string;
@@ -48,7 +47,6 @@ export type EngravingAnnotation = {
 
 export type PhenomenonFeatureTemplate = {
   id: string;
-  eyebrow: string;
   titleLine1: string;
   titleLine2: string;
   description: string;
@@ -93,12 +91,11 @@ export type PlanetHabitatBranch = {
 export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
   {
     id: "kingfisher-canopy",
-    eyebrow: "THE DIVERSITY OF LIFE",
     titleLine1: "Discover",
     titleLine2: "the living world",
     subtitle:
-      "A living field guide to Earth's extraordinary diversity — from the smallest cells to the mightiest forests.",
-    ctaLabel: "Explore Life",
+      "A living field guide to Earth's extraordinary diversity, from the smallest cells to the mightiest forests.",
+    ctaLabel: "Explore life",
     ctaRoute: "/species",
     clipPathD:
       "M 0,0.46 C 0.07,0.20 0.21,0.03 0.39,0.01 C 0.56,0 0.78,0 1,0 L 1,0.89 C 0.88,0.84 0.74,0.97 0.58,0.94 C 0.43,0.91 0.30,0.82 0.16,0.87 C 0.07,0.90 0.02,0.94 0,0.97 Z",
@@ -160,12 +157,11 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
   },
   {
     id: "beetle-architecture",
-    eyebrow: "ARCHITECTURE OF FORM",
     titleLine1: "Life,",
     titleLine2: "in every form",
     subtitle:
       "Explore iridescent armor, microscopic symmetries, and evolutionary blueprints across Earth's realms.",
-    ctaLabel: "Explore Tree of Life",
+    ctaLabel: "Climb the Tree of Life",
     ctaRoute: "/tree",
     clipPathD:
       "M 0,0.40 C 0.08,0.16 0.24,0.03 0.44,0.01 C 0.64,0 0.82,0.01 1,0 L 1,0.92 C 0.85,0.86 0.70,0.98 0.54,0.94 C 0.37,0.90 0.22,0.83 0.09,0.89 C 0.04,0.91 0.01,0.94 0,0.96 Z",
@@ -220,12 +216,11 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
   },
   {
     id: "octopus-abyss",
-    eyebrow: "OCEANS & DEPTHS",
     titleLine1: "Beneath",
     titleLine2: "the living sea",
     subtitle:
       "From sunlit coral gardens to aphotic hydrothermal vents, trace marine intelligence and adaptation.",
-    ctaLabel: "Explore Deep Sea",
+    ctaLabel: "Go to the deep sea",
     ctaRoute: "/species?realm=DeepSea",
     clipPathD:
       "M 0,0.44 C 0.08,0.20 0.22,0.04 0.41,0.01 C 0.60,0 0.80,0.02 1,0 L 1,0.90 C 0.86,0.96 0.72,0.85 0.56,0.93 C 0.40,0.98 0.24,0.85 0.10,0.90 C 0.04,0.92 0.01,0.94 0,0.96 Z",
@@ -396,16 +391,15 @@ export const CABINET_TAXONOMY_BRANCHES = [
 export const PHENOMENON_TEMPLATES: PhenomenonFeatureTemplate[] = [
   {
     id: "camouflage",
-    eyebrow: "FEATURE",
     titleLine1: "The art of",
     titleLine2: "camouflage",
     description:
-      "How life hides in plain sight — from shifting chromatophores and dermal crystals to remarkable mimicry across canopy and reef.",
-    ctaLabel: "Explore Camouflage & Reptiles",
+      "How life hides in plain sight: from shifting chromatophores and dermal crystals to remarkable mimicry across canopy and reef.",
+    ctaLabel: "Meet the reptiles",
     ctaRoute: "/life-class/reptilia",
     layout: "left-sweep",
     outerClipPathD:
-      "M 0,0 L 0.85,0 C 0.72,0.17 0.69,0.37 0.75,0.59 C 0.82,0.79 0.90,0.92 0.98,1 L 0,1 Z",
+      "M 0,0.07 C 0.16,0 0.30,0.06 0.46,0.025 C 0.62,-0.005 0.74,0.01 0.84,0.05 C 0.73,0.19 0.69,0.37 0.75,0.57 C 0.80,0.72 0.90,0.80 0.93,0.88 C 0.86,1.0 0.70,0.94 0.55,0.965 C 0.38,0.995 0.20,0.93 0,0.985 Z",
     seamClipPathD:
       "M 0,0 L 0.56,0 C 0.42,0.23 0.28,0.47 0.17,0.74 C 0.11,0.88 0.08,0.95 0.06,1 L 0,1 Z",
     macroTextureAssetId: "texture/chameleon",
@@ -426,16 +420,15 @@ export const PHENOMENON_TEMPLATES: PhenomenonFeatureTemplate[] = [
   },
   {
     id: "structural-color",
-    eyebrow: "FEATURE",
     titleLine1: "Light woven",
     titleLine2: "into wing & shell",
     description:
       "Microscopic photonic scales and chitin layers bend wavelengths without pigment, painting beetles and butterflies in living iridescence.",
-    ctaLabel: "Explore Arthropods",
+    ctaLabel: "Meet the arthropods",
     ctaRoute: "/life-class/arthropoda",
     layout: "right-sweep",
     outerClipPathD:
-      "M 0.15,0 L 1,0 L 1,1 L 0.02,1 C 0.10,0.90 0.18,0.76 0.24,0.56 C 0.30,0.34 0.27,0.16 0.15,0 Z",
+      "M 0.16,0.05 C 0.28,0 0.44,0.05 0.60,0.025 C 0.76,0 0.88,0.06 1,0.03 L 1,0.975 C 0.84,0.93 0.70,1.0 0.52,0.97 C 0.36,0.94 0.18,1.0 0.07,0.88 C 0.11,0.80 0.19,0.73 0.24,0.56 C 0.30,0.36 0.27,0.19 0.16,0.05 Z",
     seamClipPathD:
       "M 0.44,0 L 1,0 L 1,1 L 0.93,1 C 0.91,0.94 0.87,0.86 0.81,0.72 C 0.70,0.46 0.56,0.22 0.44,0 Z",
     macroTextureAssetId: "texture/moth_scales",
@@ -454,16 +447,15 @@ export const PHENOMENON_TEMPLATES: PhenomenonFeatureTemplate[] = [
   },
   {
     id: "cephalopod-intelligence",
-    eyebrow: "FEATURE",
     titleLine1: "Minds of",
     titleLine2: "the living ocean",
     description:
       "Distributed nervous systems, skin papillae, and instantaneous pigment arrays make cephalopods masters of problem-solving and disguise.",
-    ctaLabel: "Explore Cephalopods",
+    ctaLabel: "Meet the cephalopods",
     ctaRoute: "/life-class/cephalopoda",
     layout: "left-sweep",
     outerClipPathD:
-      "M 0,0 L 0.86,0 C 0.74,0.18 0.70,0.38 0.76,0.60 C 0.82,0.80 0.90,0.93 0.97,1 L 0,1 Z",
+      "M 0,0.03 C 0.18,0.08 0.34,0 0.52,0.03 C 0.66,0.05 0.76,0 0.85,0.05 C 0.74,0.20 0.70,0.38 0.76,0.58 C 0.81,0.73 0.90,0.80 0.92,0.88 C 0.84,1.0 0.66,0.93 0.50,0.97 C 0.32,1.0 0.16,0.94 0,0.975 Z",
     seamClipPathD:
       "M 0,0 L 0.54,0 C 0.41,0.24 0.27,0.48 0.16,0.74 C 0.11,0.87 0.07,0.95 0.05,1 L 0,1 Z",
     macroTextureAssetId: "texture/coral_polyps",

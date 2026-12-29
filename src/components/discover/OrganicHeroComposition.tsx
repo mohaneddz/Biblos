@@ -17,7 +17,7 @@ type OrganicHeroCompositionProps = {
  * - Art-directed per-template SVG curved canopy mask (edge-to-edge w-full)
  * - 4 distinct depth planes: backdrop, mid-ground vegetation, soaring specimen, foreground ornaments
  * - Subtle pointer + scroll depth parallax (automatically disabled under prefers-reduced-motion)
- * - Consistent max-w-[1440px] editorial typography grid aligned with sections below
+ * - Consistent max-w-[1800px] editorial typography grid aligned with sections below
  */
 export function OrganicHeroComposition({
   template,
@@ -65,7 +65,7 @@ export function OrganicHeroComposition({
       onPointerLeave={handlePointerLeave}
       className="relative w-full overflow-visible"
     >
-      <div className="relative w-full min-h-[26rem] sm:min-h-[30rem] lg:min-h-[33rem]">
+      <div className="relative w-full min-h-[26rem] lg:min-h-[clamp(27rem,58vh,34rem)]">
         {/* Per-template Organic Curved Hero Clip Path */}
         <svg aria-hidden="true" className="pointer-events-none absolute h-0 w-0">
           <defs>
@@ -177,19 +177,12 @@ export function OrganicHeroComposition({
             />
           ))}
 
-        {/* CONTENT GRID: Unified max-w-[1440px] Editorial Alignment */}
-        <div className="relative z-30 mx-auto max-w-[1440px] grid min-h-[26rem] sm:min-h-[30rem] lg:min-h-[33rem] grid-cols-1 lg:grid-cols-[1.06fr_1fr] items-center gap-6 px-6 py-10 sm:px-10 lg:px-14">
+        {/* CONTENT GRID: Unified max-w-[1800px] Editorial Alignment */}
+        <div className="relative z-30 mx-auto max-w-[1800px] grid min-h-[26rem] lg:min-h-[clamp(27rem,58vh,34rem)] grid-cols-1 lg:grid-cols-[1.06fr_1fr] items-center gap-6 px-6 py-10 sm:px-10 lg:px-14">
           {!isLeftCopy && <div className="hidden lg:block" />}
 
           <div className="flex flex-col items-start text-[#F2F0E6] max-w-lg lg:pl-4">
-            <div className="flex items-center gap-3">
-              <span className="text-[0.68rem] font-semibold uppercase tracking-[0.26em] text-[#E6E3D6]/85">
-                {template.eyebrow}
-              </span>
-              <span className="h-px w-12 bg-[#E6E3D6]/40" />
-            </div>
-
-            <h1 className="mt-3 font-display text-[clamp(2.85rem,4.9vw,4.5rem)] font-medium leading-[1.01] tracking-[-0.02em] text-[#FAF8F2] drop-shadow-[0_4px_24px_rgba(0,0,0,0.42)]">
+            <h1 className="font-display text-[clamp(2.85rem,4.9vw,4.5rem)] font-medium leading-[1.01] tracking-[-0.02em] text-[#FAF8F2] drop-shadow-[0_4px_24px_rgba(0,0,0,0.42)]">
               {template.titleLine1}
               <br />
               {template.titleLine2}
@@ -202,32 +195,21 @@ export function OrganicHeroComposition({
             <div className="mt-6 flex flex-wrap items-center gap-4">
               <Link
                 to={template.ctaRoute}
-                className="inline-flex items-center gap-2 rounded-full bg-[#CB5A42] px-6 py-2.5 text-sm font-semibold text-[#FAF8F2] shadow-lg transition hover:bg-[#B44B34] hover:-translate-y-0.5"
+                className="inline-flex items-center gap-2 rounded-full bg-[#CB5A42] px-6 py-2.5 text-sm font-semibold text-[#FAF8F2] transition hover:bg-[#B44B34] hover:-translate-y-0.5"
               >
                 {template.ctaLabel}
                 <ArrowRight className="h-4 w-4" />
               </Link>
 
-              {/* Restrained Dynamic Composition Switcher */}
-              <div className="inline-flex items-center gap-1 rounded-full border border-white/18 bg-black/28 p-1 backdrop-blur-sm">
-                <button
-                  type="button"
-                  onClick={onPrev}
-                  aria-label="Previous hero composition"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#F2F0E6] hover:bg-white/15 transition cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
+              <div className="inline-flex items-center gap-1">
+                <button type="button" onClick={onPrev} aria-label="Previous scene" className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#F2F0E6] transition hover:bg-white/15">
+                  <ChevronLeft className="h-5 w-5" />
                 </button>
-                <span className="px-1.5 text-[0.68rem] font-semibold text-[#E6E3D6]/85 tabular-nums">
-                  {index + 1}/{total}
+                <span aria-live="polite" className="text-[0.84rem] tabular-nums text-[#E6E3D6]/85">
+                  {index + 1} of {total}
                 </span>
-                <button
-                  type="button"
-                  onClick={onNext}
-                  aria-label="Next hero composition"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#F2F0E6] hover:bg-white/15 transition cursor-pointer"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
+                <button type="button" onClick={onNext} aria-label="Next scene" className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#F2F0E6] transition hover:bg-white/15">
+                  <ChevronRight className="h-5 w-5" />
                 </button>
               </div>
             </div>
