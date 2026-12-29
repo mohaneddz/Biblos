@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Link2, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
 import { CutoutDialog } from "../components/cutout/CutoutDialog";
@@ -31,6 +31,7 @@ import {
 } from "../services/speciesStore";
 import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeService";
 import type { Animal, SpeciesVideo } from "../types/animal";
+import type { SpeciesImageAsset } from "../types/media";
 import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
 import { binomialOf, displayNameOf } from "../utils/lineage";
@@ -122,6 +123,14 @@ function hostOf(url: string): string {
   } catch {
     return "Source";
   }
+}
+
+// iNaturalist records only the species page, but the image address carries the photo's own id.
+// Some GBIF records give a bare identifier instead of a page, so those fall back to the image file.
+function sourcePageOf({ source, sourceUrl, url }: SpeciesImageAsset): string {
+  const photoId = source === "iNaturalist" ? /\/photos\/(\d+)\//.exec(url)?.[1] : undefined;
+  if (photoId) return `https://www.inaturalist.org/photos/${photoId}`;
+  return sourceUrl && /^https?:\/\//i.test(sourceUrl) ? sourceUrl : url;
 }
 
 export default function SpeciesDetail() {
@@ -508,7 +517,19 @@ export default function SpeciesDetail() {
             <div className="gap-x-8 sm:columns-2 lg:columns-3">
               {gallery.map((asset) => (
                 <figure key={asset.url} className="mb-9 break-inside-avoid">
-                  <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                  <div className="group relative">
+                    <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenExternal(sourcePageOf(asset))}
+                      aria-label={`Open the source of this photograph on ${hostOf(sourcePageOf(asset))}`}
+                      title={sourcePageOf(asset)}
+                      className="group/link absolute right-3 top-3 inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+                    >
+                      <Link2 className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:-rotate-45 motion-reduce:transition-none" />
+                      Link
+                    </button>
+                  </div>
                   <figcaption className="mt-2 text-[0.78rem] leading-snug text-[var(--ink-muted)]">{asset.attribution || asset.source}</figcaption>
                 </figure>
               ))}
