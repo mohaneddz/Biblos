@@ -342,10 +342,20 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
         ("gbif_iucn", fetch_gbif_iucn),
         ("gbif_distributions", fetch_gbif_pages("distributions")),
         ("gbif_profiles", fetch_gbif_pages("speciesProfiles")),
-        ("gbif_occurrences", fetch_gbif_occurrences),
     ):
         if wanted(kind):
             harvest(cache, kind, taxon_keys, fetch, workers=8)
+    if wanted("gbif_occurrences"):
+        from species_facts import Evidence, needs_record_counts
+
+        evidence = Evidence(cache)
+        living = {
+            str(accepted_key(matches.get(key)))
+            for row, key in zip(rows, match_keys)
+            if accepted_key(matches.get(key)) and not row["is_extinct"]
+        }
+        unsettled = [taxon for taxon in taxon_keys if taxon in living and needs_record_counts(taxon, evidence)]
+        harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=3)
     if wanted("wikidata"):
         items = [row["wikidata_id"] for row in rows if row["wikidata_id"]]
         harvest(cache, "wikidata", items, fetch_wikidata, batch_size=250, workers=1)

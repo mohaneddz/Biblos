@@ -321,6 +321,18 @@ class Evidence:
         self.wikidata_values = cache.load("wikidata_value")
         self.ancestry = cache.load("inat_ancestry")
         self.fossils = cache.load("pbdb")
+        self.usual_order = self.usual_parent("family", "order")
+        self.usual_class = self.usual_parent("order", "class")
+
+    def usual_parent(self, child: str, parent: str) -> dict[str, str]:
+        """Which order GBIF files a family under, and which class an order."""
+        seen: dict[str, Counter] = {}
+        for match in self.matches.values():
+            ranks = normalize_ranks({column: (match or {}).get(rank) for column, rank in RANKS.items()})
+            by_name = {rank: ranks[column] for column, rank in RANKS.items()}
+            if by_name[child] and by_name[parent]:
+                seen.setdefault(by_name[child], Counter())[by_name[parent]] += 1
+        return {name: parents.most_common(1)[0][0] for name, parents in seen.items()}
 
     def match(self, name: str, kingdom: str | None) -> dict | None:
         match = self.matches.get(match_key(name, kingdom))
@@ -359,18 +371,25 @@ def normalize_ranks(ranks: dict[str, str | None]) -> dict[str, str | None]:
 
 def resolve_ranks(row: dict, evidence: Evidence, facts: Facts) -> None:
     match = evidence.match(row["canonical_name"], row["kingdom"]) or {}
-    ancestry = evidence.ancestry.get(str(row["inat_taxon_id"])) or {}
-    ancestors = ancestry.get("ancestors") or {}
+    ancestors = (evidence.ancestry.get(str(row["inat_taxon_id"])) or {}).get("ancestors") or {}
     if ancestors.get("kingdom") not in (None, row["kingdom"]) and row["kingdom"] in ("Animalia", "Plantae", "Fungi"):
         ancestors = {}
     backbone = normalize_ranks({column: match.get(rank) for column, rank in RANKS.items()})
     second = normalize_ranks({column: ancestors.get(rank) for column, rank in RANKS.items()})
-    for column in RANKS:
+    fossil = row if row["is_extinct"] else {}
+
+    # From the family up, so that a gap is filled from the same classification where possible.
+    for column in ("genus", "family", "order_name", "class_name", "phylum"):
         facts.state(column, backbone[column], "GBIF Backbone")
+        if column == "order_name":
+            facts.state(column, evidence.usual_order.get(facts.values.get("family")), "GBIF Backbone")
+        if column == "class_name":
+            facts.state(column, evidence.usual_class.get(facts.values.get("order_name")), "GBIF Backbone")
         facts.state(column, second[column], "iNaturalist")
-    if row["is_extinct"]:
-        for column in RANKS:
-            facts.state(column, row.get(column), "Paleobiology Database")
+        known = fossil.get(column)
+        misplaced = column == "order_name" and evidence.usual_class.get(known) not in (None, backbone["class_name"] or fossil.get("class_name"))
+        if not misplaced:
+            facts.state(column, known, "Paleobiology Database")
     facts.state("genus", row["canonical_name"].split()[0], "Scientific name")
 
 
@@ -381,6 +400,14 @@ def resolve_status(row: dict, evidence: Evidence, taxon: str, wikidata_status: s
     code = (evidence.iucn.get(taxon) or {}).get("code")
     facts.state("conservation_status", IUCN_LABELS.get(code), "IUCN Red List")
     facts.state("conservation_status", wikidata_status, "Wikidata")
+
+
+def needs_record_counts(taxon: str, evidence: Evidence) -> bool:
+    """False when a species' region is settled without counting its records."""
+    flags = water_flags(evidence.profiles.get(taxon) or [])
+    if flags["marine"] and not flags["terrestrial"] and not flags["freshwater"]:
+        return False
+    return not read_distributions(evidence.distributions.get(taxon) or []).botanical
 
 
 def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, facts: Facts) -> None:
@@ -522,8 +549,8 @@ KINGDOM_NOUN = {
 
 def clean_summary(text: str) -> str:
     """Remove what a stripped pronunciation template leaves behind: `()`, `(; meaning x)`."""
-    text = re.sub(r"\(\s*[;,:]\s*", "(", text)
-    text = re.sub(r"\s*\(\s*\)", "", text)
+    text = re.sub(r"\(\s*[;,:]\s*(?!(?:or|and)\s*\))", "(", text)
+    text = re.sub(r"\s*\((?:\s|[,;]|\bor\b|\band\b)*\)", "", text)
     return re.sub(r"\s+([,.;])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
 
 

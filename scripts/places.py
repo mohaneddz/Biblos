@@ -121,7 +121,7 @@ CHECKLIST_REGIONS = {
 # Names in prose beyond the countries. An empty tuple stops a shorter name from matching inside.
 PROSE_PLACES = {
     AFRICA: """
-        Africa|Sahara|Sahel|Maghreb|Congo Basin|Horn of Africa|Zanzibar|Kalahari|Serengeti|KwaZulu-Natal|Cape Province
+        Africa|African continent|African mainland|Sahara|Sahel|Maghreb|Congo Basin|Horn of Africa|Zanzibar|Kalahari|Serengeti|KwaZulu-Natal|Cape Province
     """,
     ASIA: """
         Asia|Southeast Asia|Middle East|Arabian Peninsula|Arabia|Himalayas|Himalaya|Siberia|Indian subcontinent|Borneo

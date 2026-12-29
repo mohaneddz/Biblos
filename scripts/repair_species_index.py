@@ -49,13 +49,14 @@ def has_invented_key(row: dict) -> bool:
 
 
 def resolve_identity(row: dict, match: dict | None, taken: set[int]) -> dict:
-    """The species' own GBIF key. One GBIF does not know gets its negated iNaturalist id,
+    """The species' own GBIF key. One GBIF does not know, or
+    files under a name the catalogue already holds, gets its negated iNaturalist id,
     which cannot be mistaken for another taxon's key."""
     identity = {column: row[column] for column in IDENTITY_COLUMNS}
     key = match["usageKey"] if match else None
     if key and key != row["gbif_taxon_key"] and key not in taken:
         identity.update(gbif_taxon_key=key, scientific_name=match["scientificName"])
-    elif has_invented_key(row) and not key:
+    elif has_invented_key(row):
         identity["gbif_taxon_key"] = -row["inat_taxon_id"]
     identity["id"] = f"gbif-{identity['gbif_taxon_key']}"
     return identity
