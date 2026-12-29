@@ -1025,6 +1025,43 @@ def load_known_names() -> dict[str, dict]:
 VALID_KINGDOMS = {"Animalia", "Plantae", "Fungi", "Chromista", "Protozoa", "Bacteria", "Archaea"}
 
 
+def match_gbif_backbone(canonical: str, kingdom_hint: str | None = "Animalia") -> dict | None:
+    """Resolve official GBIF Backbone Taxonomy metadata (CC BY 4.0)."""
+    kingdom_param = f"&kingdom={urllib.parse.quote(kingdom_hint)}" if kingdom_hint else ""
+    url = (
+        f"https://api.gbif.org/v1/species/match?"
+        f"name={urllib.parse.quote(canonical)}{kingdom_param}&strict=true"
+    )
+    data = http_get_json(url, timeout=15)
+    if not isinstance(data, dict):
+        return None
+    match_type = (data.get("matchType") or "NONE").upper()
+    if match_type in ("NONE", "HIGHERRANK"):
+        return None
+    kingdom = (data.get("kingdom") or "").strip()
+    if kingdom not in VALID_KINGDOMS:
+        return None
+    if kingdom_hint and kingdom.lower() != kingdom_hint.lower():
+        return None
+    usage_key = data.get("usageKey")
+    if not isinstance(usage_key, int) or usage_key <= 1:
+        return None
+    rank = (data.get("rank") or "").upper()
+    if rank not in ("SPECIES", "SUBSPECIES", ""):
+        return None
+    return {
+        "gbif_taxon_key": usage_key,
+        "scientific_name": data.get("scientificName") or canonical,
+        "canonical_name": extract_canonical_binomial(data.get("canonicalName")) or canonical,
+        "kingdom": kingdom,
+        "phylum": data.get("phylum"),
+        "class_name": data.get("class"),
+        "order_name": data.get("order"),
+        "family": data.get("family"),
+        "genus": data.get("genus") or canonical.split()[0],
+    }
+
+
 def resolve_wikimedia_batch(targets: list[tuple[str, bool, str | None]]) -> dict[str, dict]:
     """Resolve Wikimedia Commons medium thumbnails concurrently with local cache (merging v1 + v2)."""
     v1_path = CACHE_DIR / "wikimedia_image_cache.json"
