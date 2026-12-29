@@ -59,7 +59,6 @@ export function GeographyExplorer({ continent, onContinent }: GeographyExplorerP
                 type="button"
                 aria-pressed={selected?.id === animal.id}
                 onClick={() => setSelected(animal)}
-                onDoubleClick={() => setSelected(animal)}
                 className={`group flex w-full cursor-pointer items-center gap-3.5 py-1.5 text-left ${selected?.id === animal.id ? "is-selected" : ""}`}
               >
                 <LineageFrame shape={lineageShapeOf(animal)} className="h-12 w-[3.75rem] shrink-0">
@@ -96,7 +95,7 @@ export function GeographyExplorer({ continent, onContinent }: GeographyExplorerP
           ))}
         </ul>
         {selected && (
-          <Link key={selected.id} to={`/species/${selected.id}`} className="group reveal-in absolute bottom-4 left-4 z-20 flex max-w-[27rem] items-center gap-5">
+          <Link key={selected.id} to={`/species/${selected.id}`} state={{ preview: selected }} className="group reveal-in absolute bottom-4 left-4 z-20 flex max-w-[27rem] items-center gap-5">
             <LineageFrame shape={lineageShapeOf(selected)} className="h-28 w-36 shrink-0">
               <SpeciesImage animal={selected} className="h-full w-full" fitClassName="h-full w-full object-cover" />
             </LineageFrame>

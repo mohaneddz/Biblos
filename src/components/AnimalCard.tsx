@@ -245,7 +245,7 @@ export function AnimalCard({ animal, selected = false, onSelect, compact = false
           role="button"
           tabIndex={0}
           onClick={() => onSelect(animal)}
-          onDoubleClick={() => navigate(`/species/${animal.id}`)}
+          onDoubleClick={() => navigate(`/species/${animal.id}`, { state: { preview: animal } })}
           aria-pressed={selected}
           onKeyDown={(e) => {
             if (e.target !== e.currentTarget) return;
@@ -262,6 +262,7 @@ export function AnimalCard({ animal, selected = false, onSelect, compact = false
       ) : (
         <Link
           to={`/species/${animal.id}`}
+          state={{ preview: animal }}
           onContextMenu={handleContextMenu}
           className={sharedClassName}
         >
@@ -297,7 +298,7 @@ export function AnimalCard({ animal, selected = false, onSelect, compact = false
               type="button"
               className={btnClass}
               onClick={() => {
-                navigate(`/species/${animal.id}`);
+                navigate(`/species/${animal.id}`, { state: { preview: animal } });
                 setMenuPos(null);
               }}
             >

@@ -23,7 +23,7 @@ export function SpecimenInspector({ animal, bookmarked }: { animal: Animal; book
 
   return (
     <div key={animal.id} className="reveal-in">
-      <Link to={`/species/${animal.id}`} tabIndex={-1} aria-hidden="true" className="group block">
+      <Link to={`/species/${animal.id}`} state={{ preview: animal }} tabIndex={-1} aria-hidden="true" className="group block">
         <LineageFrame shape={lineageShapeOf(animal)} className="aspect-[5/4] w-full">
           <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover" />
         </LineageFrame>
@@ -47,7 +47,7 @@ export function SpecimenInspector({ animal, bookmarked }: { animal: Animal; book
         )}
       </dl>
       <div className="mt-6 flex items-center gap-1.5">
-        <Link to={`/species/${animal.id}`} className="primary-button">
+        <Link to={`/species/${animal.id}`} state={{ preview: animal }} className="primary-button">
           Open profile <ArrowRight className="h-4 w-4" />
         </Link>
         <button

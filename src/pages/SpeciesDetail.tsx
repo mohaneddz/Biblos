@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
@@ -125,7 +125,9 @@ function hostOf(url: string): string {
 
 export default function SpeciesDetail() {
   const { id = "" } = useParams();
-  const baseAnimal = animalMap.get(id);
+  // The page that linked here may already hold the index record. Show it while the full profile loads.
+  const handedOver = (useLocation().state as { preview?: Animal } | null)?.preview;
+  const baseAnimal = animalMap.get(id) ?? (handedOver?.id === id ? handedOver : undefined);
 
   const [animal, setAnimal] = useState<Animal | null>(() => getCachedSpecies(id) ?? baseAnimal ?? null);
   const [loading, setLoading] = useState(() => !baseAnimal && (id.startsWith("gbif-") || id.startsWith("wiki-")));
@@ -155,7 +157,7 @@ export default function SpeciesDetail() {
     if (!id) return;
     setActiveTab("overview");
     const cached = getCachedSpecies(id);
-    const seeded = cached ?? animalMap.get(id) ?? null;
+    const seeded = cached ?? baseAnimal ?? null;
     setAnimal(seeded);
     pushRecentlyViewed(id);
 

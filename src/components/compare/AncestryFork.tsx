@@ -79,7 +79,7 @@ export function AncestryFork({ left, right }: { left: Animal; right: Animal }) {
       </ol>
 
       {parted.length > 0 && (
-        <div className="absolute inset-x-[12%] top-[7%] grid grid-cols-2 text-[0.8rem] font-semibold leading-[1.55]">
+        <div className="absolute inset-x-[15%] top-[5%] grid grid-cols-2 text-[0.8rem] font-semibold leading-[1.55]">
           {[left, right].map((animal, side) => (
             <ul
               key={side}
