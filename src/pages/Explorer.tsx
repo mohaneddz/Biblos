@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ComposableMap, Geographies, Geography, ZoomableGroup } from "react-simple-maps";
 import {
   ArrowRight,
   ChevronLeft,
@@ -8,12 +7,10 @@ import {
   Compass,
   Globe,
   History,
-  Minus,
-  Plus,
-  RotateCcw,
   Search,
   Sparkles,
 } from "lucide-react";
+import { InteractiveEarthGlobe } from "../components/InteractiveEarthGlobe";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { resolveEditorialAsset } from "../services/assetPackLoader";
 import { continents } from "../data/discovery";
@@ -23,18 +20,6 @@ import type { Animal, Continent } from "../types/animal";
 import { isLatinText } from "../services/gbifService";
 
 type ExplorerMode = "geography" | "traits" | "deeptime";
-
-const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
-
-const CONTINENT_COUNTRY_IDS: Record<string, Set<number>> = {
-  Africa: new Set([12, 24, 72, 108, 120, 132, 140, 144, 148, 174, 175, 178, 180, 204, 226, 231, 232, 260, 262, 266, 270, 288, 324, 384, 404, 426, 430, 434, 450, 454, 466, 478, 504, 508, 516, 562, 566, 624, 638, 646, 678, 686, 694, 706, 710, 716, 729, 732, 788, 800, 818, 834, 894]),
-  Asia: new Set([4, 31, 48, 50, 64, 96, 104, 116, 142, 156, 158, 268, 356, 360, 364, 368, 376, 392, 398, 400, 408, 410, 414, 417, 418, 422, 458, 462, 496, 524, 512, 586, 608, 634, 643, 682, 703, 704, 784, 760, 762, 764, 792, 860]),
-  Europe: new Set([8, 20, 40, 56, 70, 100, 112, 191, 203, 208, 233, 246, 250, 276, 300, 348, 352, 372, 380, 428, 438, 440, 442, 470, 492, 498, 499, 528, 578, 616, 620, 642, 688, 703, 705, 724, 752, 756, 804, 826]),
-  "North America": new Set([28, 44, 52, 84, 124, 188, 192, 214, 222, 320, 332, 340, 388, 484, 558, 591, 659, 662, 670, 780]),
-  "South America": new Set([32, 68, 76, 152, 170, 218, 328, 600, 604, 740, 858, 862]),
-  Australia: new Set([36, 540, 548, 598]),
-  Antarctica: new Set([10]),
-};
 
 type GeologicalPeriod = {
   id: string;
@@ -174,8 +159,6 @@ export default function Explorer() {
   const [geoSpecies, setGeoSpecies] = useState<Animal[]>([]);
   const [geoTotal, setGeoTotal] = useState(0);
   const [selectedSpecies, setSelectedSpecies] = useState<Animal | null>(null);
-  const [mapZoom, setMapZoom] = useState(1);
-  const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
 
   // Deep Time state
   const [periodIndex, setPeriodIndex] = useState(7); // Jurassic default
@@ -204,7 +187,7 @@ export default function Explorer() {
     );
   };
 
-  // Query real local SQLite species for Geography mode
+  // Query real local SQLite species for Geography mode with strict continent check
   useEffect(() => {
     if (mode !== "geography") return;
     let active = true;
@@ -213,9 +196,13 @@ export default function Explorer() {
       habitat: geoHabitat || undefined,
     }).then((res) => {
       if (!active) return;
-      const list = res.hits.map(previewAnimalFromHit);
+      const list = res.hits
+        .map(previewAnimalFromHit)
+        .filter((a) =>
+          a.continents.some((c) => c.toLowerCase() === selectedContinent.toLowerCase()),
+        );
       setGeoSpecies(list);
-      setGeoTotal(res.total_count ?? list.length);
+      setGeoTotal(list.length > 0 ? Math.min(res.total_count ?? list.length, Math.max(list.length, res.total_count ?? 0)) : 0);
       setSelectedSpecies((prev) =>
         prev && list.some((x) => x.id === prev.id) ? prev : list[0] ?? null,
       );
@@ -253,8 +240,6 @@ export default function Explorer() {
     });
     return matched;
   }, [extinctPool, activePeriod]);
-
-  const activeCountrySet = CONTINENT_COUNTRY_IDS[selectedContinent] ?? null;
 
   return (
     <div className="page-frame">
@@ -403,135 +388,30 @@ export default function Explorer() {
             </div>
           </aside>
 
-          {/* Right Map + Bottom Species Preview */}
+          {/* Right 3D Planetary Observatory + Bottom Species Preview */}
           <div className="flex flex-col gap-4 min-w-0">
-            <div className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[#101814] text-[#F2F0E6]">
-              {/* Continent quick bar */}
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#0B110E]/90 px-3.5 py-2.5">
-                {continents.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setContinent(c)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer ${
-                      selectedContinent === c
-                        ? "bg-[#CB5A42] text-white"
-                        : "bg-white/6 text-[#D2D4CA] hover:bg-white/12 hover:text-white"
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-
-              <div className="relative h-[24rem] w-full">
-                <ComposableMap
-                  projection="geoEqualEarth"
-                  projectionConfig={{ scale: 155 }}
-                  className="h-full w-full"
+            {/* Continent quick selector strip */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {continents.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setContinent(c)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    selectedContinent === c
+                      ? "bg-[var(--accent-primary)] text-white shadow-sm"
+                      : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                  }`}
                 >
-                  <ZoomableGroup zoom={mapZoom} onMoveEnd={({ zoom }: { zoom: number }) => setMapZoom(zoom)}>
-                    <Geographies geography={GEO_URL}>
-                      {({
-                        geographies,
-                      }: {
-                        geographies: Array<{
-                          rsmKey: string;
-                          id: string | number;
-                          properties?: { name?: string };
-                        }>;
-                      }) =>
-                        geographies.map((geo) => {
-                          const numId = Number(geo.id);
-                          const isHighlighted =
-                            selectedContinent === "Oceans"
-                              ? false
-                              : Boolean(activeCountrySet?.has(numId));
-                          return (
-                            <Geography
-                              key={geo.rsmKey}
-                              geography={geo}
-                              onMouseEnter={() => setHoveredCountry(geo.properties?.name || null)}
-                              onMouseLeave={() => setHoveredCountry(null)}
-                              onClick={() => {
-                                for (const [cont, set] of Object.entries(CONTINENT_COUNTRY_IDS)) {
-                                  if (set.has(numId)) {
-                                    setContinent(cont as Continent);
-                                    break;
-                                  }
-                                }
-                              }}
-                              style={{
-                                default: {
-                                  fill: isHighlighted ? "#CB5A42" : "#26352D",
-                                  stroke: "#101814",
-                                  strokeWidth: 0.6,
-                                  outline: "none",
-                                  cursor: "pointer",
-                                },
-                                hover: {
-                                  fill: isHighlighted ? "#E0715A" : "#4A664D",
-                                  stroke: "#F2F0E6",
-                                  strokeWidth: 0.7,
-                                  outline: "none",
-                                  cursor: "pointer",
-                                },
-                                pressed: {
-                                  fill: "#CB5A42",
-                                  outline: "none",
-                                },
-                              }}
-                            />
-                          );
-                        })
-                      }
-                    </Geographies>
-                  </ZoomableGroup>
-                </ComposableMap>
-
-                {/* Map Zoom Controls */}
-                <div className="absolute right-3 top-3 flex flex-col gap-1 rounded-lg border border-white/12 bg-[#0B110E]/85 p-1 backdrop-blur-md">
-                  <button
-                    type="button"
-                    onClick={() => setMapZoom((z) => Math.min(4, z * 1.35))}
-                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 cursor-pointer"
-                    aria-label="Zoom in map"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMapZoom((z) => Math.max(1, z / 1.35))}
-                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 cursor-pointer"
-                    aria-label="Zoom out map"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMapZoom(1)}
-                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 cursor-pointer"
-                    aria-label="Reset map zoom"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {/* Map Semantics Legend */}
-                <div className="absolute bottom-3 left-3 rounded-lg border border-white/12 bg-[#0B110E]/88 px-3 py-2 text-[0.7rem] text-[#D2D4CA] backdrop-blur-md">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-[#CB5A42]" />
-                      Selected Region: {selectedContinent}
-                    </span>
-                    {hoveredCountry && <span className="text-[#A5B8A2]">· {hoveredCountry}</span>}
-                  </div>
-                  <p className="mt-0.5 text-[0.65rem] text-[#98A49B]">
-                    Continental occurrence highlight (regional metadata, not point-level GPS tracking)
-                  </p>
-                </div>
-              </div>
+                  {c}
+                </button>
+              ))}
             </div>
+
+            <InteractiveEarthGlobe
+              selectedContinent={selectedContinent}
+              onSelectContinent={setContinent}
+            />
 
             {/* Selected Species Drawer */}
             {selectedSpecies && (

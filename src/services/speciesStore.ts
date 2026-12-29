@@ -113,33 +113,98 @@ function asContinents(values: string[] | undefined): Continent[] {
   return normalized.length > 0 ? normalized : ["Unknown"];
 }
 
-function mockSearch(query: string) {
+function mockSearch(
+  query: string,
+  limit = 36,
+  offset = 0,
+  filters?: LocalSearchFilters,
+): SearchResponse {
   const q = normalizeSearchText(query);
-  const hits = animals
-    .filter((animal) => !q || normalizeSearchText(`${animal.commonName} ${animal.scientificName}`).includes(q))
-    .slice(0, 24)
-    .map<SpeciesSearchHit>((animal, index) => ({
-      id: animal.id,
-      gbif_taxon_key: animal.gbifTaxonKey ?? index + 1,
-      scientific_name: animal.scientificName,
-      canonical_name: animal.scientificName,
-      common_name: animal.commonName,
-      rank: "SPECIES",
-      kingdom: animal.classification.kingdom,
-      phylum: animal.classification.phylum,
-      class_name: animal.classification.className,
-      order_name: animal.classification.order,
-      family: animal.classification.family,
-      genus: animal.classification.genus,
-      source: "mock",
-      updated_at: new Date().toISOString(),
-      image_url: animal.heroImage ?? animal.images[0] ?? null,
-      score: q ? 100 : 0,
-      match_reason: "mock",
-      is_live_fallback: false,
-    }));
+  const eq = (a: string | undefined, b: string | undefined) =>
+    !b || (a ?? "").toLowerCase() === b.toLowerCase();
+  const inc = (a: string | undefined, b: string | undefined) =>
+    !b || (a ?? "").toLowerCase().includes(b.toLowerCase());
 
-  return { hits, used_live_fallback: false, total_count: hits.length } satisfies SearchResponse;
+  const filtered = animals.filter((animal) => {
+    if (
+      q &&
+      !normalizeSearchText(
+        `${animal.commonName} ${animal.scientificName} ${animal.classification.className} ${animal.classification.family} ${animal.habitat.join(" ")}`,
+      ).includes(q)
+    ) {
+      return false;
+    }
+    if (filters) {
+      if (filters.kingdom && !eq(animal.classification.kingdom, filters.kingdom)) return false;
+      if (filters.phylum && !eq(animal.classification.phylum, filters.phylum)) return false;
+      if (filters.className && !eq(animal.classification.className, filters.className)) return false;
+      if (filters.order && !eq(animal.classification.order, filters.order)) return false;
+      if (filters.family && !eq(animal.classification.family, filters.family)) return false;
+      if (filters.genus && !eq(animal.classification.genus, filters.genus)) return false;
+      if (filters.diet && !inc(animal.diet, filters.diet)) return false;
+      if (filters.activityPattern && !eq(animal.activityPattern, filters.activityPattern)) return false;
+      if (filters.conservationStatus && !eq(animal.conservationStatus, filters.conservationStatus)) return false;
+      if (
+        filters.habitat &&
+        !animal.habitat.some((h) => h.toLowerCase().includes(filters.habitat!.toLowerCase()))
+      ) {
+        return false;
+      }
+      if (
+        filters.continent &&
+        !animal.continents.some((c) => c.toLowerCase() === filters.continent!.toLowerCase())
+      ) {
+        return false;
+      }
+      if (filters.extinctOnly && !animal.isExtinct) return false;
+      if (filters.deepSeaOnly && !animal.depthZone && !animal.continents.includes("Oceans")) {
+        return false;
+      }
+      if (filters.realm && filters.realm !== "All" && filters.realm !== "Animals") {
+        if ((animal.realm ?? "Animals").toLowerCase() !== filters.realm.toLowerCase()) {
+          return false;
+        }
+      }
+    }
+    return true;
+  });
+
+  const hits = filtered.slice(offset, offset + limit).map<SpeciesSearchHit>((animal, index) => ({
+    id: animal.id,
+    gbif_taxon_key: animal.gbifTaxonKey ?? index + 1,
+    scientific_name: animal.scientificName,
+    canonical_name: animal.scientificName,
+    common_name: animal.commonName,
+    rank: "SPECIES",
+    realm: animal.realm ?? "Animals",
+    kingdom: animal.classification.kingdom,
+    phylum: animal.classification.phylum,
+    class_name: animal.classification.className,
+    order_name: animal.classification.order,
+    family: animal.classification.family,
+    genus: animal.classification.genus,
+    habitat: animal.habitat.join(", "),
+    diet: animal.diet,
+    activity_pattern: animal.activityPattern,
+    conservation_status: animal.conservationStatus,
+    continents: animal.continents.join(", "),
+    is_extinct: Boolean(animal.isExtinct),
+    depth_zone: animal.depthZone ?? null,
+    geological_era: animal.geologicalEra ?? null,
+    weight_kg: animal.weightKg ?? null,
+    length_cm: animal.size.lengthCm ?? null,
+    wingspan_cm: animal.size.wingspanCm ?? null,
+    lifespan_years: animal.averageLifespanYears ?? null,
+    summary: animal.shortDescription,
+    source: "mock",
+    updated_at: new Date().toISOString(),
+    image_url: animal.heroImage ?? animal.images[0] ?? null,
+    score: q ? 100 : 0,
+    match_reason: "mock",
+    is_live_fallback: false,
+  }));
+
+  return { hits, used_live_fallback: false, total_count: filtered.length } satisfies SearchResponse;
 }
 
 import { isLatinText } from "./gbifService";
@@ -238,7 +303,7 @@ export async function searchSpeciesLocal(
   filters?: LocalSearchFilters,
 ) {
   if (!hasTauriRuntime()) {
-    return mockSearch(query);
+    return mockSearch(query, limit, offset, filters);
   }
   await initializeSpeciesStore();
 
@@ -262,7 +327,7 @@ export async function searchSpeciesLocal(
     return response;
   } catch (err) {
     reportError(`Local species search failed for query "${query}"`, err);
-    return mockSearch(query);
+    return mockSearch(query, limit, offset, filters);
   }
 }
 
