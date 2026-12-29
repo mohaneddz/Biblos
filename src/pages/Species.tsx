@@ -1,59 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  ArrowRight,
-  Bird,
-  Bone,
-  Bookmark,
-  Bug,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Compass,
-  Copy,
-  Droplets,
-  Fish,
-  Flame,
-  GitCompare,
-  Globe,
-  Layers,
-  LayoutGrid,
-  Leaf,
-  List,
-  Microscope,
-  Moon,
-  Mountain,
-  PawPrint,
-  RotateCcw,
-  Search,
-  Shell,
-  ShieldAlert,
-  SlidersHorizontal,
-  Snowflake,
-  Sparkles,
-  Sprout,
-  Sun,
-  Sunrise,
-  Trees,
-  Turtle,
-  Utensils,
-  Waves,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ChevronLeft, ChevronRight, Copy, LayoutGrid, List, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
-import { SearchBar } from "../components/SearchBar";
+import { LineageFrame } from "../components/living/LineageFrame";
 import { SpeciesImage } from "../components/SpeciesImage";
-import { PageHeader } from "../components/PageHeader";
-import { activityPatterns, continents } from "../data/discovery";
+import { FilterRail } from "../components/species/FilterRail";
+import { RealmShelf } from "../components/species/RealmShelf";
+import { SpecimenInspector } from "../components/species/SpecimenInspector";
+import { activityPatterns } from "../data/discovery";
+import { realmById } from "../data/realms";
 import { animals } from "../data/animals";
 import {
   getAllCachedSpecies,
   getBookmarkedSpecies,
   getHiddenSpecies,
-  toggleBookmark,
 } from "../services/cache";
 import {
   getSpeciesFilterCounts,
@@ -67,190 +27,10 @@ import type { Animal, Continent } from "../types/animal";
 import type { LocalSearchFilters } from "../types/speciesStore";
 import { reportError } from "../services/errorReporter";
 import { toastService } from "../services/toastService";
-import { isLatinText } from "../services/gbifService";
+import { assetUrl } from "../services/assetPackLoader";
+import { binomialOf, displayNameOf, lineageShapeOf } from "../utils/lineage";
 
 const PAGE_SIZE = 36;
-
-const REALM_TABS = [
-  { id: "Animals", label: "Animals", Icon: PawPrint },
-  { id: "Plants", label: "Plants", Icon: Leaf },
-  { id: "Fungi", label: "Fungi", Icon: Sprout },
-  { id: "Prehistoric", label: "Prehistoric", Icon: Bone },
-  { id: "DeepSea", label: "Deep Sea", Icon: Waves },
-  { id: "Microcosmos", label: "Microcosmos", Icon: Microscope },
-  { id: "All", label: "All Life", Icon: Globe },
-] as const;
-
-const ANIMAL_CLASSES = [
-  { name: "Mammalia", Icon: PawPrint },
-  { name: "Aves", Icon: Bird },
-  { name: "Reptilia", Icon: Turtle },
-  { name: "Amphibia", Icon: Droplets },
-  { name: "Actinopterygii", Icon: Fish },
-  { name: "Chondrichthyes", Icon: Waves },
-  { name: "Insecta", Icon: Bug },
-  { name: "Arachnida", Icon: Bug },
-  { name: "Cephalopoda", Icon: Shell },
-] as const;
-
-const IUCN_TIERS = [
-  { code: "CR", label: "Critically Endangered" },
-  { code: "EN", label: "Endangered" },
-  { code: "VU", label: "Vulnerable" },
-  { code: "NT", label: "Near Threatened" },
-  { code: "LC", label: "Least Concern" },
-  { code: "EX", label: "Extinct" },
-] as const;
-
-const HABITAT_OPTIONS: Array<{ value: string; Icon: LucideIcon }> = [
-  { value: "Rainforest", Icon: Trees },
-  { value: "Forest", Icon: Trees },
-  { value: "Savannah", Icon: Sun },
-  { value: "Grassland", Icon: Sprout },
-  { value: "Desert", Icon: Flame },
-  { value: "Mountain", Icon: Mountain },
-  { value: "Wetland", Icon: Droplets },
-  { value: "Ocean", Icon: Waves },
-  { value: "Coast", Icon: Waves },
-  { value: "Tundra", Icon: Snowflake },
-];
-
-const DIET_OPTIONS: Array<{ value: string; Icon: LucideIcon }> = [
-  { value: "Carnivore", Icon: Flame },
-  { value: "Herbivore", Icon: Leaf },
-  { value: "Omnivore", Icon: Utensils },
-  { value: "Insectivore", Icon: Bug },
-  { value: "Piscivore", Icon: Fish },
-  { value: "Filter Feeder", Icon: Waves },
-  { value: "Photosynthetic", Icon: Sparkles },
-  { value: "Saprotrophic", Icon: Sprout },
-];
-
-const ACTIVITY_ICON_MAP: Record<string, LucideIcon> = {
-  Diurnal: Sun,
-  Nocturnal: Moon,
-  Crepuscular: Sunrise,
-  Cathemeral: Clock,
-};
-
-function formatCompactCount(n: number | undefined): string {
-  if (typeof n !== "number") return "";
-  if (n >= 10_000) return `${(n / 1000).toFixed(1)}k`;
-  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k`;
-  return String(n);
-}
-
-type IconDropdownOption = {
-  value: string;
-  label: string;
-  Icon: LucideIcon;
-};
-
-function IconDropdown({
-  value,
-  placeholder,
-  placeholderIcon: PlaceholderIcon,
-  options,
-  onChange,
-}: {
-  value: string;
-  placeholder: string;
-  placeholderIcon: LucideIcon;
-  options: IconDropdownOption[];
-  onChange: (next: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [open]);
-
-  const activeOpt = options.find((o) => o.value === value) ?? null;
-  const TriggerIcon = activeOpt ? activeOpt.Icon : PlaceholderIcon;
-
-  return (
-    <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
-          value
-            ? "border-[var(--accent-primary)]/60 bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
-            : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:border-[var(--ink-primary)]/40"
-        }`}
-      >
-        <span className="inline-flex min-w-0 items-center gap-2">
-          <TriggerIcon className={`h-3.5 w-3.5 shrink-0 ${value ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`} />
-          <span className="truncate">{activeOpt ? activeOpt.label : placeholder}</span>
-        </span>
-        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-y-auto rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-panel)]">
-          <button
-            type="button"
-            onClick={() => {
-              onChange("");
-              setOpen(false);
-            }}
-            className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition cursor-pointer ${
-              !value
-                ? "bg-[var(--accent-eucalyptus-soft)] font-semibold text-[var(--ink-primary)]"
-                : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
-            }`}
-          >
-            <span className="inline-flex items-center gap-2 truncate">
-              <PlaceholderIcon className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
-              <span className="truncate">{placeholder}</span>
-            </span>
-            {!value && <Check className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />}
-          </button>
-
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            const OptIcon = opt.Icon;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition cursor-pointer ${
-                  isSelected
-                    ? "bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
-                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
-                }`}
-              >
-                <span className="inline-flex items-center gap-2 truncate">
-                  <OptIcon className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`} />
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {isSelected && <Check className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function displayName(animal: Animal) {
-  return isLatinText(animal.commonName)
-    ? animal.commonName
-    : animal.classification?.species || animal.scientificName;
-}
 
 export default function Species() {
   const navigate = useNavigate();
@@ -266,9 +46,7 @@ export default function Species() {
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
   const [sortMode, setSortMode] = useState<"relevance" | "name-asc" | "class">("relevance");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [realmsExpanded, setRealmsExpanded] = useState(true);
-  const [classesExpanded, setClassesExpanded] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterCounts, setFilterCounts] = useState<SpeciesFilterCounts | null>(null);
   const requestSeqRef = useRef(0);
 
@@ -408,7 +186,7 @@ export default function Species() {
       }
     }
     if (sortMode === "name-asc") {
-      out.sort((a, b) => displayName(a).localeCompare(displayName(b)));
+      out.sort((a, b) => displayNameOf(a).localeCompare(displayNameOf(b)));
     } else if (sortMode === "class") {
       out.sort((a, b) =>
         (a.classification.className || "").localeCompare(b.classification.className || ""),
@@ -475,419 +253,182 @@ export default function Species() {
   function handleCopyPageJson() {
     navigator.clipboard
       .writeText(JSON.stringify(visibleResults, null, 2))
-      .then(() => toastService.success(`Copied ${visibleResults.length} catalogue records`))
+      .then(() => toastService.success(`Copied ${visibleResults.length} records as JSON`))
       .catch((err) => reportError("Failed to copy page results", err));
   }
 
   const totalPages = Math.max(1, Math.ceil(totalIndexedCount / PAGE_SIZE));
   const activeFilterChips = [
-    filters.className ? { key: "class", label: `Class: ${filters.className}` } : null,
-    filters.kingdom ? { key: "kingdom", label: `Kingdom: ${filters.kingdom}` } : null,
-    filters.phylum ? { key: "phylum", label: `Phylum: ${filters.phylum}` } : null,
-    filters.order ? { key: "order", label: `Order: ${filters.order}` } : null,
-    filters.family ? { key: "family", label: `Family: ${filters.family}` } : null,
-    filters.conservationStatus ? { key: "status", label: `Status: ${filters.conservationStatus}` } : null,
-    filters.habitat ? { key: "habitat", label: `Habitat: ${filters.habitat}` } : null,
-    filters.diet ? { key: "diet", label: `Diet: ${filters.diet}` } : null,
-    filters.continent ? { key: "continent", label: `Region: ${filters.continent}` } : null,
-    filters.activityPattern ? { key: "activity", label: `Activity: ${filters.activityPattern}` } : null,
+    filters.className ? { key: "class", label: `${filters.className}` } : null,
+    filters.kingdom ? { key: "kingdom", label: `${filters.kingdom}` } : null,
+    filters.phylum ? { key: "phylum", label: `${filters.phylum}` } : null,
+    filters.order ? { key: "order", label: `${filters.order}` } : null,
+    filters.family ? { key: "family", label: `${filters.family}` } : null,
+    filters.conservationStatus ? { key: "status", label: `${filters.conservationStatus}` } : null,
+    filters.habitat ? { key: "habitat", label: `${filters.habitat}` } : null,
+    filters.diet ? { key: "diet", label: `${filters.diet}` } : null,
+    filters.continent ? { key: "continent", label: `${filters.continent}` } : null,
+    filters.activityPattern ? { key: "activity", label: `${filters.activityPattern}` } : null,
   ].filter((c): c is { key: string; label: string } => Boolean(c));
 
+  const realm = realmById(filters.realm);
+  const goToPage = (next: number) => {
+    setPage(next);
+    document.querySelector(".content-shell")?.scrollTo({ top: 0 });
+  };
+
   return (
-    <div className="page-frame relative">
-      <PageHeader
-        eyebrow="ENCYCLOPEDIA"
-        title="Species Catalogue"
-        description="A curated, searchable catalogue of documented life with verified specimens, taxonomy filters, and instant inspection."
-        storageKey="species"
-        actions={
+    <div>
+      <RealmShelf realmId={filters.realm} onSelect={switchRealm}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+          <form
+            role="search"
+            className="flex min-w-[16rem] flex-1 items-center gap-2.5 border-b border-[#F2F0E6]/35 pb-1.5 focus-within:border-[#F2F0E6]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleOnlineLookup();
+            }}
+          >
+            <Search className="h-4 w-4 shrink-0 opacity-70" />
+            <input
+              value={queryDraft}
+              onChange={(event) => setQueryDraft(event.target.value)}
+              aria-label="Search the catalogue"
+              placeholder={`Search ${realm.id === "All" ? "all life" : realm.label.toLowerCase()} by common or Latin name`}
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent text-[0.95rem] text-white placeholder:text-[#F2F0E6]/60"
+            />
+            {queryDraft && (
+              <button type="button" onClick={() => setQueryDraft("")} aria-label="Clear search" className="cursor-pointer opacity-70 hover:opacity-100">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+            {queryDraft.trim() && (
+              <button
+                type="submit"
+                disabled={lookupLoading}
+                title="Look this name up in GBIF and iNaturalist"
+                className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[0.86rem] font-semibold disabled:opacity-60"
+                style={{ color: realm.accent }}
+              >
+                {lookupLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Look up online
+              </button>
+            )}
+          </form>
+
           <button
             type="button"
-            onClick={handleCopyPageJson}
-            className="ghost-button !rounded-lg !min-h-8 !px-3 text-xs"
-            title="Copy current page results as JSON"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="flex cursor-pointer items-center gap-2 text-[0.86rem] font-semibold lg:hidden"
           >
-            <Copy className="h-3.5 w-3.5" /> Export JSON
+            <SlidersHorizontal className="h-4 w-4" /> Filters{activeFilterChips.length > 0 && ` (${activeFilterChips.length})`}
           </button>
-        }
-      />
-
-      {/* Mobile / Narrow Filter Toggle */}
-      <div className="flex items-center justify-between gap-2 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileFiltersOpen((v) => !v)}
-          className="ghost-button !rounded-lg !min-h-9 !px-3.5 text-xs font-semibold"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-          <span>{mobileFiltersOpen ? "Hide Filters" : "Filters & Realms"}</span>
-          {activeFilterChips.length > 0 && (
-            <span className="ml-1 rounded-full bg-[var(--accent-primary)] px-1.5 py-0.5 text-[0.62rem] font-bold text-white">
-              {activeFilterChips.length}
-            </span>
-          )}
-        </button>
-        <span className="text-xs font-medium text-[var(--ink-muted)]">
-          {totalIndexedCount.toLocaleString()} results · {filters.realm}
-        </span>
-      </div>
-
-      {/* 3-PANE DESKTOP CATALOGUE LAYOUT */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)_19.5rem] 2xl:grid-cols-[16rem_minmax(0,1fr)_21rem] items-start">
-        {/* ── LEFT PANE: COMPACT FILTER RAIL ──────────────────────────────────── */}
-        <aside
-          className={`${
-            mobileFiltersOpen ? "block" : "hidden"
-          } lg:block rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto`}
-        >
-          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[0.7rem] font-extrabold uppercase tracking-[0.16em] text-[var(--ink-primary)]">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Filters
-            </span>
+          <label className="flex items-center gap-2 text-[0.86rem]">
+            <span className="text-[#F2F0E6]/65">Sort</span>
+            <select value={sortMode} onChange={(event) => setSortMode(event.target.value as typeof sortMode)} className="ground-select">
+              <option value="relevance">Best known</option>
+              <option value="name-asc">Name</option>
+              <option value="class">Class</option>
+            </select>
+          </label>
+          <div className="flex items-center" role="group" aria-label="Layout">
+            {(
+              [
+                ["grid", "Plates", LayoutGrid],
+                ["list", "List", List],
+              ] as const
+            ).map(([layout, label, Icon]) => (
+              <button
+                key={layout}
+                type="button"
+                aria-pressed={viewLayout === layout}
+                aria-label={label}
+                title={label}
+                onClick={() => setViewLayout(layout)}
+                className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition ${viewLayout === layout ? "" : "opacity-50 hover:opacity-100"}`}
+                style={viewLayout === layout ? { color: realm.accent } : undefined}
+              >
+                <Icon className="h-[1.1rem] w-[1.1rem]" />
+              </button>
+            ))}
             <button
               type="button"
-              onClick={resetAllFilters}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+              onClick={handleCopyPageJson}
+              aria-label="Copy this page as JSON"
+              title="Copy this page as JSON"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full opacity-50 transition hover:opacity-100"
             >
-              <RotateCcw className="h-3 w-3" /> Reset
+              <Copy className="h-4 w-4" />
             </button>
           </div>
+        </div>
+      </RealmShelf>
 
-          {/* Realms & Taxonomy */}
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => setRealmsExpanded((v) => !v)}
-              className="flex w-full items-center justify-between text-xs font-bold text-[var(--ink-primary)] mb-2 cursor-pointer group"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Taxonomy & Realm
-              </span>
-              <span className="inline-flex items-center gap-1 text-[0.68rem] font-semibold text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]">
-                {filterCounts?.realms.All ? formatCompactCount(filterCounts.realms.All) : ""}
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${realmsExpanded ? "rotate-180" : ""}`} />
-              </span>
-            </button>
+      <div className="grid items-start gap-x-10 px-6 pb-16 pt-7 sm:px-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:px-14 xl:grid-cols-[14rem_minmax(0,1fr)_17.5rem] 2xl:gap-x-14 2xl:grid-cols-[14.5rem_minmax(0,1fr)_20rem]">
+        <aside
+          aria-label="Filters"
+          className={`${filtersOpen ? "mb-8 block" : "hidden"} no-scrollbar lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto`}
+        >
+          <FilterRail
+            showClasses={filters.realm === "Animals" || filters.realm === "All"}
+            counts={filterCounts}
+            onChange={updateParam}
+            values={{
+              class: filters.className,
+              status: filters.conservationStatus,
+              continent: filters.continent,
+              habitat: filters.habitat,
+              diet: filters.diet,
+              activity: filters.activityPattern,
+            }}
+          />
+        </aside>
 
-            {realmsExpanded && (
-              <div className="grid gap-1">
-                {REALM_TABS.map(({ id, label, Icon }) => {
-                  const active = filters.realm === id;
-                  const countVal = filterCounts?.realms[id];
-                  const isAnimalsRow = id === "Animals";
-                  return (
-                    <div key={id}>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => switchRealm(id)}
-                          className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition cursor-pointer ${
-                            active
-                              ? "bg-[var(--accent-eucalyptus-soft)] font-bold text-[var(--ink-primary)] border-l-2 border-[var(--accent-primary)]"
-                              : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
-                          }`}
-                        >
-                          <span className="inline-flex min-w-0 items-center gap-2">
-                            <Icon
-                              className={`h-3.5 w-3.5 shrink-0 ${
-                                active ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"
-                              }`}
-                            />
-                            <span className="truncate">{label}</span>
-                          </span>
-                          {typeof countVal === "number" && (
-                            <span className="shrink-0 font-mono text-[0.68rem] text-[var(--ink-muted)] tabular-nums">
-                              {formatCompactCount(countVal)}
-                            </span>
-                          )}
-                        </button>
-                        {isAnimalsRow && active && (
-                          <button
-                            type="button"
-                            onClick={() => setClassesExpanded((v) => !v)}
-                            title={classesExpanded ? "Hide animal classes" : "Show animal classes"}
-                            aria-label={classesExpanded ? "Hide animal classes" : "Show animal classes"}
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
-                          >
-                            <ChevronDown
-                              className={`h-3.5 w-3.5 transition-transform ${classesExpanded ? "rotate-180" : ""}`}
-                            />
-                          </button>
-                        )}
-                      </div>
-
-                      {isAnimalsRow && active && classesExpanded && (
-                        <div className="mt-1.5 mb-1 ml-2 border-l border-[var(--border-hairline)] pl-2.5 grid gap-0.5">
-                          {ANIMAL_CLASSES.map(({ name: cls, Icon: ClsIcon }) => {
-                            const clsActive = filters.className === cls;
-                            const clsCount = filterCounts?.classes[cls];
-                            return (
-                              <button
-                                key={cls}
-                                type="button"
-                                onClick={() => updateParam("class", clsActive ? "" : cls)}
-                                className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-left text-[0.74rem] transition cursor-pointer ${
-                                  clsActive
-                                    ? "bg-[var(--accent-primary)] text-white font-semibold"
-                                    : "text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
-                                }`}
-                              >
-                                <span className="inline-flex min-w-0 items-center gap-2">
-                                  <ClsIcon className={`h-3 w-3 shrink-0 ${clsActive ? "text-white" : "opacity-70"}`} />
-                                  <span className="truncate">{cls}</span>
-                                </span>
-                                {typeof clsCount === "number" && (
-                                  <span
-                                    className={`shrink-0 font-mono text-[0.66rem] tabular-nums ${
-                                      clsActive ? "text-white/85" : "text-[var(--ink-muted)]"
-                                    }`}
-                                  >
-                                    {formatCompactCount(clsCount)}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+        <div className="min-w-0">
+          <div className="mb-6 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-[0.88rem]">
+            <span role="status" className="text-[var(--ink-secondary)] tabular-nums">
+              {searchLoading ? "Searching" : `${totalIndexedCount.toLocaleString()} species`}
+            </span>
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => updateParam(chip.key, "")}
+                aria-label={`Remove filter ${chip.label}`}
+                className="group inline-flex cursor-pointer items-center gap-1 font-semibold text-[var(--accent-primary)]"
+              >
+                {chip.label}
+                <X className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
+              </button>
+            ))}
+            {activeFilterChips.length > 1 && (
+              <button type="button" onClick={resetAllFilters} className="cursor-pointer text-[var(--ink-muted)] underline underline-offset-4 hover:text-[var(--ink-primary)]">
+                Clear all
+              </button>
             )}
           </div>
 
-          {/* Conservation Status (IUCN) */}
-          <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-2">
-              <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Conservation status (IUCN)
-            </p>
-            <div className="grid gap-1">
-              {IUCN_TIERS.map((tier) => {
-                const active = filters.conservationStatus === tier.label;
-                const statusCount = filterCounts?.statuses[tier.label];
-                return (
-                  <button
-                    key={tier.code}
-                    type="button"
-                    onClick={() => updateParam("status", active ? "" : tier.label)}
-                    className={`flex items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs transition cursor-pointer ${
-                      active
-                        ? "bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
-                    }`}
-                  >
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <span
-                        className={`inline-flex h-5 w-6 shrink-0 items-center justify-center rounded text-[0.62rem] font-extrabold ${
-                          tier.code === "CR" || tier.code === "EN"
-                            ? "bg-[#CB5A42] text-white"
-                            : tier.code === "VU" || tier.code === "NT"
-                              ? "bg-[#C0A574] text-[#18211F]"
-                              : tier.code === "LC"
-                                ? "bg-[#4A664D] text-white"
-                                : "bg-[var(--ink-primary)] text-[var(--bg-canvas)]"
-                        }`}
-                      >
-                        {tier.code}
-                      </span>
-                      <span className="truncate">{tier.label}</span>
-                    </span>
-                    {typeof statusCount === "number" && (
-                      <span className="shrink-0 font-mono text-[0.68rem] text-[var(--ink-muted)] tabular-nums">
-                        {formatCompactCount(statusCount)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Geographic Region */}
-          <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
-              <Globe className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Geographic range
-            </label>
-            <IconDropdown
-              value={filters.continent}
-              placeholder="All regions"
-              placeholderIcon={Compass}
-              options={continents.map((c) => ({
-                value: c,
-                label: c,
-                Icon: c === "Oceans" ? Waves : c === "Antarctica" ? Snowflake : Globe,
-              }))}
-              onChange={(val) => updateParam("continent", val)}
-            />
-          </div>
-
-          {/* Habitat */}
-          <div className="mt-4">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
-              <Trees className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Habitat
-            </label>
-            <IconDropdown
-              value={filters.habitat}
-              placeholder="All habitats"
-              placeholderIcon={Trees}
-              options={HABITAT_OPTIONS.map((h) => ({
-                value: h.value,
-                label: h.value,
-                Icon: h.Icon,
-              }))}
-              onChange={(val) => updateParam("habitat", val)}
-            />
-          </div>
-
-          {/* Diet & Activity */}
-          <div className="mt-4 grid grid-cols-1 gap-3">
-            <div>
-              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
-                <Utensils className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Diet
-              </label>
-              <IconDropdown
-                value={filters.diet}
-                placeholder="All diets"
-                placeholderIcon={Utensils}
-                options={DIET_OPTIONS.map((d) => ({
-                  value: d.value,
-                  label: d.value,
-                  Icon: d.Icon,
-                }))}
-                onChange={(val) => updateParam("diet", val)}
-              />
-            </div>
-            <div>
-              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
-                <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Activity pattern
-              </label>
-              <IconDropdown
-                value={filters.activityPattern}
-                placeholder="All patterns"
-                placeholderIcon={Clock}
-                options={activityPatterns.map((p) => ({
-                  value: p,
-                  label: p,
-                  Icon: ACTIVITY_ICON_MAP[p] ?? Clock,
-                }))}
-                onChange={(val) => updateParam("activity", val)}
-              />
-            </div>
-          </div>
-        </aside>
-
-        {/* ── CENTER PANE: SEARCH BAR + SPECIMEN GRID / LIST ─────────────────── */}
-        <div className="flex flex-col gap-4 min-w-0">
-          {/* Search + Sort + Grid/List Controls */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
-            <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
-              <div className="flex-1 min-w-0">
-                <SearchBar
-                  value={queryDraft}
-                  onChange={setQueryDraft}
-                  onLookup={() => void handleOnlineLookup()}
-                  lookupLabel="Lookup Online"
-                  lookupDisabled={!queryDraft.trim() || lookupLoading}
-                  busy={lookupLoading}
-                />
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <select
-                  aria-label="Sort results"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
-                  className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-medium"
-                >
-                  <option value="relevance">Sort: Relevance</option>
-                  <option value="name-asc">Sort: Name (A–Z)</option>
-                  <option value="class">Sort: Class</option>
-                </select>
-
-                <div className="inline-flex rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setViewLayout("grid")}
-                    aria-label="Specimen grid view"
-                    className={`flex h-8 w-8 items-center justify-center rounded-md transition cursor-pointer ${
-                      viewLayout === "grid"
-                        ? "bg-[var(--accent-primary)] text-white"
-                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    <LayoutGrid className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewLayout("list")}
-                    aria-label="Compact list view"
-                    className={`flex h-8 w-8 items-center justify-center rounded-md transition cursor-pointer ${
-                      viewLayout === "list"
-                        ? "bg-[var(--accent-primary)] text-white"
-                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    <List className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Active Result Count & Filter Chips */}
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
-              <span className="font-semibold text-[var(--ink-primary)] tabular-nums">
-                {searchLoading ? "Searching..." : `${totalIndexedCount.toLocaleString()} results`}
-              </span>
-              <span>· Realm: {filters.realm}</span>
-              {activeFilterChips.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  onClick={() => updateParam(chip.key, "")}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-muted)] px-2.5 py-0.5 text-[0.72rem] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-primary)] transition cursor-pointer"
-                >
-                  {chip.label}
-                  <X className="h-3 w-3" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Results Grid or List */}
           {visibleResults.length === 0 && !searchLoading ? (
-            <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-10 text-center">
-              <Search className="mx-auto h-8 w-8 text-[var(--ink-muted)]" />
-              <p className="mt-3 text-base font-bold text-[var(--ink-primary)]">
-                No matching records in local catalogue
+            <div className="flex flex-col items-center py-14 text-center">
+              <img src={assetUrl("engraving/seed_pod")} alt="" className="engraving-ink h-44" />
+              <h2 className="section-heading mt-6">Nothing has sprouted here</h2>
+              <p className="mt-3 max-w-[28rem] text-[0.95rem] leading-relaxed text-[var(--ink-secondary)]">
+                No local record matches. Loosen a filter, or look the name up in GBIF and iNaturalist.
               </p>
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Try clearing a filter or use &ldquo;Lookup Online&rdquo; to query GBIF and iNaturalist.
-              </p>
-              <div className="mt-4 flex justify-center gap-2">
-                <button type="button" onClick={resetAllFilters} className="ghost-button text-xs">
-                  Reset all filters
-                </button>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
                 {queryDraft.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => void handleOnlineLookup()}
-                    className="primary-button text-xs"
-                  >
-                    Lookup &ldquo;{queryDraft.trim()}&rdquo; Online
+                  <button type="button" onClick={() => void handleOnlineLookup()} disabled={lookupLoading} className="primary-button">
+                    Look up “{queryDraft.trim()}”
                   </button>
                 )}
+                <button type="button" onClick={resetAllFilters} className="ghost-button">
+                  Clear filters
+                </button>
               </div>
             </div>
           ) : viewLayout === "grid" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            <div className="specimen-grid">
               {visibleResults.map((animal) => (
                 <AnimalCard
                   key={animal.id}
@@ -899,221 +440,54 @@ export default function Species() {
               ))}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)]">
+            <ul>
               {visibleResults.map((animal) => {
-                const isSelected = selectedAnimal?.id === animal.id;
+                const selected = selectedAnimal?.id === animal.id;
                 return (
-                  <div
-                    key={animal.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setSelectedId(animal.id)}
-                    onDoubleClick={() => navigate(`/species/${animal.id}`)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") setSelectedId(animal.id);
-                    }}
-                    className={`flex items-center gap-3.5 px-3.5 py-2.5 transition cursor-pointer ${
-                      isSelected
-                        ? "bg-[var(--accent-primary-soft)]"
-                        : "hover:bg-[var(--bg-surface-muted)]"
-                    }`}
-                  >
-                    <div className="h-12 w-14 shrink-0 overflow-hidden rounded-lg bg-[var(--bg-surface-muted)]">
-                      <SpeciesImage
-                        animal={animal}
-                        className="h-full w-full"
-                        fitClassName="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-[var(--ink-primary)]">
-                        {displayName(animal)}
-                      </p>
-                      <p className="truncate text-xs scientific-name text-[var(--ink-muted)]">
-                        {animal.scientificName}
-                      </p>
-                    </div>
-                    <div className="hidden sm:block text-right text-xs text-[var(--ink-secondary)]">
-                      <p className="font-medium">{animal.classification.className || "—"}</p>
-                      <p className="text-[0.7rem] text-[var(--ink-muted)]">
-                        {animal.classification.family || "—"}
-                      </p>
-                    </div>
-                    <Link
-                      to={`/species/${animal.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="ghost-button !min-h-8 !px-3 text-xs shrink-0"
+                  <li key={animal.id} className="border-b border-[var(--border-hairline)]">
+                    <button
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setSelectedId(animal.id)}
+                      onDoubleClick={() => navigate(`/species/${animal.id}`)}
+                      className={`group grid w-full cursor-pointer grid-cols-[4rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-4 py-2 text-left ${selected ? "is-selected" : ""}`}
                     >
-                      Profile
-                    </Link>
-                  </div>
+                      <LineageFrame shape={lineageShapeOf(animal)} className="h-12 w-16">
+                        <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover" />
+                      </LineageFrame>
+                      <span className="min-w-0 pl-2">
+                        <span className={`block truncate font-display text-[1.05rem] font-medium group-hover:text-[var(--accent-primary)] ${selected ? "text-[var(--accent-primary)]" : ""}`}>
+                          {displayNameOf(animal)}
+                        </span>
+                        <span className="scientific-name block truncate text-[0.84rem] text-[var(--ink-muted)]">{binomialOf(animal)}</span>
+                      </span>
+                      <span className="truncate text-[0.86rem] text-[var(--ink-secondary)]">{animal.classification.family}</span>
+                      <span className="truncate text-[0.86rem] text-[var(--ink-secondary)]">{animal.conservationStatus}</span>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
 
-          {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="ghost-button !min-h-8 !px-3 text-xs"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" /> Previous
+            <nav aria-label="Pages" className="mt-12 flex items-center justify-center gap-5 text-[0.9rem]">
+              <button type="button" disabled={page <= 1} onClick={() => goToPage(page - 1)} className="ghost-button">
+                <ChevronLeft className="h-4 w-4" /> Previous
               </button>
-              <span className="font-semibold text-[var(--ink-secondary)] tabular-nums">
-                Page {page} of {totalPages}
+              <span className="tabular-nums text-[var(--ink-secondary)]">
+                {page} of {totalPages.toLocaleString()}
               </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="ghost-button !min-h-8 !px-3 text-xs"
-              >
-                Next <ChevronRight className="h-3.5 w-3.5" />
+              <button type="button" disabled={page >= totalPages} onClick={() => goToPage(page + 1)} className="ghost-button">
+                Next <ChevronRight className="h-4 w-4" />
               </button>
-            </div>
+            </nav>
           )}
         </div>
 
-        {/* ── RIGHT PANE: SPECIMEN QUICK INSPECTOR (Desktop XL+) ──────────────── */}
         {selectedAnimal && (
-          <aside className="hidden xl:flex flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sticky top-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <span className="eyebrow-label">Species Inspector</span>
-                <h2 className="mt-1 text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[var(--ink-primary)]">
-                  {displayName(selectedAnimal)}
-                </h2>
-                <p className="mt-0.5 text-sm scientific-name text-[var(--ink-muted)]">
-                  {selectedAnimal.scientificName}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-3 aspect-[16/10] w-full overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
-              <SpeciesImage
-                animal={selectedAnimal}
-                className="h-full w-full"
-                fitClassName="h-full w-full object-cover"
-              />
-            </div>
-
-            {/* Taxonomy Breadcrumb */}
-            <p className="mt-3 text-[0.72rem] leading-relaxed text-[var(--accent-primary)] font-medium">
-              {[
-                selectedAnimal.classification.kingdom,
-                selectedAnimal.classification.phylum,
-                selectedAnimal.classification.className,
-                selectedAnimal.classification.order,
-                selectedAnimal.classification.family,
-              ]
-                .filter((x) => x && x !== "Unknown")
-                .join(" › ")}
-            </p>
-
-            {/* Structured Field Atlas Ledger */}
-            <dl className="mt-3 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] text-xs">
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
-                <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                  Conservation
-                </dt>
-                <dd className="font-semibold text-[var(--ink-primary)]">
-                  {selectedAnimal.conservationStatus || "Unknown"}
-                </dd>
-              </div>
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
-                <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                  Habitat
-                </dt>
-                <dd className="text-[var(--ink-secondary)]">
-                  {selectedAnimal.habitat.length > 0 ? selectedAnimal.habitat.join(", ") : "Unknown"}
-                </dd>
-              </div>
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
-                <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                  Diet
-                </dt>
-                <dd className="text-[var(--ink-secondary)]">{selectedAnimal.diet || "Unknown"}</dd>
-              </div>
-              {selectedAnimal.continents.length > 0 && (
-                <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
-                  <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                    Range
-                  </dt>
-                  <dd className="text-[var(--ink-secondary)]">
-                    {selectedAnimal.continents.join(", ")}
-                  </dd>
-                </div>
-              )}
-              {selectedAnimal.geologicalEra && (
-                <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
-                  <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                    Geological Era
-                  </dt>
-                  <dd className="font-semibold text-[var(--accent-primary)]">
-                    {selectedAnimal.geologicalEra}
-                  </dd>
-                </div>
-              )}
-              {selectedAnimal.depthZone && (
-                <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] py-2 gap-2">
-                  <dt className="font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                    Depth Zone
-                  </dt>
-                  <dd className="text-[var(--ink-secondary)]">{selectedAnimal.depthZone}</dd>
-                </div>
-              )}
-            </dl>
-
-            {selectedAnimal.shortDescription &&
-              !selectedAnimal.shortDescription.toLowerCase().includes("pending") && (
-                <p className="mt-3 text-xs leading-relaxed text-[var(--ink-secondary)] line-clamp-4">
-                  {selectedAnimal.shortDescription}
-                </p>
-              )}
-
-            {/* Primary Actions */}
-            <div className="mt-4 flex items-center gap-2">
-              <Link
-                to={`/species/${selectedAnimal.id}`}
-                className="primary-button !rounded-lg flex-1 text-xs"
-              >
-                View profile <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  toggleBookmark(selectedAnimal.id);
-                  toastService.success(
-                    bookmarks.has(selectedAnimal.id)
-                      ? "Removed from bookmarks"
-                      : "Saved to bookmarks",
-                  );
-                }}
-                aria-label="Toggle bookmark"
-                title="Bookmark species"
-                className="ghost-button !rounded-lg !px-2.5"
-              >
-                <Bookmark
-                  className={`h-4 w-4 ${
-                    bookmarks.has(selectedAnimal.id)
-                      ? "fill-current text-[var(--accent-primary)]"
-                      : ""
-                  }`}
-                />
-              </button>
-              <Link
-                to={`/compare?left=${encodeURIComponent(selectedAnimal.id)}`}
-                aria-label="Compare species"
-                title="Compare species"
-                className="ghost-button !rounded-lg !px-2.5"
-              >
-                <GitCompare className="h-4 w-4" />
-              </Link>
-            </div>
+          <aside aria-label="Selected species" className="no-scrollbar sticky top-20 hidden max-h-[calc(100vh-9.5rem)] overflow-y-auto pb-4 pl-2 pt-1 xl:block">
+            <SpecimenInspector animal={selectedAnimal} bookmarked={bookmarks.has(selectedAnimal.id)} />
           </aside>
         )}
       </div>

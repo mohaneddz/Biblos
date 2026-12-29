@@ -110,7 +110,7 @@ export function SpeciesImage({
           alt={animal.commonName}
           loading="lazy"
           decoding="async"
-          className={fitClassName}
+          className={lineage.shape === "fossil" ? fitClassName.replace("object-cover", "bg-white object-contain") : fitClassName}
           onError={handleImageError}
         />
       )}

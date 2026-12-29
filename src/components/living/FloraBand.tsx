@@ -11,6 +11,8 @@ type FloraBandProps = {
   className?: string;
   /** Height of the uneven ground line in px. */
   soil?: number;
+  /** Shrinks the plants without shrinking the band. 1 is full height. */
+  stature?: number;
 };
 
 type FloraRowProps = { kind: FloraKind; seed: number; color: string; className: string; soil: number };
@@ -58,9 +60,9 @@ function FloraRow({ kind, seed, color, className, soil }: FloraRowProps) {
 }
 
 /** Two rows of silhouetted plants rising from the bottom edge of the parent. */
-export const FloraBand = memo(function FloraBand({ kind, seed, ground, haze, className = "h-40", soil = 26 }: FloraBandProps) {
+export const FloraBand = memo(function FloraBand({ kind, seed, ground, haze, className = "h-40", soil = 26, stature = 1 }: FloraBandProps) {
   return (
-    <div key={`${kind}-${seed}`} aria-hidden="true" className={`flora-band pointer-events-none absolute inset-x-0 bottom-0 select-none ${className}`}>
+    <div key={`${kind}-${seed}`} aria-hidden="true" className={`flora-band pointer-events-none absolute inset-x-0 bottom-0 select-none ${className}`} style={{ scale: `1 ${stature}`, transformOrigin: "50% 100%" }}>
       <FloraRow kind={kind} seed={seed + 100} color={haze} soil={soil * 1.7} className="flora-row flora-row-back" />
       <FloraRow kind={kind} seed={seed} color={ground} soil={soil} className="flora-row flora-row-front" />
     </div>

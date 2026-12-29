@@ -225,6 +225,8 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
   const inferredContinents = (hit.continents && hit.continents !== "Unknown") ? hit.continents.split(/,\s*/).filter(Boolean) as Continent[] : inferContinentsFromHit(hit);
   const inferredStatus = (hit.conservation_status && hit.conservation_status !== "Unknown" ? hit.conservation_status as Animal["conservationStatus"] : inferConservationStatusFromHit(hit));
 
+  // Stripped pronunciation templates leave empty brackets behind.
+  const summary = hit.summary?.replace(/\s*\(\s*\)/g, "").trim();
   const rawCommon = hit.common_name?.trim();
   const validCommonName = rawCommon && isLatinText(rawCommon) ? rawCommon : (hit.canonical_name || hit.scientific_name);
 
@@ -235,11 +237,11 @@ export function previewAnimalFromHit(hit: SpeciesSearchHit): Animal {
     scientificName: hit.scientific_name,
     averageLifespanYears: hit.lifespan_years ?? null,
     shortDescription:
-      hit.summary?.trim() ||
+      summary ||
       [hit.rank, inferredClass, inferredFamily].filter(Boolean).join(" | ") ||
       "Indexed species entry ready for hydration.",
     detailedDescription:
-      hit.summary?.trim() || "Open this entry to hydrate its full profile from biodiversity sources.",
+      summary || "Open this entry to hydrate its full profile from biodiversity sources.",
     coolFacts: [],
     classification: {
       kingdom: inferredKingdom,

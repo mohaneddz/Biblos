@@ -100,13 +100,15 @@ const KINGDOM_SHAPES: Record<string, LineageShape> = {
 const SWIMMING_MAMMALS =
   /cetacea|sirenia|delphinidae|balaenopteridae|balaenidae|phocoenidae|physeteridae|monodontidae|ziphiidae|eschrichtiidae|trichechidae|dugongidae/i;
 
+type LineageSource = Pick<Animal, "classification" | "isExtinct" | "realm" | "geologicalEra">;
+
 export function lineageShapeOf(
-  animal: Pick<Animal, "classification" | "isExtinct" | "realm">,
+  animal: LineageSource,
 ): LineageShape {
   const { kingdom, phylum, className, order, family } = animal.classification ?? {};
   const key = (value?: string) => (value ?? "").trim().toLowerCase();
 
-  if (key(animal.realm ?? "") === "prehistoric") return "fossil";
+  if (key(animal.realm ?? "") === "prehistoric" || (animal.isExtinct && key(animal.geologicalEra ?? ""))) return "fossil";
 
   const classShape = CLASS_SHAPES[key(className)];
   if (classShape === "mammal" && SWIMMING_MAMMALS.test(`${order} ${family}`)) return "fish";
@@ -118,7 +120,7 @@ export function lineageShapeOf(
   return PHYLUM_SHAPES[key(phylum)] ?? (animal.isExtinct ? "fossil" : "mammal");
 }
 
-export function lineageOf(animal: Pick<Animal, "classification" | "isExtinct" | "realm">): Lineage {
+export function lineageOf(animal: LineageSource): Lineage {
   const shape = lineageShapeOf(animal);
   return { shape, ...LINEAGES[shape] };
 }
