@@ -338,24 +338,24 @@ export default function TraitDetail({ traitCategory }: { traitCategory?: TraitCa
             </span>
           </div>
 
-          <h1 className="font-display text-4xl leading-tight text-white md:text-6xl drop-shadow-md">
+          <h1 className="font-display text-4xl leading-tight text-[#FAF8F2] md:text-6xl drop-shadow-md">
             {config.title}
           </h1>
-          <p className="mt-3 max-w-2xl text-base leading-7 text-app-muted md:text-lg">
+          <p className="mt-3 max-w-2xl text-base leading-7 text-[#E6E3D6]/90 md:text-lg">
             {config.tagline}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <span className="tag-chip border-white/15 bg-black/40 backdrop-blur-md">
-              <PawIcon className="h-3.5 w-3.5 text-app-accent" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
+              <PawIcon className="h-3.5 w-3.5 text-[#E88D77]" />
               {traitAnimals.length} indexed species
             </span>
-            <span className="tag-chip border-white/15 bg-black/40 backdrop-blur-md">
-              <BranchIcon className="h-3.5 w-3.5 text-app-accent" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
+              <BranchIcon className="h-3.5 w-3.5 text-[#E88D77]" />
               {classes.length} classes
             </span>
-            <span className="tag-chip border-white/15 bg-black/40 backdrop-blur-md">
-              <GlobeGridIcon className="h-3.5 w-3.5 text-app-accent" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
+              <GlobeGridIcon className="h-3.5 w-3.5 text-[#E88D77]" />
               {continents.length} continents
             </span>
           </div>

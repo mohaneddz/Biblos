@@ -167,14 +167,14 @@ function DistributionMap({ continents }: { continents: string[] }) {
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
 
   return (
-    <div className="relative h-[26rem] overflow-hidden rounded-[1.5rem] border border-white/8 bg-[#080e0c]">
+    <div className="relative h-[26rem] overflow-hidden rounded-[1.5rem] border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]">
       <div className="absolute right-4 top-4 z-10 flex flex-col gap-1.5">
-        <button type="button" onClick={() => setZoom((value) => Math.min(value * 1.5, 8))} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/60 text-white hover:bg-white/10 transition cursor-pointer">+</button>
-        <button type="button" onClick={() => { setZoom(1); setCenter([0, 20]); }} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/60 text-xs text-white hover:bg-white/10 transition cursor-pointer">↺</button>
-        <button type="button" onClick={() => setZoom((value) => Math.max(value / 1.5, 1))} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-black/60 text-white hover:bg-white/10 transition cursor-pointer">−</button>
+        <button type="button" onClick={() => setZoom((value) => Math.min(value * 1.5, 8))} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 text-[var(--ink-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition cursor-pointer shadow-sm">+</button>
+        <button type="button" onClick={() => { setZoom(1); setCenter([0, 20]); }} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 text-xs text-[var(--ink-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition cursor-pointer shadow-sm">↺</button>
+        <button type="button" onClick={() => setZoom((value) => Math.max(value / 1.5, 1))} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 text-[var(--ink-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition cursor-pointer shadow-sm">−</button>
       </div>
-      <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2 text-[10px] text-white/50">
-        <span className="inline-block h-2.5 w-5 rounded-sm bg-app-accent/80" /> Recorded range
+      <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 px-3 py-1 text-[11px] font-medium text-[var(--ink-secondary)] shadow-sm">
+        <span className="inline-block h-2.5 w-5 rounded-sm bg-[var(--accent-primary)]" /> Recorded range
       </div>
       <ComposableMap projection="geoNaturalEarth1" style={{ width: "100%", height: "100%" }}>
         <ZoomableGroup zoom={zoom} center={center} onMoveEnd={({ zoom: nextZoom, coordinates }: { zoom: number; coordinates: [number, number] }) => { setZoom(nextZoom); setCenter(coordinates); }}>
@@ -185,10 +185,10 @@ function DistributionMap({ continents }: { continents: string[] }) {
                 <Geography
                   key={geo.rsmKey}
                   geography={geo}
-                  fill={present ? "rgba(221,191,135,0.82)" : "#141b17"}
-                  stroke={present ? "rgba(221,191,135,0.28)" : "rgba(255,255,255,0.06)"}
-                  strokeWidth={0.4}
-                  style={{ default: { outline: "none" }, hover: { outline: "none", fill: present ? "rgba(240,211,156,0.98)" : "#1e2823", cursor: "pointer" }, pressed: { outline: "none" } }}
+                  fill={present ? "var(--accent-primary)" : "var(--bg-surface-strong)"}
+                  stroke="var(--border-strong)"
+                  strokeWidth={0.45}
+                  style={{ default: { outline: "none", opacity: present ? 0.88 : 0.72 }, hover: { outline: "none", opacity: 1, cursor: "pointer" }, pressed: { outline: "none" } }}
                   onMouseEnter={(event: MouseEvent) => setTooltip({ name: geo.properties.name, x: event.clientX, y: event.clientY })}
                   onMouseMove={(event: MouseEvent) => setTooltip((current) => current ? { ...current, x: event.clientX, y: event.clientY } : null)}
                   onMouseLeave={() => setTooltip(null)}
@@ -198,7 +198,7 @@ function DistributionMap({ continents }: { continents: string[] }) {
           </Geographies>
         </ZoomableGroup>
       </ComposableMap>
-      {tooltip ? <div className="pointer-events-none fixed z-50 rounded-lg border border-white/10 bg-black/90 px-3 py-1.5 text-xs text-white shadow-xl" style={{ left: tooltip.x + 12, top: tooltip.y - 4 }}>{tooltip.name}</div> : null}
+      {tooltip ? <div className="pointer-events-none fixed z-50 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-xl" style={{ left: tooltip.x + 12, top: tooltip.y - 4 }}>{tooltip.name}</div> : null}
     </div>
   );
 }
@@ -223,12 +223,13 @@ function FamousAnimals({ animals: classAnimals }: { animals: Animal[] }) {
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {famous.map((animal) => (
-          <Link key={animal.id} to={`/species/${animal.id}`} className="group relative h-52 overflow-hidden rounded-[1.4rem] border border-white/8 bg-black/20 hover:border-app-accent/30 transition shadow-lg">
-            <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-4">
-              <p className="text-lg font-semibold text-white group-hover:text-app-accent transition">{animal.commonName}</p>
-              <p className="mt-1 text-xs italic text-app-muted">{animal.scientificName}</p>
+          <Link key={animal.id} to={`/species/${animal.id}`} className="group page-card flex flex-col overflow-hidden rounded-[1.4rem] hover:border-[var(--accent-primary)]/45 transition shadow-sm hover:shadow-md hover:no-underline">
+            <div className="h-36 w-full overflow-hidden bg-[var(--bg-surface-muted)]">
+              <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+            </div>
+            <div className="p-4">
+              <p className="font-display text-lg font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-primary)] transition leading-tight">{animal.commonName}</p>
+              <p className="mt-1 scientific-name text-xs text-[var(--ink-muted)]">{animal.scientificName}</p>
             </div>
           </Link>
         ))}
@@ -419,7 +420,7 @@ export default function LifeClass() {
                 href={`https://en.wikipedia.org/wiki/${encodeURIComponent(node.wikiTitle)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="ghost-button !min-h-0 !py-1 !px-3 text-xs opacity-90 hover:opacity-100 cursor-pointer backdrop-blur-md"
+                className="inline-flex items-center rounded-full border border-white/25 bg-black/45 px-3 py-1 text-xs font-medium text-[#FAF8F2] hover:bg-black/65 transition cursor-pointer backdrop-blur-md"
               >
                 Wikipedia ↗
               </a>
@@ -430,42 +431,42 @@ export default function LifeClass() {
                   href={coverData.sourceUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="ghost-button !min-h-0 !py-1 !px-3 text-xs text-app-soft opacity-80 hover:opacity-100 cursor-pointer backdrop-blur-md"
+                  className="inline-flex items-center rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs text-[#E6E3D6]/90 hover:text-white transition cursor-pointer backdrop-blur-md"
                   title={coverData.attribution}
                 >
                   📷 {coverData.attribution.length > 45 ? coverData.attribution.slice(0, 42) + "..." : coverData.attribution} ↗
                 </a>
               ) : (
-                <span className="inline-flex items-center rounded-full border border-white/10 bg-black/40 px-3 py-1 text-xs text-app-soft backdrop-blur-md">
+                <span className="inline-flex items-center rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs text-[#E6E3D6]/90 backdrop-blur-md">
                   📷 {coverData.attribution}
                 </span>
               )
             ) : null}
           </div>
 
-          <h1 className="mt-4 font-display text-5xl leading-none tracking-[-0.03em] text-white md:text-7xl drop-shadow-lg">
+          <h1 className="mt-4 font-display text-5xl leading-none tracking-[-0.03em] text-[#FAF8F2] md:text-7xl drop-shadow-lg">
             {node.label}
           </h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-app-muted md:text-lg drop-shadow">
+          <p className="mt-4 max-w-3xl text-base leading-7 text-[#E6E3D6]/90 md:text-lg drop-shadow">
             {node.description || coverData.tagline}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <span className="tag-chip border-white/15 bg-black/40 backdrop-blur-md">
-              <PawIcon className="h-3.5 w-3.5 text-app-accent" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
+              <PawIcon className="h-3.5 w-3.5 text-[#E88D77]" />
               {classAnimals.length} indexed species
             </span>
-            <span className="tag-chip border-white/15 bg-black/40 backdrop-blur-md">
-              <BranchIcon className="h-3.5 w-3.5 text-app-accent" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
+              <BranchIcon className="h-3.5 w-3.5 text-[#E88D77]" />
               {families.length - 1} families
             </span>
-            <span className="tag-chip border-white/15 bg-black/40 backdrop-blur-md">
-              <GlobeGridIcon className="h-3.5 w-3.5 text-app-accent" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3 py-1 text-xs font-medium text-[#F2F0E6] backdrop-blur-md">
+              <GlobeGridIcon className="h-3.5 w-3.5 text-[#E88D77]" />
               {continents.length} continents
             </span>
             {threatened > 0 ? (
-              <span className="tag-chip border-amber-500/30 bg-amber-500/15 text-amber-300 backdrop-blur-md">
-                <LeafClusterIcon className="h-3.5 w-3.5 text-amber-400" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-xs font-medium text-amber-200 backdrop-blur-md">
+                <LeafClusterIcon className="h-3.5 w-3.5 text-amber-300" />
                 {threatened} at-risk
               </span>
             ) : null}
@@ -511,7 +512,7 @@ export default function LifeClass() {
             </div>
             <span className="tag-chip font-medium text-app-accent">{node.children.length} sub-branches</span>
           </div>
-          <div className="grid gap-3.5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {node.children.map((child) => {
               const childCount = getAnimalsForNode(child, availableAnimals).length;
               const childCover = getNodeCoverData(child.id);
@@ -519,34 +520,36 @@ export default function LifeClass() {
                 <Link
                   key={child.id}
                   to={`/life-class/${child.id}`}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-[1.4rem] border border-white/12 bg-black/40 p-4 transition duration-300 hover:scale-[1.03] hover:border-app-accent/40 hover:shadow-xl hover:no-underline aspect-[3/4]"
+                  className="group page-card flex flex-col overflow-hidden rounded-[1.4rem] transition duration-300 hover:-translate-y-1 hover:border-[var(--accent-primary)]/45 hover:shadow-lg hover:no-underline"
                 >
-                  <img
-                    src={childCover.heroUrl}
-                    alt={child.label}
-                    className="absolute inset-0 h-full w-full object-cover opacity-35 transition duration-500 group-hover:scale-110 group-hover:opacity-50"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent" />
-
-                  <div className="relative z-10 flex items-center justify-between">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/60 text-app-accent backdrop-blur-md">
-                      {nodeIcon(child)}
-                    </span>
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-app-accent bg-app-accent/20 border border-app-accent/30 px-2 py-0.5 rounded-full backdrop-blur-md">
-                      {child.rank}
-                    </span>
+                  {/* Clean, vibrant specimen photograph header */}
+                  <div className="relative h-40 w-full overflow-hidden bg-[var(--bg-surface-muted)]">
+                    <img
+                      src={childCover.heroUrl}
+                      alt={child.label}
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 text-[var(--accent-primary)] shadow-sm backdrop-blur-md">
+                        {nodeIcon(child)}
+                      </span>
+                      <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent-primary)] shadow-sm backdrop-blur-md">
+                        {child.rank}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="relative z-10 mt-auto">
-                    <h3 className="text-base font-bold text-white group-hover:text-app-accent transition leading-tight">
+                  {/* Theme-adaptive archival paper body (crisp in both Light & Dark!) */}
+                  <div className="flex flex-1 flex-col p-4">
+                    <h3 className="font-display text-lg font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-primary)] transition leading-snug">
                       {child.label}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-app-muted opacity-80">
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-[var(--ink-secondary)]">
                       {child.description}
                     </p>
-                    <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2 text-[11px] font-medium text-app-soft">
-                      <span>{childCount > 0 ? `${childCount} species` : "Explore"}</span>
-                      <span className="flex items-center gap-0.5 text-app-accent group-hover:translate-x-1 transition">
+                    <div className="mt-auto flex items-center justify-between border-t border-[var(--border-hairline)] pt-3 mt-4 text-xs font-medium text-[var(--ink-muted)]">
+                      <span>{childCount > 0 ? `${childCount} species` : "Explore branch"}</span>
+                      <span className="flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] group-hover:translate-x-1 transition">
                         →
                       </span>
                     </div>
@@ -610,21 +613,21 @@ export default function LifeClass() {
                   to={`/life-class/${item.id}`}
                   className={`flex items-center gap-3 text-sm p-2 rounded-xl transition ${
                     isCurrent
-                      ? "bg-app-accent/10 border border-app-accent/25 text-white font-semibold"
-                      : "hover:bg-white/5 text-app-muted hover:text-white"
+                      ? "bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/30 text-[var(--ink-primary)] font-semibold"
+                      : "hover:bg-[var(--bg-surface-muted)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   <span
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${
                       isCurrent
-                        ? "bg-app-accent text-black font-bold"
-                        : "border border-app-accent/20 bg-app-accent/8 text-app-accent"
+                        ? "bg-[var(--accent-primary)] text-[#FAF8F2] font-bold"
+                        : "border border-[var(--accent-primary)]/25 bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
                     }`}
                   >
                     {index + 1}
                   </span>
                   <span className="truncate">{item.label}</span>
-                  <span className="ml-auto text-[10px] uppercase tracking-wider text-app-soft shrink-0">{item.rank}</span>
+                  <span className="ml-auto text-[10px] uppercase tracking-wider text-[var(--ink-muted)] shrink-0">{item.rank}</span>
                 </Link>
               );
             })}
