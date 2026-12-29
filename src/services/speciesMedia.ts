@@ -1,9 +1,15 @@
 import type { Animal } from "../types/animal";
 import type { SpeciesImageAsset, SpeciesMediaBundle } from "../types/media";
-import { fetchWithRetry } from "./httpClient";
+import { canonicalBinomial, isExtinctAnimal, isRejectedMedia, mediaScore, namesAnimal, searchTaxonOf, showsLifeReconstruction } from "../utils/mediaRelevance";
+import { fetchWithRetry, type FetchRetryOptions } from "./httpClient";
 
 const MEDIA_CACHE_PREFIX = "biblos.media.";
 const MEDIA_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+/** Results cached before the search last changed are looked up again. */
+const SEARCH_CHANGED_AT = Date.parse("2026-12-29T22:20:00Z");
+const GALLERY_LIMIT = 40;
+/** GBIF takes 20 seconds or more over a common animal, so it is only asked when the other sources find fewer than this. */
+const ENOUGH_WITHOUT_GBIF = 12;
 const memoryCache = new Map<string, Promise<SpeciesMediaBundle>>();
 export type SpeciesMediaMode = "primary" | "full";
 
@@ -45,13 +51,16 @@ type WikipediaSummary = {
 };
 
 type WikimediaCommonsPage = {
-  pageid?: number;
   title?: string;
+  index?: number;
   imageinfo?: Array<{
     url?: string;
     thumburl?: string;
     descriptionurl?: string;
+    width?: number;
     extmetadata?: {
+      Categories?: { value?: string };
+      Assessments?: { value?: string };
       License?: { value?: string };
       LicenseUrl?: { value?: string };
       Artist?: { value?: string };
@@ -61,10 +70,7 @@ type WikimediaCommonsPage = {
 };
 
 type WikimediaCommonsResponse = {
-  query?: {
-    pages?: Record<string, WikimediaCommonsPage>;
-    search?: Array<{ title?: string }>;
-  };
+  query?: { pages?: Record<string, WikimediaCommonsPage> };
 };
 
 type INaturalistSearchResult = {
@@ -108,6 +114,7 @@ type INaturalistTaxonDetails = {
 };
 
 type GBIFOccurrence = {
+  basisOfRecord?: string;
   occurrenceID?: string;
   media?: Array<{
     identifier?: string;
@@ -157,19 +164,6 @@ function normalize(value: string | null | undefined) {
   return (value ?? "").toLowerCase().trim();
 }
 
-/**
- * Extract the bare binomial (Genus species) from a GBIF scientificName that
- * often carries the authority and year: "Equus quagga Boddaert, 1785" → "Equus quagga".
- * Also handles monomials (genus only): "Carcharias Rafinesque, 1810" → "Carcharias".
- * Returns the original string unchanged if no match (safe fallback).
- */
-export function canonicalBinomial(scientificName: string): string {
-  // Binomial nomenclature: 'Genus species' where species epithet is all lowercase.
-  // The regex stops before the authority (Capitalized name or year after space).
-  const match = scientificName.match(/^([A-Z][a-z]+(?:\s+[a-z][a-z-]+)?)/);
-  return match ? match[1] : scientificName;
-}
-
 function cacheKey(animalId: string, mode: SpeciesMediaMode) {
   return `${MEDIA_CACHE_PREFIX}${mode}.${animalId}`;
 }
@@ -177,7 +171,7 @@ function cacheKey(animalId: string, mode: SpeciesMediaMode) {
 function isReusable(cache: SpeciesMediaBundle | null) {
   if (!cache) return false;
   const resolvedAt = Date.parse(cache.resolvedAt);
-  return Number.isFinite(resolvedAt) && Date.now() - resolvedAt < MEDIA_CACHE_TTL_MS;
+  return Number.isFinite(resolvedAt) && resolvedAt >= SEARCH_CHANGED_AT && Date.now() - resolvedAt < MEDIA_CACHE_TTL_MS;
 }
 
 function readCache(animalId: string, mode: SpeciesMediaMode) {
@@ -205,12 +199,9 @@ function writeCache(animalId: string, mode: SpeciesMediaMode, value: SpeciesMedi
   }
 }
 
-async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T | null> {
+async function fetchJson<T>(url: string, options?: FetchRetryOptions): Promise<T | null> {
   try {
-    const response = await fetchWithRetry(url, {
-      headers: { Accept: "application/json" },
-      signal,
-    });
+    const response = await fetchWithRetry(url, { headers: { Accept: "application/json" } }, options);
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {
@@ -237,111 +228,6 @@ function isOpenLicense(value: string | null | undefined): boolean {
     low.startsWith("pd-") ||
     low.includes("wikimedia")
   );
-}
-
-const REJECTED_MEDIA_TOKENS = [
-  "skeleton",
-  "skull",
-  "cranium",
-  "fossil",
-  "bone",
-  "bones",
-  "vertebra",
-  "tooth",
-  "teeth",
-  "claw",
-  "footprint",
-  "trackway",
-  "cast",
-  "mount",
-  "mounted",
-  "museum",
-  "specimen",
-  "holotype",
-  "paratype",
-  "lectotype",
-  "syntype",
-  "exhibit",
-  "slab",
-  "matrix",
-  "diagram",
-  "cladogram",
-  "phylogeny",
-  "chart",
-  "graph",
-  "distribution",
-  "range_map",
-  "rangemap",
-  "area_map",
-  "map_",
-  "_map",
-  "scale_bar",
-  "size_comparison",
-  "comparison",
-  "silhouette",
-  "label",
-  "text",
-  "page_",
-  "_page",
-  "book_",
-  "plate_",
-  "scan",
-  "stamp",
-  "coin",
-  "logo",
-  "icon",
-  "flag",
-  "x-ray",
-  "xray",
-  "ct_scan",
-  "preserved",
-  "ethanol",
-  "pinned",
-  "drawer",
-  "taxidermy",
-  "stuffed",
-  "roadkill",
-  "carcass",
-  "dissection",
-  "anatomy",
-];
-
-const REJECTED_MEDIA_EXTENSIONS = [".svg", ".pdf", ".djvu", ".tif", ".tiff", ".ogv", ".webm", ".ogg"];
-
-const LIFE_RECONSTRUCTION_HINTS = [
-  "restoration",
-  "reconstruction",
-  "life",
-  "paleoart",
-  "nobu_tamura",
-  "nobu tamura",
-  "dmitry_bogdanov",
-  "dmitry bogdanov",
-  "fred_wierum",
-  "fred wierum",
-  "funkmonk",
-  "durbed",
-  "_nt.",
-  "_db.",
-  "_bw.",
-];
-
-export function isRejectedMediaAsset(url: string, title = "", description = ""): boolean {
-  const cleanUrl = url.toLowerCase().split("?")[0];
-  if (REJECTED_MEDIA_EXTENSIONS.some((ext) => cleanUrl.endsWith(ext))) {
-    return true;
-  }
-  const combined = `${url} ${title} ${description}`.toLowerCase();
-  return REJECTED_MEDIA_TOKENS.some((token) => combined.includes(token));
-}
-
-function hasLifeReconstructionHint(title = "", description = ""): boolean {
-  const combined = `${title} ${description}`.toLowerCase();
-  return LIFE_RECONSTRUCTION_HINTS.some((hint) => combined.includes(hint));
-}
-
-function isExtinctAnimal(animal: Animal): boolean {
-  return Boolean(animal.isExtinct) || animal.conservationStatus === "Extinct";
 }
 
 export function getAssetFingerprint(url: string): string {
@@ -418,8 +304,8 @@ async function fetchWikipediaPrimary(animal: Animal): Promise<SpeciesImageAsset 
     // Prefer medium-sized thumbnail over multi-megabyte original image
     const url = summary?.thumbnail?.source ?? summary?.originalimage?.source;
     if (!url) continue;
-    if (isRejectedMediaAsset(url, summary?.title ?? candidate)) continue;
-    if (isExtinctAnimal(animal) && !hasLifeReconstructionHint(url, summary?.title ?? "")) {
+    if (isRejectedMedia({ title: url }, isExtinctAnimal(animal))) continue;
+    if (isExtinctAnimal(animal) && !showsLifeReconstruction({ title: url })) {
       continue;
     }
 
@@ -437,142 +323,81 @@ async function fetchWikipediaPrimary(animal: Animal): Promise<SpeciesImageAsset 
   return null;
 }
 
-// ─── Wikimedia Commons Category Search ──────────────────────────────────────
+// ─── Wikimedia Commons ──────────────────────────────────────────────────────
+
+const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
+const WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php";
+const MIN_IMAGE_WIDTH = 320;
+
+async function fetchImagePages(api: string, generator: Record<string, string>): Promise<WikimediaCommonsPage[]> {
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    origin: "*",
+    prop: "imageinfo",
+    iiprop: "url|size|extmetadata",
+    iiextmetadatafilter: "License|LicenseUrl|Artist|ImageDescription|Categories|Assessments",
+    iiurlwidth: "640",
+    ...generator,
+  });
+  const data = await fetchJson<WikimediaCommonsResponse>(`${api}?${params}`);
+  return Object.values(data?.query?.pages ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+}
+
+const searchCommons = (search: string) =>
+  fetchImagePages(COMMONS_API, { generator: "search", gsrnamespace: "6", gsrlimit: "50", gsrsearch: `${search} filetype:bitmap` });
 
 /**
- * Wikimedia Commons organises species photos into categories named after
- * scientific names (e.g. "Category:Euplectella aspergillum"). This is by far
- * the richest source of high-quality scientific species photography, especially
- * for obscure taxa that have no Wikipedia article.
+ * Pictures from three views of the same library: files naming the animal, files anywhere under its category,
+ * and files its Wikipedia article uses. Commons and the article only hold freely licensed or public domain files,
+ * apart from fair-use uploads kept on Wikipedia itself, which have no Commons page.
  */
 async function fetchWikimediaCommonsAssets(animal: Animal): Promise<SpeciesImageAsset[]> {
-  const results: SpeciesImageAsset[] = [];
+  const taxon = searchTaxonOf(animal);
+  const extinct = isExtinctAnimal(animal);
 
-  // Wikimedia Commons categories use the canonical binomial only (no author/year).
-  // e.g. "Category:Equus quagga", NOT "Category:Equus quagga Boddaert, 1785".
-  const canonical = canonicalBinomial(animal.scientificName);
-
-  // Strategy 1: direct category lookup by scientific name
-  const categoryTitles = [
-    `Category:${canonical}`,
-    // Also try genus-level if species-level returns nothing
-    animal.classification?.genus ? `Category:${animal.classification.genus}` : null,
-  ].filter(Boolean) as string[];
-
-  for (const gcmtitle of categoryTitles) {
-    const categoryUrl =
-      `https://commons.wikimedia.org/w/api.php?action=query` +
-      `&generator=categorymembers` +
-      `&gcmtitle=${encodeURIComponent(gcmtitle)}` +
-      `&gcmtype=file` +
-      `&gcmlimit=20` +
-      `&prop=imageinfo` +
-      `&iiprop=url|extmetadata` +
-      `&iiurlwidth=640` +
-      `&format=json` +
-      `&origin=*`;
-
-    const data = await fetchJson<WikimediaCommonsResponse>(categoryUrl);
-    const pages = data?.query?.pages ?? {};
-    const extinct = isExtinctAnimal(animal);
-
-    const pageAssets = Object.values(pages)
-      .filter((page) => page.imageinfo?.[0]?.url)
-      .filter((page) => {
-        const ext = page.title?.split(".").pop()?.toLowerCase() ?? "";
-        return ["jpg", "jpeg", "png", "webp"].includes(ext);
-      })
-      .map((page): SpeciesImageAsset | null => {
-        const info = page.imageinfo![0];
-        const meta = info.extmetadata ?? {};
-        const license = meta.License?.value ?? meta.LicenseUrl?.value ?? "";
-        const desc = stripHtml(meta.ImageDescription?.value) ?? "";
-        const title = page.title ?? "";
-        const mediumUrl = info.thumburl ?? info.url!;
-        if (isRejectedMediaAsset(info.url!, title, desc) || isRejectedMediaAsset(mediumUrl, title, desc)) {
-          return null;
-        }
-        if (extinct && !hasLifeReconstructionHint(title, desc)) {
-          return null;
-        }
-        if (!isOpenLicense(license)) {
-          return null;
-        }
-        const attribution = stripHtml(meta.Artist?.value) ?? title;
-        return {
-          url: mediumUrl,
-          thumbnailUrl: mediumUrl,
-          source: "Wikimedia" as const,
-          sourceUrl: info.descriptionurl ?? `https://commons.wikimedia.org/wiki/${encodeURIComponent(title)}`,
-          license,
-          attribution,
-          alt: makeAlt(animal, "Wikimedia"),
-        };
-      })
-      .filter((asset): asset is SpeciesImageAsset => asset !== null);
-
-    results.push(...pageAssets);
-
-    if (results.length >= 8) break; // enough from category search
+  const [named, categorised, inArticle] = await Promise.all([
+    searchCommons(`"${taxon}"`),
+    searchCommons(`deepcat:"${taxon}"`),
+    fetchImagePages(WIKIPEDIA_API, { generator: "images", gimlimit: "50", redirects: "1", titles: taxon }),
+  ]);
+  let pages = [...inArticle, ...named, ...categorised];
+  // The search index refuses requests when busy. Plain category listings still answer.
+  if (named.length === 0 && categorised.length === 0) {
+    pages = [...pages, ...(await fetchImagePages(COMMONS_API, { generator: "categorymembers", gcmtype: "file", gcmlimit: "50", gcmtitle: `Category:${taxon}` }))];
   }
 
-  // Strategy 2: if category search yielded nothing, do a full-text search
-  if (results.length === 0) {
-    // Use canonical binomial for text search — author names confuse the search engine
-    const canonical = canonicalBinomial(animal.scientificName);
-    const searchUrl =
-      `https://commons.wikimedia.org/w/api.php?action=query` +
-      `&list=search` +
-      `&srsearch=${encodeURIComponent(canonical)}` +
-      `&srnamespace=6` + // File namespace
-      `&srlimit=10` +
-      `&format=json` +
-      `&origin=*`;
+  const articleTitles = new Set(inArticle.map((page) => page.title));
+  const seen = new Set<string>();
+  const ranked: { asset: SpeciesImageAsset; score: number }[] = [];
 
-    const searchData = await fetchJson<WikimediaCommonsResponse>(searchUrl);
-    const titles = (searchData?.query?.search ?? [])
-      .map((r) => r.title)
-      .filter(Boolean) as string[];
+  for (const { title = "", imageinfo } of pages) {
+    const info = imageinfo?.[0];
+    if (!info?.url || seen.has(title)) continue;
+    seen.add(title);
+    if (!info.descriptionurl?.startsWith("https://commons.wikimedia.org/")) continue;
+    if ((info.width ?? MIN_IMAGE_WIDTH) < MIN_IMAGE_WIDTH) continue;
 
-    if (titles.length > 0) {
-      const infoUrl =
-        `https://commons.wikimedia.org/w/api.php?action=query` +
-        `&titles=${encodeURIComponent(titles.slice(0, 10).join("|"))}` +
-        `&prop=imageinfo` +
-        `&iiprop=url|extmetadata` +
-        `&iiurlwidth=1200` +
-        `&format=json` +
-        `&origin=*`;
+    const meta = info.extmetadata ?? {};
+    const media = { title, description: stripHtml(meta.ImageDescription?.value), categories: meta.Categories?.value };
+    if (isRejectedMedia(media, extinct) || !namesAnimal(media, animal)) continue;
 
-      const infoData = await fetchJson<WikimediaCommonsResponse>(infoUrl);
-      const pages = infoData?.query?.pages ?? {};
-
-      const searchAssets = Object.values(pages)
-        .filter((page) => page.imageinfo?.[0]?.url)
-        .filter((page) => {
-          const ext = page.title?.split(".").pop()?.toLowerCase() ?? "";
-          return ["jpg", "jpeg", "png", "webp"].includes(ext);
-        })
-        .map((page): SpeciesImageAsset => {
-          const info = page.imageinfo![0];
-          const meta = info.extmetadata ?? {};
-          const license = meta.License?.value ?? meta.LicenseUrl?.value ?? "";
-          return {
-            url: info.url!,
-            thumbnailUrl: info.thumburl ?? info.url!,
-            source: "Wikimedia" as const,
-            sourceUrl: info.descriptionurl,
-            license,
-            attribution: stripHtml(meta.Artist?.value) ?? page.title,
-            alt: makeAlt(animal, "Wikimedia"),
-          };
-        });
-
-      results.push(...searchAssets);
-    }
+    const url = info.thumburl ?? info.url;
+    ranked.push({
+      score: mediaScore(media, animal) + (articleTitles.has(title) ? 2 : 0) + (meta.Assessments?.value ? 2 : 0),
+      asset: {
+        url,
+        thumbnailUrl: url,
+        source: "Wikimedia",
+        sourceUrl: info.descriptionurl,
+        license: meta.License?.value ?? meta.LicenseUrl?.value,
+        attribution: stripHtml(meta.Artist?.value) ?? title,
+        alt: makeAlt(animal, "Wikimedia"),
+      },
+    });
   }
 
-  return results;
+  return ranked.sort((a, b) => b.score - a.score).map(({ asset }) => asset);
 }
 
 // ─── iNaturalist ─────────────────────────────────────────────────────────────
@@ -623,7 +448,7 @@ async function fetchINaturalistPrimary(animal: Animal): Promise<SpeciesImageAsse
 
     // Prefer medium_url (~500px) instead of multi-megabyte original_url
     const url = photo.medium_url ?? photo.original_url ?? "";
-    if (!url || isRejectedMediaAsset(url, photo.attribution ?? "")) continue;
+    if (!url) continue;
 
     return {
       url,
@@ -659,11 +484,11 @@ async function fetchINaturalistAssets(animal: Animal): Promise<SpeciesImageAsset
       attribution: photo?.attribution ?? undefined,
       alt: makeAlt(animal, "iNaturalist"),
     }))
-    .filter((a) => Boolean(a.url) && !isRejectedMediaAsset(a.url, a.attribution ?? ""));
+    .filter((a) => Boolean(a.url));
 
   // Also pull observation-level photos (much richer for obscure species)
   const obsData = await fetchJson<{ results?: INaturalistObservation[] }>(
-    `https://api.inaturalist.org/v1/observations?taxon_id=${taxonId}&photos=true&quality_grade=research&per_page=20&order_by=votes`,
+    `https://api.inaturalist.org/v1/observations?taxon_id=${taxonId}&photos=true&photo_license=cc0,cc-by,cc-by-sa,cc-by-nd,cc-by-nc,cc-by-nc-sa,cc-by-nc-nd&quality_grade=research&per_page=40&order_by=votes`,
   );
   const obsPhotos: SpeciesImageAsset[] = (obsData?.results ?? [])
     .flatMap((obs) => {
@@ -686,7 +511,7 @@ async function fetchINaturalistAssets(animal: Animal): Promise<SpeciesImageAsset
         alt: makeAlt(animal, "iNaturalist"),
       };
     })
-    .filter((a) => Boolean(a.url) && !isRejectedMediaAsset(a.url, a.attribution ?? ""));
+    .filter((a) => Boolean(a.url));
 
   return [...taxonPhotos, ...obsPhotos];
 }
@@ -728,9 +553,13 @@ async function fetchGBIFAssets(animal: Animal): Promise<SpeciesImageAsset[]> {
 
   const data = await fetchJson<GBIFSearchResponse>(
     `https://api.gbif.org/v1/occurrence/search?${queryParam}&mediaType=StillImage&limit=50`,
+    { maxAttempts: 1, timeoutMs: 10_000 },
   );
 
-  const occurrenceAssets = (data?.results ?? [])
+  // Field photographs before museum drawers.
+  const inTheField = (occurrence: GBIFOccurrence) => Number(occurrence.basisOfRecord === "HUMAN_OBSERVATION");
+  const occurrenceAssets = [...(data?.results ?? [])]
+    .sort((a, b) => inTheField(b) - inTheField(a))
     .flatMap((occurrence) => {
       const mediaList = occurrence.media ?? [];
       const firstMedia = mediaList[0];
@@ -786,7 +615,8 @@ async function resolvePrimaryMedia(
       fetchINaturalistPrimary(animal),
     ]);
 
-    primary = iNaturalistPrimary ?? wikipediaPrimary ?? null;
+    // iNaturalist can only show the remains of an extinct animal, so the ranked Commons results lead instead.
+    primary = (isExtinctAnimal(animal) ? null : iNaturalistPrimary) ?? wikipediaPrimary;
 
     // If still null, try checked Wikimedia Commons (skipping noisy GBIF specimen fallbacks)
     if (!primary && !skipFallback) {
@@ -825,35 +655,37 @@ async function resolveFullMedia(animal: Animal): Promise<SpeciesMediaBundle> {
   let gbifAssets: SpeciesImageAsset[];
   let primaryBundle: SpeciesMediaBundle;
   try {
-    [primaryBundle, wikiCommonsAssets, inatAssets, gbifAssets] = await Promise.all([
+    [primaryBundle, wikiCommonsAssets, inatAssets] = await Promise.all([
       resolvePrimaryMedia(animal, true, false),
       fetchWikimediaCommonsAssets(animal),
       fetchINaturalistAssets(animal),
-      fetchGBIFAssets(animal),
     ]);
+    gbifAssets = wikiCommonsAssets.length + inatAssets.length < ENOUGH_WITHOUT_GBIF ? await fetchGBIFAssets(animal) : [];
   } finally {
     releaseSlot();
   }
 
-  // Combine: iNat + Wikimedia Commons first (highest quality photos),
-  // then GBIF (more specimens, variable quality)
+  // iNaturalist has no living sightings of extinct animals, and GBIF mostly holds drawers of fragments.
+  const bySource = isExtinctAnimal(animal)
+    ? [wikiCommonsAssets, inatAssets]
+    : [inatAssets.slice(0, 16), wikiCommonsAssets.slice(0, 16), inatAssets.slice(16), wikiCommonsAssets.slice(16)];
   const allAssets = dedupeAssets([
     ...(primaryBundle.primary ? [primaryBundle.primary] : []),
-    ...inatAssets,
-    ...wikiCommonsAssets,
+    ...bySource.flat(),
     ...gbifAssets,
-  ]).slice(0, 30);
+  ]).slice(0, GALLERY_LIMIT);
 
   // Best primary: prefer iNat/Wikimedia over bare Wikipedia thumbnails
   const primary = primaryBundle.primary ?? allAssets[0] ?? null;
 
   const bundle: SpeciesMediaBundle = {
     primary,
-    gallery: allAssets.slice(0, 24),
+    gallery: allAssets,
     resolvedAt: new Date().toISOString(),
   };
 
-  writeCache(animal.id, "full", bundle);
+  // An empty result is as likely a lost connection as a species nobody photographed, so it is not kept.
+  if (allAssets.length > 0) writeCache(animal.id, "full", bundle);
   return bundle;
 }
 
