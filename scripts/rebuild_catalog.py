@@ -50,6 +50,8 @@ from realm_harvesters import (
     TREE_GAP_ANIMAL_CLADES,
     fetch_inat_realm_clades,
 )
+from species_facts import Evidence, clean_summary, generated_summary, resolve, summary_from_lead, write_fact_sources
+from species_sources import SourceCache, accepted_key, fetch_gbif_match, harvest, harvest_sources, match_key
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -465,82 +467,6 @@ def is_rejected_image(url: str, title: str = "", description: str = "") -> bool:
 def has_life_reconstruction_hint(title: str, description: str = "") -> bool:
     combined = f"{title} {description}".lower()
     return any(hint in combined for hint in LIFE_RECONSTRUCTION_HINTS)
-
-
-def infer_ecology(
-    class_name: str | None,
-    order_name: str | None,
-    family: str | None,
-    is_extinct: bool,
-) -> tuple[str, str, str, str, str]:
-    """Infer clean fallback (habitat, diet, activity_pattern, conservation_status, continents)."""
-    cls = (class_name or "").lower()
-    ord_ = (order_name or "").lower()
-    fam = (family or "").lower()
-
-    status = "Extinct" if is_extinct else "Least Concern"
-    activity = "Diurnal"
-    continents = "Oceans" if cls in (
-        "actinopterygii", "elasmobranchii", "chondrichthyes", "cephalopoda",
-        "anthozoa", "scyphozoa", "hydrozoa", "asteroidea", "echinoidea",
-        "placodermi", "trilobita", "dinocaridida", "malacostraca", "bivalvia",
-    ) else "Africa, Asia, Europe, North America"
-
-    if cls in ("elasmobranchii", "chondrichthyes", "placodermi"):
-        return ("Ocean, Coastal", "Carnivore", "Cathemeral", status, "Oceans")
-    if cls in ("actinopterygii", "sarcopterygii"):
-        return ("Ocean, Freshwater", "Omnivore", "Diurnal", status, "Oceans")
-    if cls in ("cephalopoda", "anthozoa", "scyphozoa", "hydrozoa", "asteroidea", "echinoidea", "trilobita", "dinocaridida"):
-        return ("Ocean, Coral Reef", "Carnivore", "Cathemeral", status, "Oceans")
-    if cls in ("malacostraca", "bivalvia"):
-        return ("Coastal, Ocean", "Omnivore", "Nocturnal", status, "Oceans")
-    if cls == "gastropoda":
-        return ("Forest, Coastal", "Herbivore", "Nocturnal", status, continents)
-    if cls == "amphibia":
-        return ("Freshwater, Tropical Rainforest", "Insectivore", "Nocturnal", status, continents)
-    if cls == "arachnida":
-        return ("Forest, Grassland", "Insectivore", "Nocturnal", status, continents)
-    if cls == "insecta":
-        if ord_ in ("lepidoptera", "hymenoptera"):
-            return ("Grassland, Forest", "Herbivore", "Diurnal", status, continents)
-        return ("Forest, Grassland", "Omnivore", "Diurnal", status, continents)
-    if cls == "aves":
-        if ord_ in ("strigiformes",):
-            return ("Forest, Grassland", "Carnivore", "Nocturnal", status, continents)
-        if ord_ in ("accipitriformes", "falconiformes"):
-            return ("Mountains, Forest", "Carnivore", "Diurnal", status, continents)
-        if ord_ in ("sphenisciformes", "pelecaniformes", "charadriiformes", "procellariiformes"):
-            return ("Coastal, Ocean", "Piscivore", "Diurnal", status, "Oceans")
-        return ("Forest, Wetlands", "Omnivore", "Diurnal", status, continents)
-    if cls in ("reptilia", "squamata", "testudines", "crocodylia"):
-        if ord_ in ("plesiosauria", "ichthyosauria") or "mosasaur" in fam:
-            return ("Ocean", "Carnivore", "Cathemeral", status, "Oceans")
-        if ord_ == "pterosauria":
-            return ("Coastal", "Piscivore", "Diurnal", status, continents)
-        if ord_ == "ornithischia":
-            return ("Forest, Grassland", "Herbivore", "Diurnal", status, continents)
-        if ord_ == "saurischia":
-            if any(k in fam for k in ("sauropod", "diplodoc", "brachiosaur", "titanosaur", "camarasaur")):
-                return ("Forest, Grassland", "Herbivore", "Diurnal", status, continents)
-            return ("Forest, Grassland", "Carnivore", "Diurnal", status, continents)
-        if cls == "crocodylia":
-            return ("Freshwater, Wetlands", "Carnivore", "Cathemeral", status, continents)
-        if cls == "testudines":
-            return ("Freshwater, Coastal", "Omnivore", "Diurnal", status, continents)
-        return ("Forest, Desert", "Carnivore", "Diurnal", status, continents)
-    if cls == "mammalia":
-        if ord_ in ("cetacea",):
-            return ("Ocean", "Carnivore", "Cathemeral", status, "Oceans")
-        if ord_ in ("chiroptera",):
-            return ("Forest, Mountains", "Insectivore", "Nocturnal", status, continents)
-        if ord_ in ("carnivora",):
-            return ("Forest, Grassland", "Carnivore", "Crepuscular", status, continents)
-        if ord_ in ("artiodactyla", "perissodactyla", "proboscidea", "lagomorpha"):
-            return ("Grassland, Forest", "Herbivore", "Diurnal", status, continents)
-        if ord_ in ("primates",):
-            return ("Tropical Rainforest, Forest", "Omnivore", "Diurnal", status, "Africa, Asia, South America")
-        return ("Forest, Grassland", "Omnivore", "Nocturnal", status, continents)
-    return ("Forest, Grassland", "Omnivore", activity, status, continents)
 
 
 def fetch_inat_clades() -> dict[str, dict]:
@@ -1038,167 +964,62 @@ def fetch_wikidata_traits_batch(names: list[str]) -> dict[str, dict]:
     return {k: v for k, v in cache.items() if v}
 
 
-def extract_ecology_from_summary(summary: str | None, is_extinct: bool) -> dict[str, str | None]:
-    """Extract grounded habitat, diet, activity, continents, status, and geological_era from Wikipedia text."""
-    if not summary:
-        return {}
-    low = summary.lower()
-    out: dict[str, str | None] = {}
-
-    # Continents
-    found_continents: list[str] = []
-    continent_patterns = [
-        ("Africa", ("africa", "madagascar", "sahara", "serengeti", "congo", "kenya", "tanzania", "south africa")),
-        ("Asia", ("asia", "india", "china", "japan", "indonesia", "borneo", "sumatra", "siberia", "himalaya", "thailand", "vietnam", "malaysia", "mongolia")),
-        ("Europe", ("europe", "eurasia", "mediterranean", "britain", "scandinavia", "alps", "france", "germany", "spain", "italy")),
-        ("North America", ("north america", "united states", "canada", "mexico", "alaska", "california", "florida", "caribbean", "central america")),
-        ("South America", ("south america", "amazon", "brazil", "andes", "patagonia", "argentina", "peru", "colombia", "ecuador", "galapagos", "galápagos")),
-        ("Australia", ("australia", "tasmania", "new zealand", "oceania", "new guinea", "papua")),
-        ("Antarctica", ("antarctic", "antarctica", "southern ocean")),
-        ("Oceans", ("pacific ocean", "atlantic ocean", "indian ocean", "arctic ocean", "marine", "pelagic", "coral reef", "open ocean", "deep sea")),
+def extract_geological_era(summary: str | None) -> str | None:
+    """The period or epoch an extinct species' summary names."""
+    low = (summary or "").lower()
+    era_patterns = [
+        ("Late Cretaceous", ("late cretaceous", "maastrichtian", "campanian")),
+        ("Early Cretaceous", ("early cretaceous", "albian", "aptian", "barremian")),
+        ("Cretaceous", ("cretaceous",)),
+        ("Late Jurassic", ("late jurassic", "kimmeridgian", "tithonian", "oxfordian")),
+        ("Middle Jurassic", ("middle jurassic",)),
+        ("Early Jurassic", ("early jurassic",)),
+        ("Jurassic", ("jurassic",)),
+        ("Late Triassic", ("late triassic",)),
+        ("Triassic", ("triassic",)),
+        ("Permian", ("permian",)),
+        ("Carboniferous", ("carboniferous",)),
+        ("Devonian", ("devonian",)),
+        ("Silurian", ("silurian",)),
+        ("Ordovician", ("ordovician",)),
+        ("Cambrian", ("cambrian",)),
+        ("Pleistocene", ("pleistocene", "ice age")),
+        ("Pliocene", ("pliocene",)),
+        ("Miocene", ("miocene",)),
+        ("Oligocene", ("oligocene",)),
+        ("Eocene", ("eocene",)),
+        ("Paleocene", ("paleocene",)),
+        ("Holocene", ("holocene", "17th century", "19th century", "20th century")),
     ]
-    for label, keywords in continent_patterns:
-        if any(k in low for k in keywords):
-            found_continents.append(label)
-    if found_continents:
-        out["continents"] = ", ".join(found_continents[:4])
-
-    # Habitats
-    found_habitats: list[str] = []
-    habitat_patterns = [
-        ("Coral Reef", ("coral reef", "reefs")),
-        ("Ocean", ("marine", "ocean", "pelagic", "deep sea", "sea floor", "saltwater")),
-        ("Coastal", ("coastal", "estuar", "intertidal", "mangrove", "shoreline", "beaches")),
-        ("Freshwater", ("freshwater", "river", "lake", "stream", "pond", "creek")),
-        ("Wetlands", ("wetland", "marsh", "swamp", "bog", "fen", "floodplain")),
-        ("Tropical Rainforest", ("rainforest", "tropical forest", "jungle")),
-        ("Forest", ("forest", "woodland", "taiga", "coniferous", "deciduous")),
-        ("Savannah", ("savanna", "savannah")),
-        ("Grassland", ("grassland", "prairie", "steppe", "meadow", "plains", "pampas")),
-        ("Desert", ("desert", "arid", "semi-arid", "dunes", "xeric")),
-        ("Mountains", ("mountain", "alpine", "montane", "highland", "cliff")),
-        ("Arctic & Tundra", ("arctic", "tundra", "polar", "ice sheet", "subarctic")),
-    ]
-    for label, keywords in habitat_patterns:
-        if any(k in low for k in keywords):
-            found_habitats.append(label)
-    if found_habitats:
-        out["habitat"] = ", ".join(found_habitats[:3])
-
-    # Diet
-    if any(k in low for k in ("frugivor", "fruit-eating", "feeds primarily on fruit")):
-        out["diet"] = "Frugivore"
-    elif any(k in low for k in ("piscivor", "fish-eating", "feeds primarily on fish")):
-        out["diet"] = "Piscivore"
-    elif any(k in low for k in ("insectivor", "feeds on insects", "preys on insects")):
-        out["diet"] = "Insectivore"
-    elif any(k in low for k in ("filter feeder", "filter-feeding", "plankton")):
-        out["diet"] = "Filter Feeder"
-    elif any(k in low for k in ("herbivor", "plant-eating", "grazer", "browser", "feeds on plants", "folivor")):
-        out["diet"] = "Herbivore"
-    elif any(k in low for k in ("carnivor", "predator", "preys on", "apex predator", "flesh-eating", "theropod")):
-        out["diet"] = "Carnivore"
-    elif any(k in low for k in ("omnivor",)):
-        out["diet"] = "Omnivore"
-
-    # Activity pattern
-    if "nocturnal" in low:
-        out["activity_pattern"] = "Nocturnal"
-    elif "crepuscular" in low or "dawn and dusk" in low:
-        out["activity_pattern"] = "Crepuscular"
-    elif "diurnal" in low:
-        out["activity_pattern"] = "Diurnal"
-    elif "cathemeral" in low:
-        out["activity_pattern"] = "Cathemeral"
-
-    # Conservation status
-    if is_extinct or "extinct" in low:
-        if is_extinct:
-            out["conservation_status"] = "Extinct"
-    elif "critically endangered" in low:
-        out["conservation_status"] = "Critically Endangered"
-    elif "endangered" in low:
-        out["conservation_status"] = "Endangered"
-    elif "vulnerable" in low:
-        out["conservation_status"] = "Vulnerable"
-    elif "near threatened" in low:
-        out["conservation_status"] = "Near Threatened"
-
-    # Geological era (for extinct / prehistoric taxa)
-    if is_extinct:
-        era_patterns = [
-            ("Late Cretaceous", ("late cretaceous", "maastrichtian", "campanian")),
-            ("Early Cretaceous", ("early cretaceous", "albian", "aptian", "barremian")),
-            ("Cretaceous", ("cretaceous",)),
-            ("Late Jurassic", ("late jurassic", "kimmeridgian", "tithonian", "oxfordian")),
-            ("Middle Jurassic", ("middle jurassic",)),
-            ("Early Jurassic", ("early jurassic",)),
-            ("Jurassic", ("jurassic",)),
-            ("Late Triassic", ("late triassic",)),
-            ("Triassic", ("triassic",)),
-            ("Permian", ("permian",)),
-            ("Carboniferous", ("carboniferous",)),
-            ("Devonian", ("devonian",)),
-            ("Silurian", ("silurian",)),
-            ("Ordovician", ("ordovician",)),
-            ("Cambrian", ("cambrian",)),
-            ("Pleistocene", ("pleistocene", "ice age")),
-            ("Pliocene", ("pliocene",)),
-            ("Miocene", ("miocene",)),
-            ("Oligocene", ("oligocene",)),
-            ("Eocene", ("eocene",)),
-            ("Paleocene", ("paleocene",)),
-            ("Holocene", ("holocene", "17th century", "19th century", "20th century")),
-        ]
-        for era_label, kws in era_patterns:
-            if any(k in low for k in kws):
-                out["geological_era"] = era_label
-                break
-
-    return out
+    return next((label for label, names in era_patterns if any(name in low for name in names)), None)
 
 
-def load_existing_gbif_lookup() -> dict[str, dict]:
-    """Harvest verified GBIF taxon keys and ecological data from the local backup DB."""
-    lookup: dict[str, dict] = {}
+def load_known_names() -> dict[str, dict]:
+    """Common names and aliases from an earlier database.
+
+    Only names: that database's keys, ranks and ecology were invented for thousands of species.
+    """
     candidates = [
         Path(os.environ.get("LOCALAPPDATA", "")) / "com.biblos.app" / "biblos.sqlite3.bak-20261228-2225",
         SEED_DB_PATH,
     ]
     db_path = next((p for p in candidates if p.exists()), None)
     if not db_path:
-        return lookup
-
-    print(f"[seed-lookup] Reading verified GBIF keys from {db_path}")
-    con = sqlite3.connect(str(db_path))
+        return {}
+    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
-    cur = con.cursor()
-    rows = cur.execute(
-        """
-        SELECT gbif_taxon_key, scientific_name, canonical_name, common_name, aliases,
-               phylum, class_name, order_name, family, genus,
-               habitat, diet, activity_pattern, conservation_status, continents
-        FROM species_index
-        WHERE lower(kingdom) = 'animalia'
-          AND gbif_taxon_key > 1
-          AND gbif_taxon_key < 900000000
-        """
+    rows = con.execute(
+        "SELECT canonical_name, scientific_name, common_name, aliases FROM species_index ORDER BY gbif_taxon_key"
     ).fetchall()
     con.close()
 
+    names: dict[str, dict] = {}
     for r in rows:
         canonical = extract_canonical_binomial(r["canonical_name"]) or extract_canonical_binomial(r["scientific_name"])
-        if not canonical:
-            continue
-        key = canonical.lower()
-        existing = lookup.get(key)
-        # Prefer lower (older/backbone) GBIF keys and rows with richer taxonomy/ecology.
-        if not existing or (r["gbif_taxon_key"] < existing["gbif_taxon_key"] and r["family"]):
-            lookup[key] = dict(r)
-            lookup[key]["canonical_name"] = canonical
-
-    print(f"[seed-lookup] Loaded {len(lookup)} unique Animalia GBIF keys.")
-    return lookup
+        if canonical and (r["common_name"] or r["aliases"]):
+            names.setdefault(canonical.lower(), {"common_name": r["common_name"], "aliases": r["aliases"]})
+    print(f"[names] Loaded {len(names)} known common names from {db_path}")
+    return names
 
 
 VALID_KINGDOMS = {"Animalia", "Plantae", "Fungi", "Chromista", "Protozoa", "Bacteria", "Archaea"}
@@ -1239,45 +1060,6 @@ def match_gbif_backbone(canonical: str, kingdom_hint: str | None = "Animalia") -
         "family": data.get("family"),
         "genus": data.get("genus") or canonical.split()[0],
     }
-
-
-def resolve_gbif_batch(
-    name_kingdom_pairs: list[tuple[str, str | None]],
-    existing_lookup: dict[str, dict],
-) -> dict[str, dict]:
-    """Resolve missing GBIF Backbone records concurrently with local cache."""
-    cache_path = CACHE_DIR / "gbif_match_cache.json"
-    cache: dict[str, dict | None] = {}
-    if cache_path.exists():
-        cache = json.loads(cache_path.read_text(encoding="utf-8"))
-
-    to_fetch = [
-        (n, kh)
-        for (n, kh) in name_kingdom_pairs
-        if n.lower() not in existing_lookup and n.lower() not in cache
-    ]
-    if to_fetch:
-        print(f"[GBIF] Matching {len(to_fetch)} species against GBIF Backbone (8 workers)...")
-        done = 0
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            futures = {pool.submit(match_gbif_backbone, n, kh): n for (n, kh) in to_fetch}
-            for fut in as_completed(futures):
-                n = futures[fut]
-                try:
-                    cache[n.lower()] = fut.result()
-                except Exception:
-                    cache[n.lower()] = None
-                done += 1
-                if done % 250 == 0 or done == len(to_fetch):
-                    print(f"  [GBIF] {done}/{len(to_fetch)} matched")
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(cache), encoding="utf-8")
-
-    merged = dict(existing_lookup)
-    for k, v in cache.items():
-        if v and k not in merged:
-            merged[k] = v
-    return merged
 
 
 def resolve_wikimedia_batch(targets: list[tuple[str, bool, str | None]]) -> dict[str, dict]:
@@ -1463,9 +1245,6 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
     invalid_kingdom = cur.execute(
         "SELECT COUNT(*) FROM species_index WHERE kingdom NOT IN ('Animalia','Plantae','Fungi','Chromista','Protozoa','Bacteria','Archaea')"
     ).fetchone()[0]
-    missing_eco = cur.execute(
-        "SELECT COUNT(*) FROM species_index WHERE habitat IS NULL OR trim(habitat)='' OR diet IS NULL OR trim(diet)=''"
-    ).fetchone()[0]
     with_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_url IS NOT NULL").fetchone()[0]
     comm_img = cur.execute("SELECT COUNT(*) FROM species_index WHERE image_commercial_ok = 1").fetchone()[0]
     with_sum = cur.execute("SELECT COUNT(*) FROM species_index WHERE summary IS NOT NULL AND trim(summary) != ''").fetchone()[0]
@@ -1482,7 +1261,6 @@ def write_sqlite_database(records: list[dict], out_path: Path) -> None:
 
     assert total_rows == fts_rows, f"FTS mismatch: {total_rows} != {fts_rows}"
     assert invalid_kingdom == 0, f"Found {invalid_kingdom} invalid kingdom rows!"
-    assert missing_eco == 0, f"Found {missing_eco} rows missing habitat/diet!"
 
     cur.execute("VACUUM")
     con.close()
@@ -1507,7 +1285,8 @@ def build_catalog(
     if enabled_realms is None:
         enabled_realms = {"animals", "plants", "fungi", "deep_sea", "microcosmos"}
     now_iso = datetime.now(timezone.utc).isoformat()
-    existing_gbif = load_existing_gbif_lookup()
+    known_names = load_known_names()
+    source_cache = SourceCache()
 
     # 1. Fetch top extant Animalia from iNaturalist
     inat_species = fetch_inat_clades()
@@ -1596,6 +1375,9 @@ def build_catalog(
     # Add cleaned PBDB dinosaurs from src-tauri/data/dinosaurs.json (deduped, Animalia binomials only)
     if DINOSAURS_JSON.exists():
         dinos = json.loads(DINOSAURS_JSON.read_text(encoding="utf-8"))
+        dino_names = [name for name in (extract_canonical_binomial(row.get("name")) for row in dinos) if name]
+        harvest(source_cache, "gbif_match", [match_key(name, "Animalia") for name in dino_names], fetch_gbif_match)
+        dino_matches = source_cache.load("gbif_match")
         added_pbdb = 0
         for row in dinos:
             if added_pbdb >= max_pbdb_extra:
@@ -1606,8 +1388,7 @@ def build_catalog(
             key = canonical.lower()
             if key in candidates:
                 continue
-            # Prefer dinosaurs that already have a verified GBIF key in existing_gbif
-            if key not in existing_gbif:
+            if not accepted_key(dino_matches.get(match_key(canonical, "Animalia"))):
                 continue
             clade = row.get("clade") or "Saurischia"
             candidates[key] = {
@@ -1740,16 +1521,28 @@ def build_catalog(
             "inat_microcosmos_clades.json", "iNaturalist+GBIF",
         )
 
-    # 4. Resolve GBIF Backbone taxonomy & keys
-    all_name_kingdoms = [(c["canonical_name"], c.get("kingdom_hint")) for c in candidates.values()]
     all_names = [c["canonical_name"] for c in candidates.values()]
-    gbif_map = resolve_gbif_batch(all_name_kingdoms, existing_gbif)
 
-    # 5. Batched Wikipedia enrichment (2-sentence summaries, URLs, 640px thumbnails)
+    # 4. Batched Wikipedia enrichment (2-sentence summaries, URLs, 640px thumbnails)
     wiki_map = fetch_wikipedia_batch(all_names)
 
-    # 5b. Batched Wikidata SPARQL enrichment (Q-ID, official IUCN status, weight, length, wingspan, lifespan, speed)
+    # 4b. Batched Wikidata SPARQL enrichment (Q-ID, official IUCN status, weight, length, wingspan, lifespan, speed)
     wikidata_map = fetch_wikidata_traits_batch(all_names)
+
+    # 5. What GBIF, IUCN, Wikidata, Wikipedia, PBDB and iNaturalist state about each species
+    for key, cand in candidates.items():
+        cand["source_row"] = {
+            "canonical_name": cand["canonical_name"],
+            "kingdom": cand.get("kingdom_hint"),
+            "inat_taxon_id": cand.get("inat_taxon_id"),
+            "wikidata_id": (wikidata_map.get(key) or {}).get("wikidata_id"),
+            "is_extinct": cand["is_extinct"],
+            "class_name": cand.get("class_hint"),
+            "order_name": cand.get("order_hint"),
+            "family": cand.get("family_hint"),
+        }
+    harvest_sources([cand["source_row"] for cand in candidates.values()], source_cache)
+    evidence = Evidence(source_cache)
 
     # Resolve exact Commons licenses/credits for Wikipedia fallback thumbnails on extant species
     wiki_fallback_files: list[str] = []
@@ -1779,15 +1572,20 @@ def build_catalog(
 
     # 8. Assemble final clean deduplicated rows
     records: list[dict] = []
+    fact_sources: dict[int, dict[str, str]] = {}
     used_gbif_keys: set[int] = set()
     used_canonicals: set[str] = set()
 
     for key, cand in candidates.items():
-        gbif = gbif_map.get(key)
-        if not gbif:
+        source_row = cand["source_row"]
+        match = evidence.match(cand["canonical_name"], source_row["kingdom"]) or {}
+        kingdom = match.get("kingdom") or source_row["kingdom"]
+        if kingdom not in VALID_KINGDOMS:
             continue
-        gbif_key = int(gbif["gbif_taxon_key"])
-        if gbif_key <= 1 or gbif_key in used_gbif_keys:
+        source_row["kingdom"] = kingdom
+        # A species GBIF does not know keeps its negated iNaturalist id, never another taxon's key.
+        gbif_key = match.get("usageKey") or -int(cand.get("inat_taxon_id") or 0)
+        if not gbif_key or gbif_key in used_gbif_keys:
             continue
         canonical = cand["canonical_name"]
         if canonical.lower() in used_canonicals:
@@ -1797,7 +1595,6 @@ def build_catalog(
         used_canonicals.add(canonical.lower())
 
         realm = cand.get("realm") or "Animals"
-        kingdom = gbif.get("kingdom") or cand.get("kingdom_hint") or "Animalia"
         # Strict kingdom guard so stray arthropods never leak into Plants or Fungi
         if realm == "Plants" and kingdom != "Plantae":
             continue
@@ -1806,106 +1603,16 @@ def build_catalog(
         if realm == "Animals" and kingdom != "Animalia":
             continue
         depth_zone = cand.get("depth_zone")
-        class_name = gbif.get("class_name") or cand.get("class_hint") or cand.get("clade_hint")
-        order_name = gbif.get("order_name") or cand.get("order_hint")
-        family = gbif.get("family") or cand.get("family_hint")
-        genus = gbif.get("genus") or canonical.split()[0]
-        phylum = gbif.get("phylum") or ("Tracheophyta" if kingdom == "Plantae" else "Basidiomycota" if kingdom == "Fungi" else "Chordata")
-
-        # Normalize GBIF taxonomic quirks so every Tree of Life branch matches cleanly
-        if class_name == "Squamata":
-            order_name = "Squamata"
-            class_name = "Reptilia"
-        elif class_name == "Testudines":
-            order_name = "Testudines"
-            class_name = "Reptilia"
-        elif class_name == "Crocodylia":
-            order_name = "Crocodylia"
-            class_name = "Reptilia"
-        if order_name == "Caudata":
-            order_name = "Urodela"
-        if class_name in ("Cephalopoda", "Gastropoda", "Bivalvia", "Polyplacophora"):
-            phylum = "Mollusca"
-        elif class_name in ("Insecta", "Arachnida", "Malacostraca", "Diplopoda", "Chilopoda", "Merostomata"):
-            phylum = "Arthropoda"
-        elif class_name in ("Anthozoa", "Hydrozoa", "Scyphozoa", "Cubozoa"):
-            phylum = "Cnidaria"
-
         is_extinct = bool(cand["is_extinct"])
         wiki = wiki_map.get(key) or {}
         wd = wikidata_map.get(key) or {}
         summary = wiki.get("summary")
         wikipedia_url = wiki.get("wikipedia_url")
-        wiki_eco = extract_ecology_from_summary(summary, is_extinct)
-
-        if kingdom == "Plantae":
-            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = (
-                "Forest, Grassland", "Photosynthetic", "Diurnal", "Least Concern", "Africa, Asia, Europe, North America"
-            )
-        elif kingdom == "Fungi":
-            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = (
-                "Forest", "Saprotrophic", "Cathemeral", "Least Concern", "Europe, North America, Asia"
-            )
-        elif realm == "Microcosmos":
-            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = (
-                "Freshwater, Ocean", "Omnivore", "Cathemeral", "Least Concern", "Africa, Asia, Europe, North America"
-            )
-        else:
-            inferred_hab, inferred_diet, inferred_act, inferred_status, inferred_cont = infer_ecology(
-                class_name, order_name, family, is_extinct
-            )
-
+        geological_era = extract_geological_era(summary) if is_extinct else None
         override = cand.get("iconic_override") or {}
-        habitat = (
-            override.get("habitat")
-            or cand.get("habitat_hint")
-            or wiki_eco.get("habitat")
-            or gbif.get("habitat")
-            or inferred_hab
-        )
-        diet = (
-            override.get("diet")
-            or cand.get("diet_hint")
-            or wiki_eco.get("diet")
-            or gbif.get("diet")
-            or inferred_diet
-        )
-        activity = (
-            override.get("activity")
-            or wiki_eco.get("activity_pattern")
-            or gbif.get("activity_pattern")
-            or inferred_act
-        )
-        status = (
-            "Extinct"
-            if is_extinct
-            else (
-                override.get("status")
-                or wd.get("iucn_status")
-                or wiki_eco.get("conservation_status")
-                or gbif.get("conservation_status")
-                or inferred_status
-            )
-        )
-        continents = (
-            override.get("continents")
-            or cand.get("continents_hint")
-            or wiki_eco.get("continents")
-            or gbif.get("continents")
-            or inferred_cont
-        )
-        geological_era = wiki_eco.get("geological_era") if is_extinct else None
-
-        if status == "Unknown" or not status:
-            status = inferred_status
-        if habitat == "Unknown" or not habitat:
-            habitat = inferred_hab
-        if diet == "Unknown" or not diet:
-            diet = inferred_diet
-        if activity == "Unknown" or not activity:
-            activity = inferred_act
-        if continents == "Unknown" or not continents:
-            continents = inferred_cont
+        facts = resolve(source_row, evidence, override, wd.get("iucn_status"))
+        order_name = facts.values["order_name"]
+        known = known_names.get(key) or {}
 
         # Common name & clean aliases (strip raw class/kingdom tokens like "Aves" or "Insecta")
         # For non-iconic extinct PBDB species, keep common_name = None so sister species don't
@@ -1915,10 +1622,10 @@ def build_catalog(
         elif is_extinct:
             common_name = None
         else:
-            common_name = clean_common_name(cand.get("common_name") or gbif.get("common_name"), canonical)
+            common_name = clean_common_name(cand.get("common_name") or known.get("common_name"), canonical)
         raw_aliases = list(cand.get("aliases") or [])
-        if gbif.get("aliases") and not is_extinct:
-            raw_aliases.extend(str(gbif["aliases"]).split("\t"))
+        if known.get("aliases") and not is_extinct:
+            raw_aliases.extend(str(known["aliases"]).split("\t"))
         if is_extinct and (order_name in ("Saurischia", "Ornithischia")):
             raw_aliases.append("Dinosaur")
         if is_extinct and order_name == "Pterosauria":
@@ -1935,17 +1642,11 @@ def build_catalog(
                 seen_alias_low.add(cleaned.lower())
                 clean_aliases.append(cleaned)
 
-        # Clean fallback summary if Wikipedia had no article
-        if not summary:
-            display = common_name or canonical
-            era_part = f" from the {geological_era}" if geological_era else ""
-            extinct_part = "extinct " if is_extinct else ""
-            fam_part = f" in the family {family}" if family else ""
-            cls_part = f" ({class_name})" if class_name else ""
-            summary = (
-                f"{display} ({canonical}) is an {extinct_part}animal species{fam_part}{cls_part}{era_part}, "
-                f"associated with {habitat.lower()} habitats."
-            )
+        if summary:
+            summary = clean_summary(summary)
+        else:
+            described = {**source_row, "common_name": common_name}
+            summary = summary_from_lead(evidence.lead(canonical)) or generated_summary(described, facts)
 
         # Global popularity score
         if is_extinct:
@@ -1984,11 +1685,12 @@ def build_catalog(
 
         img_commercial_ok = 1 if (img_url and img_lic in COMMERCIAL_OK_LICENSES) else 0
 
+        fact_sources[gbif_key] = facts.sources
         records.append(
             {
                 "id": f"gbif-{gbif_key}",
                 "gbif_taxon_key": gbif_key,
-                "scientific_name": gbif.get("scientific_name") or canonical,
+                "scientific_name": match.get("scientificName") or canonical,
                 "canonical_name": canonical,
                 "common_name": common_name,
                 "aliases": "\t".join(clean_aliases[:8]) if clean_aliases else None,
@@ -1998,16 +1700,7 @@ def build_catalog(
                 "rank": "SPECIES",
                 "realm": realm,
                 "kingdom": kingdom,
-                "phylum": phylum,
-                "class_name": class_name,
-                "order_name": order_name,
-                "family": family,
-                "genus": genus,
-                "habitat": habitat,
-                "diet": diet,
-                "activity_pattern": activity,
-                "conservation_status": status,
-                "continents": continents,
+                **facts.values,
                 "is_extinct": 1 if is_extinct else 0,
                 "depth_zone": depth_zone,
                 "geological_era": geological_era,
@@ -2033,6 +1726,7 @@ def build_catalog(
     records.sort(key=lambda r: (-r["popularity_score"], r["canonical_name"]))
 
     write_sqlite_database(records, SEED_DB_PATH)
+    write_fact_sources(SEED_DB_PATH, fact_sources)
 
     if sync_live and os.environ.get("LOCALAPPDATA"):
         live_dir = Path(os.environ["LOCALAPPDATA"]) / "com.biblos.app"

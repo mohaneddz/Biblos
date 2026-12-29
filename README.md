@@ -140,6 +140,7 @@ pnpm preview       # Preview the production frontend build
 pnpm tauri dev     # Run the desktop app
 pnpm tauri build   # Build the production desktop bundle
 python scripts/rebuild_catalog.py # Rebuild the deduplicated Animalia SQLite catalog
+python scripts/check_species_index.py # Report rows whose facts look wrong; exits 1 if any do
 python scripts/export_dataset.py  # Export CSV, JSONL, and Dataset Card for HF/Kaggle
 python scripts/prepareCutoutModel.py # Build the model behind the cut-out button (public/models, not in git)
 ```
@@ -149,6 +150,16 @@ To rebuild the complete local Animalia catalog from scratch:
 ```bash
 python scripts/rebuild_catalog.py
 ```
+
+To correct an existing index without rebuilding it, fetch the source records once, then write a repaired copy with a report of every change:
+
+```bash
+python scripts/species_sources.py --database src-tauri/biblos.sqlite3
+python scripts/repair_species_index.py --database src-tauri/biblos.sqlite3 --output repaired.sqlite3 --report repairReport
+python scripts/check_species_index.py --database repaired.sqlite3
+```
+
+Ranks, range, habitat, diet, activity and conservation status are stored only when a source states them (GBIF, the World Checklist of Vascular Plants, IUCN, Wikidata, Wikipedia, PBDB, iNaturalist or the hand-entered lists), and are left empty otherwise. The `species_fact_sources` table records which source each value came from.
 
 ---
 

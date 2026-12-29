@@ -62,3 +62,6 @@ pnpm-debug.log*
 lerna-debug.log*
 
 docs/
+
+# Output of scripts/repair_species_index.py
+repairReport/
