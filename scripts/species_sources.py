@@ -19,15 +19,15 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import http.client
 import json
 from pathlib import Path
 import sqlite3
 import sys
+import threading
 import time
 from typing import Callable, Iterable
-import urllib.error
 import urllib.parse
-import urllib.request
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -55,24 +55,44 @@ class SourceUnavailable(Exception):
     """The source did not answer. Nothing is cached, so the next run asks again."""
 
 
+open_connections = threading.local()
+
+
+def send_get(url: str, timeout: int) -> tuple[int, str, bytes]:
+    """GET over a connection kept open per thread and host. Returns status, Retry-After and body."""
+    parts = urllib.parse.urlsplit(url)
+    pool = open_connections.__dict__
+    connection = pool.get(parts.netloc)
+    if connection is None:
+        connection = pool[parts.netloc] = http.client.HTTPSConnection(parts.netloc, timeout=timeout)
+    try:
+        path = f"{parts.path}?{parts.query}" if parts.query else parts.path
+        connection.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        response = connection.getresponse()
+        return response.status, response.getheader("Retry-After") or "", response.read()
+    except (http.client.HTTPException, OSError):
+        connection.close()
+        pool.pop(parts.netloc, None)
+        raise
+
+
 def get_json(url: str, timeout: int = 40, attempts: int = 5) -> dict | list | None:
     """Return parsed JSON, or None when the source says it has no such record."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     for attempt in range(attempts):
+        wait = 2.0 * (attempt + 1)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                body = response.read()
-                return json.loads(body.decode("utf-8")) if body.strip() else None
-        except urllib.error.HTTPError as error:
-            if error.code in (204, 404):
+            status, retry_after, body = send_get(url, timeout)
+            if status in (204, 404):
                 return None
-            retry_after = error.headers.get("Retry-After") or ""
-            wait = float(retry_after) if retry_after.isdigit() else 2.0 * (attempt + 1)
-            if wait > LONGEST_WAIT_SECONDS:
-                raise SourceUnavailable(f"asked to wait {wait:.0f}s: {url[:120]}") from error
-            time.sleep(wait)
-        except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
-            time.sleep(2.0 * (attempt + 1))
+            if status == 200:
+                return json.loads(body.decode("utf-8")) if body.strip() else None
+            if retry_after.isdigit():
+                wait = float(retry_after)
+        except (http.client.HTTPException, OSError, json.JSONDecodeError):
+            pass
+        if wait > LONGEST_WAIT_SECONDS:
+            raise SourceUnavailable(f"asked to wait {wait:.0f}s: {url[:120]}")
+        time.sleep(wait)
     raise SourceUnavailable(url[:200])
 
 
@@ -204,6 +224,7 @@ def fetch_wikidata_values(batch: list[str]) -> dict[str, object]:
 
 
 def fetch_wikipedia_leads(batch: list[str]) -> dict[str, object]:
+    time.sleep(0.5)
     query = {
         "action": "query",
         "prop": "extracts|info|pageprops",
@@ -291,7 +312,7 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
 
     if wanted("wikipedia_lead"):
         names = [row["canonical_name"] for row in rows]
-        harvest(cache, "wikipedia_lead", names, fetch_wikipedia_leads, batch_size=20, workers=3)
+        harvest(cache, "wikipedia_lead", names, fetch_wikipedia_leads, batch_size=20, workers=1)
     if wanted("pbdb"):
         extinct = [row["canonical_name"] for row in rows if row["is_extinct"]]
         harvest(cache, "pbdb", extinct, fetch_pbdb_occurrences, batch_size=40, workers=2)
