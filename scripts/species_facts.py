@@ -568,6 +568,7 @@ def clean_summary(text: str) -> str:
     """Remove what a stripped pronunciation template leaves behind: `()`, `(; meaning x)`."""
     text = re.sub(r"\(\s*[;,:]\s*(?!(?:or|and)\s*\))", "(", text)
     text = re.sub(r"\s*\((?:\s|[,;]|\bor\b|\band\b)*\)", "", text)
+    text = re.sub(r"\(\s+", "(", text)
     return re.sub(r"\s+([,.;])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
 
 
@@ -582,7 +583,7 @@ def generated_summary(row: dict, facts: Facts) -> str:
     """One sentence for a species without an article, made only of its name, kingdom and family."""
     canonical = row["canonical_name"]
     name = f"{row['common_name']} ({canonical})" if row.get("common_name") else canonical
-    noun = KINGDOM_NOUN.get(row["kingdom"], "single-celled or colonial organism" if row["kingdom"] == "Protozoa" else "organism")
+    noun = KINGDOM_NOUN.get(row["kingdom"], "organism")
     extinct = "extinct " if row["is_extinct"] else ""
     group = facts.values.get("family") or facts.values.get("order_name")
     placed = f" in the {'family' if facts.values.get('family') else 'order'} {group}" if group else ""
