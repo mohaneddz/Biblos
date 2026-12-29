@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImageDown } from "lucide-react";
+import { ImageDown, RotateCcw, Scissors } from "lucide-react";
 import { useCutout } from "../../hooks/useCutout";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
 import { reportError } from "../../services/errorReporter";
@@ -34,7 +34,12 @@ const ISSUES: Record<CutoutIssue, string> = {
   soft: "The edges are uncertain here. Look closely before you use it.",
 };
 
-type Job = { status: "idle" } | { status: "working" } | { status: "done"; made: MadeCutout; url: string } | { status: "failed"; reason: CutoutFailure };
+type CachedResult = { made: MadeCutout; url: string };
+type Job =
+  | { status: "idle" }
+  | { status: "working" }
+  | { status: "done"; made: MadeCutout; url: string }
+  | { status: "failed"; reason: CutoutFailure };
 
 export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () => void }) {
   const name = displayNameOf(animal);
@@ -43,45 +48,68 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
   const [chosen, setChosen] = useState<CutoutPhoto | null>(null);
   const [job, setJob] = useState<Job>({ status: "idle" });
   const [wholeAnimal, setWholeAnimal] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const exporting = useRef(false);
+  const requestIdRef = useRef(0);
+  const resultsCacheRef = useRef<Map<string, CachedResult>>(new Map());
 
   const { photos, withheld } = useMemo(() => editablePhotos(animal, gallery), [animal, gallery]);
 
   const photo = chosen ?? photos[0] ?? null;
   const photoUrl = photo?.url;
 
+  // Revoke any object URLs created in this dialog session when unmounting.
   useEffect(() => {
+    const cache = resultsCacheRef.current;
+    return () => {
+      for (const entry of cache.values()) URL.revokeObjectURL(entry.url);
+      cache.clear();
+    };
+  }, []);
+
+  // Switching photos only previews the selected image (or restores a cutout already made for it in this session).
+  useEffect(() => {
+    requestIdRef.current += 1;
+    if (!photoUrl) {
+      setJob({ status: "idle" });
+      return;
+    }
+    const cached = resultsCacheRef.current.get(photoUrl);
+    if (cached) {
+      setWholeAnimal(!cached.made.issues.includes("cropped") && !cached.made.issues.includes("several"));
+      setJob({ status: "done", made: cached.made, url: cached.url });
+      return;
+    }
+    setJob({ status: "idle" });
+  }, [photoUrl]);
+
+  const runCutout = () => {
     if (!photo) return;
-    let active = true;
-    let url = "";
+    const targetUrl = photo.url;
+    const requestId = ++requestIdRef.current;
     setJob({ status: "working" });
     makeCutout(photo)
       .then((made) => {
-        if (!active) return;
-        url = URL.createObjectURL(made.png);
+        const url = URL.createObjectURL(made.png);
+        const previous = resultsCacheRef.current.get(targetUrl);
+        if (previous) URL.revokeObjectURL(previous.url);
+        resultsCacheRef.current.set(targetUrl, { made, url });
+        if (requestIdRef.current !== requestId) return;
         setWholeAnimal(!made.issues.includes("cropped") && !made.issues.includes("several"));
         setJob({ status: "done", made, url });
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (requestIdRef.current !== requestId) return;
         const reason = error instanceof CutoutError ? error.reason : "failed";
         if (reason === "failed") reportError(`Could not cut out "${name}"`, error);
         setJob({ status: "failed", reason });
       });
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-    // The photo object is rebuilt whenever the gallery loads. Only a different photo is a new job.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photoUrl, attempt]);
+  };
 
   const keep = async () => {
     if (job.status !== "done" || !photo) return;
     try {
-      const { png, width, height, issues } = job.made;
-      await saveCutout({ speciesId: animal.id, png, width, height, issues, photo, wholeAnimal });
+      const { png, width, height, issues, metrics } = job.made;
+      await saveCutout({ speciesId: animal.id, png, width, height, issues, metrics, photo, wholeAnimal });
       toastService.success(`${name} now stands in your comparisons`);
       onClose();
     } catch (error) {
@@ -103,6 +131,7 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
   };
 
   const done = job.status === "done";
+  const working = job.status === "working";
 
   return (
     <Dialog
@@ -122,20 +151,34 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
               Remove the one in use
             </button>
           )}
-          <button type="button" className="ghost-button" disabled={!done} onClick={() => void download()}>
-            <ImageDown className="h-4 w-4" /> Save PNG
-          </button>
-          <button type="button" className="primary-button" disabled={!done} onClick={() => void keep()}>
-            Use in comparisons
-          </button>
+          {done ? (
+            <>
+              <button type="button" className="ghost-button" onClick={runCutout} title="Run cut-out again on this photo">
+                <RotateCcw className="h-4 w-4" /> Re-cut
+              </button>
+              <button type="button" className="ghost-button" onClick={() => void download()}>
+                <ImageDown className="h-4 w-4" /> Save PNG
+              </button>
+              <button type="button" className="primary-button" onClick={() => void keep()}>
+                Use in comparisons
+              </button>
+            </>
+          ) : (
+            <button type="button" className="primary-button" disabled={!photo || working} onClick={runCutout}>
+              <Scissors className="h-4 w-4" /> {working ? "Cutting out..." : "Cut out photo"}
+            </button>
+          )}
         </>
       }
     >
-      <div className="cutout-stage relative flex h-[min(24rem,42vh)] items-center justify-center overflow-hidden rounded-md p-5" aria-busy={job.status === "working"}>
+      <div className="cutout-stage relative flex h-[min(24rem,42vh)] items-center justify-center overflow-hidden rounded-md p-4" aria-busy={working}>
         {done && <img src={job.url} alt={`${name} without its background`} className="reveal-in max-h-full max-w-full object-contain" />}
-        {job.status === "working" && photo && (
+        {job.status === "idle" && photo && (
+          <img src={photo.url} alt={`Selected photo of ${name}`} className="max-h-full max-w-full rounded-sm object-contain" />
+        )}
+        {working && photo && (
           <>
-            <img src={photo.url} alt="" className="max-h-full max-w-full object-contain opacity-40" />
+            <img src={photo.url} alt="" className="max-h-full max-w-full rounded-sm object-contain opacity-40" />
             <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium">
               Cutting out
             </p>
@@ -145,7 +188,7 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
           <div role="alert" className="max-w-[26rem] text-center text-[0.96rem] leading-relaxed">
             <p>{FAILURES[job.reason]}</p>
             {job.reason !== "nothingFound" && (
-              <button type="button" className="ghost-button mt-4" onClick={() => setAttempt((count) => count + 1)}>
+              <button type="button" className="ghost-button mt-4" onClick={runCutout}>
                 Try again
               </button>
             )}
@@ -158,6 +201,13 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
         )}
       </div>
 
+      {job.status === "idle" && photo && (
+        <p className="mt-4 text-[0.9rem] text-[var(--ink-secondary)]">
+          {photos.length > 1
+            ? "Pick the clearest full-body photo below, then click Cut out photo."
+            : "Click Cut out photo to remove the background."}
+        </p>
+      )}
       {done && job.made.issues.length > 0 && (
         <p role="status" className="mt-4 text-[0.92rem] font-medium leading-relaxed text-[var(--accent-primary)]">
           {job.made.issues.map((issue) => ISSUES[issue]).join(" ")}

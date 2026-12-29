@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Animal } from "../types/animal";
 import type { SpeciesImageAsset } from "../types/media";
-import type { CutoutIssue } from "../utils/cutoutMask";
+import { measureSilhouetteMetrics, type CutoutIssue, type CutoutMetrics } from "../utils/cutoutMask";
 import { cutoutRight } from "../utils/imageRights";
 import { withPngText } from "../utils/pngText";
 import type { CutoutReply } from "../workers/cutoutWorker";
@@ -70,13 +70,15 @@ export type MadeCutout = {
   width: number;
   height: number;
   issues: CutoutIssue[];
+  metrics: CutoutMetrics;
 };
 
-export type SavedCutout = MadeCutout & {
+export type SavedCutout = Omit<MadeCutout, "metrics"> & {
   speciesId: string;
   photo: CutoutPhoto;
   /** The reader says it shows one whole animal, so it can stand in for a recorded length. */
   wholeAnimal: boolean;
+  metrics?: CutoutMetrics;
 };
 
 export type CutoutFailure = "nothingFound" | "noModel" | "photoUnavailable" | "failed";
@@ -153,10 +155,38 @@ export async function loadPhoto(url: string): Promise<ImageBitmap> {
 export async function cutOutBitmap(bitmap: ImageBitmap): Promise<MadeCutout> {
   const reply = await runWorker(bitmap);
   if (reply.status === "done") {
-    const { png, width, height, issues } = reply;
-    return { png, width, height, issues };
+    const { png, width, height, issues, metrics } = reply;
+    return { png, width, height, issues, metrics };
   }
   throw new CutoutError(reply.status, reply.status === "failed" ? reply.message : undefined);
+}
+
+/** Measures exact opaque silhouette bounds and body-axis span for a cutout PNG (used for legacy saved cutouts). */
+export async function measureCutoutBlob(png: Blob, fallbackWidth: number, fallbackHeight: number): Promise<CutoutMetrics> {
+  try {
+    const bitmap = await createImageBitmap(png);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) throw new Error("2d context unavailable");
+      ctx.drawImage(bitmap, 0, 0);
+      const { data } = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+      return measureSilhouetteMetrics(data, bitmap.width, bitmap.height, 128);
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return {
+      contentLeft: 0,
+      contentTop: 0,
+      contentWidth: fallbackWidth,
+      contentHeight: fallbackHeight,
+      majorSpanPx: Math.max(fallbackWidth, fallbackHeight),
+      minorSpanPx: Math.min(fallbackWidth, fallbackHeight),
+    };
+  }
 }
 
 /** Cuts the animal out of its photo. The photo is not sent anywhere. */
