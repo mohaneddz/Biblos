@@ -68,6 +68,18 @@ function WindowButton({
   );
 }
 
+/** A shoot that grows under the page you are on. */
+function NavSprig() {
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 bottom-0 flex h-2.5 items-end">
+      <span className="nav-stem h-[2px] flex-1 rounded-full bg-[var(--accent-primary)]" />
+      <svg viewBox="0 0 16 12" className="-ml-0.5 h-3 w-4 shrink-0 overflow-visible">
+        <path className="nav-leaf" d="M0,11 C1,4 6,0 15,0 C15,8 9,12 0,11Z" fill="var(--accent-eucalyptus-deep)" />
+      </svg>
+    </span>
+  );
+}
+
 type TopNavProps = {
   onOpenGlobalSearch: () => void;
 };
@@ -155,12 +167,17 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
                 [
                   "relative shrink-0 whitespace-nowrap px-1.5 2xl:px-2.5 py-2 text-[0.8rem] font-medium tracking-[-0.005em] transition",
                   isActive
-                    ? "font-bold text-[var(--ink-primary)] after:absolute after:inset-x-1.5 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--ink-primary)]"
+                    ? "font-bold text-[var(--ink-primary)]"
                     : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                 ].join(" ")
               }
             >
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  {item.label}
+                  {isActive && <NavSprig />}
+                </>
+              )}
             </NavLink>
           ))}
         </nav>

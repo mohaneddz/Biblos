@@ -1,42 +1,57 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  Compass,
-  GitFork,
-  Layers,
-  Search,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { ecosystems } from "../data/ecosystems";
-import { treeOfLife } from "../data/treeOfLife";
+import { treeOfLife, type TreeNode } from "../data/treeOfLife";
+import { sceneFor } from "../data/biomeScenes";
+import { assetUrl, getHabitatAssetUrl } from "../services/assetPackLoader";
+import { binomialOf, displayNameOf, lineageShapeOf } from "../utils/lineage";
+import { shapeOfNode } from "../utils/treeLineage";
+import { GroupImage } from "./living/GroupImage";
+import { LineageFrame } from "./living/LineageFrame";
+import { SpeciesImage } from "./SpeciesImage";
 import { searchTreeNodes } from "../utils/treeLayout";
 import { previewAnimalFromHit, searchSpeciesLocal } from "../services/speciesStore";
 import type { Animal } from "../types/animal";
 
 type SearchResultItem = {
   id: string;
-  kind: "species" | "clade" | "habitat" | "action";
   title: string;
   subtitle: string;
   to: string;
-  image?: string;
-};
+} & (
+  | { kind: "species"; animal: Animal }
+  | { kind: "clade"; node: TreeNode }
+  | { kind: "habitat"; ecosystemId: string }
+  | { kind: "page"; asset: string }
+);
 
 type GlobalSearchModalProps = {
   open: boolean;
   onClose: () => void;
 };
 
-const QUICK_ROUTES: SearchResultItem[] = [
-  { id: "route-species", kind: "action", title: "Species Catalogue", subtitle: "Browse & filter 20,000+ local records", to: "/species" },
-  { id: "route-tree", kind: "action", title: "Tree of Life", subtitle: "Interactive phylogenetic & taxonomic explorer", to: "/tree" },
-  { id: "route-deeptime", kind: "action", title: "Deep Time Explorer", subtitle: "Geological eras & prehistoric fossil records", to: "/explorer?mode=deeptime" },
-  { id: "route-habitats", kind: "action", title: "Habitats & Biomes", subtitle: "Explore 18 global terrestrial and marine ecosystems", to: "/ecosystems" },
-  { id: "route-compare", kind: "action", title: "Comparative Laboratory", subtitle: "Side-by-side traits, scale, and ancestry", to: "/compare" },
-  { id: "route-ai", kind: "action", title: "AI Naturalist", subtitle: "Ask biology & taxonomy questions grounded in local data", to: "/ai" },
+const PAGES: SearchResultItem[] = [
+  { id: "page-species", kind: "page", title: "Species", subtitle: "The whole catalogue", to: "/species?realm=All", asset: "specimen/red_fox" },
+  { id: "page-tree", kind: "page", title: "Tree of Life", subtitle: "How everything is related", to: "/tree", asset: "botanical/oak" },
+  { id: "page-habitats", kind: "page", title: "Habitats", subtitle: "From mountain peaks to ocean trenches", to: "/ecosystems", asset: "botanical/palm" },
+  { id: "page-deeptime", kind: "page", title: "Deep time", subtitle: "Dig down through the rock", to: "/explorer?mode=deeptime", asset: "specimen/ammonite" },
+  { id: "page-compare", kind: "page", title: "Compare", subtitle: "Two species, side by side", to: "/compare", asset: "specimen/chameleon" },
+  { id: "page-ai", kind: "page", title: "Naturalist", subtitle: "Ask a question", to: "/ai", asset: "botanical/orchid" },
 ];
+
+function ResultThumb({ item }: { item: SearchResultItem }) {
+  if (item.kind === "page") return <img src={assetUrl(item.asset)} alt="" className="h-12 w-[3.75rem] shrink-0 object-contain" />;
+  if (item.kind === "habitat") {
+    return <img src={getHabitatAssetUrl(item.ecosystemId)} alt="" className="h-12 w-[3.75rem] shrink-0 object-cover" style={{ clipPath: `var(--window-${sceneFor(item.ecosystemId).window})` }} />;
+  }
+  const shape = item.kind === "species" ? lineageShapeOf(item.animal) : shapeOfNode(item.node);
+  return (
+    <LineageFrame shape={shape} className="h-12 w-[3.75rem] shrink-0">
+      {item.kind === "species" ? <SpeciesImage animal={item.animal} className="h-full w-full" fitClassName="h-full w-full object-cover" /> : <GroupImage node={item.node} shape={shape} size="thumbnailUrl" />}
+    </LineageFrame>
+  );
+}
 
 export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
   const navigate = useNavigate();
@@ -85,7 +100,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
   const items = useMemo<SearchResultItem[]>(() => {
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) {
-      return QUICK_ROUTES;
+      return PAGES;
     }
 
     const out: SearchResultItem[] = [];
@@ -94,10 +109,10 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
       out.push({
         id: `sp-${animal.id}`,
         kind: "species",
-        title: animal.commonName || animal.scientificName,
-        subtitle: `${animal.scientificName}${animal.classification.className ? ` · ${animal.classification.className}` : ""}`,
+        title: displayNameOf(animal),
+        subtitle: binomialOf(animal),
         to: `/species/${animal.id}`,
-        image: animal.heroImage || animal.images[0],
+        animal,
       });
     }
 
@@ -107,8 +122,9 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
         id: `clade-${clade.id}`,
         kind: "clade",
         title: clade.label,
-        subtitle: `${clade.rank} · Tree of Life`,
+        subtitle: `${clade.rank} on the Tree of Life`,
         to: `/life-class/${clade.id}`,
+        node: clade,
       });
     }
 
@@ -125,17 +141,19 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
         id: `hab-${eco.id}`,
         kind: "habitat",
         title: eco.title,
-        subtitle: `Habitat · ${eco.region}`,
+        subtitle: eco.region,
         to: `/ecosystems/${eco.id}`,
+        ecosystemId: eco.id,
       });
     }
 
     out.push({
       id: "search-all-species",
-      kind: "action",
-      title: `Search all species for "${query.trim()}"`,
-      subtitle: "Open full Species Catalogue with filters",
-      to: `/species?q=${encodeURIComponent(query.trim())}`,
+      kind: "page",
+      title: `All species matching “${query.trim()}”`,
+      subtitle: "Open in the catalogue",
+      to: `/species?realm=All&q=${encodeURIComponent(query.trim())}`,
+      asset: "engraving/seed_pod",
     });
 
     return out;
@@ -151,128 +169,66 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
     onClose();
     navigate(item.to);
   };
+  const move = (step: number) => {
+    const next = (activeIndex + step + items.length) % items.length;
+    setActiveIndex(next);
+    document.getElementById(`search-option-${next}`)?.scrollIntoView({ block: "nearest" });
+  };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-4 pt-[11vh] backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Global Encyclopedia Search"
-    >
-      <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xl animate-zoom-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
-          <Search className="h-4.5 w-4.5 shrink-0 text-[var(--accent-primary)]" />
+    <div className="animate-fade-in fixed inset-0 z-[100] flex items-start justify-center bg-[#0b110e]/60 px-4 pt-[10vh]" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Search Biblos" onMouseDown={(event) => event.stopPropagation()} className="reveal-in w-full max-w-[42rem] overflow-hidden rounded-lg bg-[var(--bg-surface)] shadow-[var(--shadow-panel)]">
+        <div className="flex items-center gap-4 border-b border-[var(--border-hairline)] px-6 py-4">
+          <Search className="h-5 w-5 shrink-0 text-[var(--accent-primary)]" />
           <input
             ref={inputRef}
-            type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="search-options"
+            aria-activedescendant={`search-option-${activeIndex}`}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                onClose();
-              } else if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setActiveIndex((prev) => (items.length ? (prev + 1) % items.length : 0));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setActiveIndex((prev) => (items.length ? (prev - 1 + items.length) % items.length : 0));
-              } else if (e.key === "Enter" && items[activeIndex]) {
-                e.preventDefault();
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") onClose();
+              else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                move(event.key === "ArrowDown" ? 1 : -1);
+              } else if (event.key === "Enter" && items[activeIndex]) {
+                event.preventDefault();
                 selectItem(items[activeIndex]);
-              }
+              } else if (event.key === "Tab") event.preventDefault();
             }}
-            placeholder="Search species, scientific names, clades, habitats, or eras..."
-            className="w-full bg-transparent text-[0.95rem] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+            placeholder="Search life"
+            className="w-full bg-transparent font-display text-[1.5rem] placeholder:text-[var(--ink-muted)]"
           />
           {loading && (
-            <span className="text-xs text-[var(--ink-muted)] shrink-0">Searching...</span>
+            <span className="spinner-dots text-[var(--ink-muted)]" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close global search"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
-
-        <div className="max-h-[56vh] overflow-y-auto p-2">
-          {!query.trim() && (
-            <p className="px-3 pb-1.5 pt-1 text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-              Quick Navigation
-            </p>
-          )}
-
-          {items.map((item, idx) => {
-            const isActive = idx === activeIndex;
-            return (
+        <ul id="search-options" role="listbox" aria-label="Results" className="max-h-[58vh] overflow-y-auto p-3">
+          {items.map((item, index) => (
+            <li key={item.id} id={`search-option-${index}`} role="option" aria-selected={index === activeIndex}>
               <button
-                key={item.id}
                 type="button"
-                onMouseEnter={() => setActiveIndex(idx)}
+                tabIndex={-1}
+                onMouseMove={() => setActiveIndex(index)}
                 onClick={() => selectItem(item)}
-                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
-                  isActive
-                    ? "bg-[var(--accent-primary-soft)] text-[var(--ink-primary)]"
-                    : "hover:bg-[var(--bg-surface-muted)]"
-                }`}
+                className={`flex w-full cursor-pointer items-center gap-5 rounded-md px-3 py-2 text-left ${index === activeIndex ? "is-selected bg-[var(--bg-surface-muted)]" : ""}`}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  {item.image ? (
-                    <img
-                      src={item.image}
-                      alt=""
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                      className="h-9 w-9 shrink-0 rounded-lg object-cover border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)]"
-                    />
-                  ) : (
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface-muted)] text-[var(--accent-primary)]">
-                      {item.kind === "clade" ? (
-                        <GitFork className="h-4 w-4" />
-                      ) : item.kind === "habitat" ? (
-                        <Layers className="h-4 w-4" />
-                      ) : item.kind === "species" ? (
-                        <Sparkles className="h-4 w-4" />
-                      ) : (
-                        <Compass className="h-4 w-4" />
-                      )}
-                    </span>
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[var(--ink-primary)]">
-                      {item.title}
-                    </p>
-                    <p
-                      className={`truncate text-xs text-[var(--ink-muted)] ${
-                        item.kind === "species" ? "scientific-name" : ""
-                      }`}
-                    >
-                      {item.subtitle}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-                    {item.kind}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-                </div>
+                <ResultThumb item={item} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-display text-[1.14rem] font-medium">{item.title}</span>
+                  <span className={`block truncate text-[0.88rem] text-[var(--ink-muted)] ${item.kind === "species" ? "scientific-name" : ""}`}>{item.subtitle}</span>
+                </span>
+                <ArrowRight className={`h-4 w-4 shrink-0 text-[var(--accent-primary)] ${index === activeIndex ? "" : "opacity-0"}`} />
               </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--bg-surface-muted)] px-4 py-2 text-[0.72rem] text-[var(--ink-muted)]">
-          <span>↑↓ navigate · Enter open · Esc close</span>
-          <span>Local FTS5 Catalog + Taxonomy + Habitats</span>
-        </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );
