@@ -27,6 +27,7 @@ Biblos is a Tauri desktop application for exploring species, ecosystems, taxonom
 - Enriched with **Wikidata Q-IDs (97.3%)**, official IUCN statuses, quantitative physical traits (weight, length, wingspan, lifespan, top speed), **Wikipedia summaries & URLs**, and prehistoric geological eras
 - Personal collections, bookmarks, favorites, and custom folders
 - AI Naturalist workspace (with live Groq & YouTube API key test buttons in Settings) and side-by-side species comparison
+- 3D models on species pages: search Sketchfab and the Smithsonian without leaving the app, or build one from a photo. Saved models open offline.
 - Reproducible Python multi-realm catalog rebuild (`scripts/rebuild_catalog.py`) and Hugging Face / Kaggle dataset exporter (`scripts/export_dataset.py`)
 
 ---
@@ -168,4 +169,6 @@ python scripts/rebuild_catalog.py
 - Dinosaur and prehistoric seed datasets are sourced from the Paleobiology Database and matched against the GBIF taxonomy backbone before indexing.
 - Service modules provide optional live species, taxonomy, media, and video enrichment.
 - The app includes caching, error reporting, confirmation, and toast services to support long-running exploration workflows.
-- Some advanced features, such as 3D viewing and AI Naturalist tools, rely on their respective frontend service modules and available external providers.
+- Building a 3D model cuts the animal out on your computer, then sends the cut-out to Stable Fast 3D or TRELLIS on Hugging Face, or to Tripo with your own key. Free runs share a small daily allowance, and a free Hugging Face token raises it.
+- Sketchfab models can be searched and viewed without an account. Downloading them needs a free Sketchfab API token, added in Settings.
+- AI Naturalist tools rely on external providers and need a key.
