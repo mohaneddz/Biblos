@@ -358,12 +358,12 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
         from species_facts import Evidence, needs_record_counts
 
         evidence = Evidence(cache)
-        living = {
-            str(accepted_key(matches.get(key)))
-            for row, key in zip(rows, match_keys)
-            if accepted_key(matches.get(key)) and not row["is_extinct"]
-        }
-        unsettled = [taxon for taxon in taxon_keys if taxon in living and needs_record_counts(taxon, evidence)]
+        unsettled = []
+        for row, key in zip(rows, match_keys):
+            taxon = str(accepted_key(matches.get(key)) or "")
+            is_plant = "Plantae" in (row["kingdom"], (matches.get(key) or {}).get("kingdom"))
+            if taxon and not row["is_extinct"] and needs_record_counts(taxon, is_plant, evidence):
+                unsettled.append(taxon)
         harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=3)
     if wanted("wikidata"):
         items = [row["wikidata_id"] for row in rows if row["wikidata_id"]]

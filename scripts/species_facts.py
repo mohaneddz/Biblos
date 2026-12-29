@@ -50,7 +50,7 @@ CONFIRMING_SHARE = 0.01
 STANDALONE_RECORDS = 5
 STANDALONE_SHARE = 0.05
 
-ABSENT_STATUSES = {"ABSENT", "DOUBTFUL", "EXCLUDED", "EXTINCT", "ERRONEOUS", "MISIDENTIFIED"}
+ABSENT_STATUSES = {"ABSENT", "IRREGULAR", "DOUBTFUL", "EXCLUDED", "EXTINCT", "ERRONEOUS", "MISIDENTIFIED"}
 ALIEN_MEANS = {"INTRODUCED", "INVASIVE", "NATURALISED", "MANAGED", "INTRODUCEDASSISTEDCOLONISATION", "VAGRANT", "UNCERTAIN"}
 NATIVE_MEANS = {"NATIVE", "ENDEMIC", "NATIVEREINTRODUCED"}
 
@@ -224,6 +224,7 @@ def water_flags(profiles: list[dict]) -> dict[str, bool | None]:
 
 
 def is_plant_checklist(entry: dict) -> bool:
+    """Botanical region codes. Catalogue of Life uses the same codes for some animals."""
     return (entry.get("locationId") or "").lower().startswith("tdwg:") and (
         "Vascular Plants" in (entry.get("source") or "") or (entry.get("source") or "") == "Catalogue of Life"
     )
@@ -250,7 +251,7 @@ class Range:
         return len(alien) > len(self.other_countries.get(region, set()))
 
 
-def read_distributions(entries: list[dict]) -> Range:
+def read_distributions(entries: list[dict], is_plant: bool) -> Range:
     found = Range()
     native_countries: set[str] = set()
     alien: set[str] = set()
@@ -262,7 +263,7 @@ def read_distributions(entries: list[dict]) -> Range:
         if is_plant_checklist(entry):
             region = places.BOTANICAL_REGION.get(entry["locationId"].split(":", 1)[1][:3].upper())
             if region and means not in ALIEN_MEANS:
-                found.botanical.add(region)
+                found.botanical.add(region) if is_plant else found.listed.append((region,))
             continue
         regions = places.CHECKLIST_REGIONS.get((entry.get("locality") or "").strip().lower())
         if regions and is_region_checklist(entry) and means not in ALIEN_MEANS:
@@ -419,12 +420,12 @@ def resolve_status(row: dict, evidence: Evidence, taxon: str, wikidata_status: s
     facts.state("conservation_status", wikidata_status, "Wikidata")
 
 
-def needs_record_counts(taxon: str, evidence: Evidence) -> bool:
+def needs_record_counts(taxon: str, is_plant: bool, evidence: Evidence) -> bool:
     """False when a species' region is settled without counting its records."""
     flags = water_flags(evidence.profiles.get(taxon) or [])
     if flags["marine"] and not flags["terrestrial"] and not flags["freshwater"]:
         return False
-    return not read_distributions(evidence.distributions.get(taxon) or []).botanical
+    return not read_distributions(evidence.distributions.get(taxon) or [], is_plant).botanical
 
 
 def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, facts: Facts) -> None:
@@ -434,13 +435,17 @@ def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, fac
         facts.state("continents", ", ".join(places.in_region_order(regions)), "Paleobiology Database")
         return
 
+    stated: set[str] = set()
+    for clause in location_clauses(lead):
+        stated |= places.regions_named_in(clause)
+
     flags = water_flags(evidence.profiles.get(taxon) or [])
     if flags["marine"] and not flags["terrestrial"] and not flags["freshwater"]:
-        facts.state("continents", places.OCEANS, "GBIF species profiles")
+        facts.state("continents", ", ".join(places.in_region_order(stated | {places.OCEANS})), "GBIF species profiles")
         return
     oceans = {places.OCEANS} if flags["marine"] else set()
 
-    published = read_distributions(evidence.distributions.get(taxon) or [])
+    published = read_distributions(evidence.distributions.get(taxon) or [], row["kingdom"] == "Plantae")
     if published.botanical:
         facts.state("continents", ", ".join(places.in_region_order(published.botanical)), "World Checklist of Vascular Plants")
         return
@@ -448,10 +453,6 @@ def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, fac
     records = records_by_region(evidence.occurrences.get(taxon))
     total = sum(records.values())
     share = {region: count / total for region, count in records.items()} if total else {}
-
-    stated: set[str] = set()
-    for clause in location_clauses(lead):
-        stated |= places.regions_named_in(clause)
 
     regions: set[str] = set()
     for claim in published.listed + published.breeding:

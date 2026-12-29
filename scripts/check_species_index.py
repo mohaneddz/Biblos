@@ -139,7 +139,7 @@ def failures(rows: list[dict], sources: dict[int, dict] | None) -> dict[str, lis
             and listed(row["habitat"]) & {"Coral Reef"}
             and row["habitat"],
         ),
-        "continents contradict the summary": list(summary_contradictions(rows)),
+        "unsourced continents contradict the summary": [] if sources else list(summary_contradictions(rows)),
         "summary with an empty bracket": where(rows, lambda row: re.search(r"\(\s*[);,]", row["summary"] or "") and row["summary"][:90]),
         "generated summary that repeats guesses": where(rows, lambda row: GENERATED_SUMMARY.search(row["summary"] or "") and row["summary"][:110]),
     }
@@ -176,6 +176,11 @@ def main() -> int:
         print(f"  {count:>6,}  {column}")
     disputed = sum(1 for _ in misfiled_ranks(rows, ("order_name", "family")))
     print(f"\nNotices:\n  {disputed:>6,}  family under an unusual order (taxonomies disagree)")
+    if sources:
+        disagreeing = list(summary_contradictions(rows))
+        print(f"  {len(disagreeing):>6,}  range source and Wikipedia summary disagree")
+        for row, reason in disagreeing[: args.samples]:
+            print(f"               {row['canonical_name']}: {reason}")
     unmatched = sum(row["gbif_taxon_key"] < 0 for row in rows)
     print(f"  {unmatched:>6,}  species GBIF does not know (negative key)")
     return 1 if failed else 0

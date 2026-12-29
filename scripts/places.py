@@ -126,7 +126,7 @@ PROSE_PLACES = {
     ASIA: """
         Asia|Southeast Asia|Middle East|Arabian Peninsula|Arabia|Himalayas|Himalaya|Siberia|Indian subcontinent|Borneo
         Sumatra|Java|Sulawesi|Bali|Malay Peninsula|Malay Archipelago|Peninsular Malaysia|Indochina|Tibet|Western Ghats
-        Yunnan|Sichuan|Taiwan|Hokkaido|Honshu|Okinawa|Sri Lanka|Kamchatka|Sakhalin|Luzon|Mindanao|Assam|Kerala
+        Yunnan|Sichuan|Taiwan|Hokkaido|Honshu|Japanese Alps|Okinawa|Sri Lanka|Kamchatka|Sakhalin|Luzon|Mindanao|Assam|Kerala
     """,
     EUROPE: """
         Europe|Scandinavia|Great Britain|Britain|British Isles|England|Scotland|Wales|Iberian Peninsula|Iberia|Balkans
@@ -149,7 +149,7 @@ PROSE_PLACES = {
     """,
     AUSTRALIA: """
         New Guinea|Tasmania|Queensland|New South Wales|Western Australia|South Australia|Northern Territory|Victoria (Australia)
-        North Island|South Island
+        North Island|South Island|Australian Alps|Southern Alps
     """,
     ANTARCTICA: "Antarctic Peninsula",
 }
