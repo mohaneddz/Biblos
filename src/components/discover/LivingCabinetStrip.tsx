@@ -86,7 +86,7 @@ export function LivingCabinetStrip() {
       </div>
 
       <div className="relative mt-5">
-        <FloraBand kind="grass" seed={52} ground={GROUND} haze={HAZE} className="h-28" stature={0.34} soil={12} />
+        <FloraBand kind="grass" seed={52} ground={GROUND} haze={HAZE} rise={76} low={0.45} soil={8} />
         <div key={page} className="relative z-10 grid grid-cols-3 items-end gap-x-4 px-6 sm:px-10 lg:grid-cols-6 lg:gap-x-8 lg:px-14">
           {visible.map((entry, i) => (
             <Link key={entry.id} to={entry.route} {...study(entry)} aria-label={`${entry.title}, ${entry.taxonLabel}`} className="cabinet-specimen flex h-52 items-end justify-center" style={{ animationDelay: `${i * 70}ms` }}>

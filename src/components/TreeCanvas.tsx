@@ -254,7 +254,7 @@ export function TreeCanvas({
             <div className="absolute w-[10000px]" style={{ left: trunkRoot.x - 5000, top: TRUNK, height: 3000, backgroundColor: SOIL }} />
             {[-1, 0, 1].map((tile) => (
               <div key={tile} className="absolute h-40 w-[2400px]" style={{ left: trunkRoot.x - 1200 + tile * 2400, top: TRUNK - 158 }}>
-                <FloraBand kind="grass" seed={88 + tile} ground={SOIL} haze="#8AA084" className="h-40" stature={0.36} soil={14} />
+                <FloraBand kind="grass" seed={88 + tile} ground={SOIL} haze="#8AA084" rise={76} low={0.6} soil={12} />
               </div>
             ))}
             <img src={assetUrl("botanical/roots")} alt="" draggable={false} className="absolute w-52 max-w-none" style={{ left: trunkRoot.x - 104, top: TRUNK - 12 }} />

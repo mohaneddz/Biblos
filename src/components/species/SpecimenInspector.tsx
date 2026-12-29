@@ -4,6 +4,7 @@ import { toggleBookmark } from "../../services/cache";
 import { toastService } from "../../services/toastService";
 import type { Animal } from "../../types/animal";
 import { binomialOf, displayNameOf, lineageShapeOf } from "../../utils/lineage";
+import { TRAIT_ICONS, type TraitIcon } from "../../utils/measures";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
 
@@ -12,13 +13,13 @@ const known = (value?: string | null) => (value && value !== "Unknown" ? value :
 /** A closer look at the selected specimen, without leaving the catalogue. */
 export function SpecimenInspector({ animal, bookmarked }: { animal: Animal; bookmarked: boolean }) {
   const { kingdom, phylum, className, order, family } = animal.classification;
-  const facts: [string, string | null][] = [
-    ["Status", known(animal.conservationStatus)],
-    ["Habitat", known(animal.habitat.filter((entry) => entry !== "Unknown").join(", "))],
-    ["Diet", known(animal.diet)],
-    ["Range", known(animal.continents.filter((entry) => entry !== "Unknown").join(", "))],
-    ["Era", known(animal.geologicalEra)],
-    ["Depth", known(animal.depthZone)],
+  const facts: [string, TraitIcon, string | null][] = [
+    ["Status", TRAIT_ICONS.status, known(animal.conservationStatus)],
+    ["Habitat", TRAIT_ICONS.habitat, known(animal.habitat.filter((entry) => entry !== "Unknown").join(", "))],
+    ["Diet", TRAIT_ICONS.diet, known(animal.diet)],
+    ["Range", TRAIT_ICONS.range, known(animal.continents.filter((entry) => entry !== "Unknown").join(", "))],
+    ["Era", TRAIT_ICONS.era, known(animal.geologicalEra)],
+    ["Depth", TRAIT_ICONS.depth, known(animal.depthZone)],
   ];
 
   return (
@@ -36,11 +37,14 @@ export function SpecimenInspector({ animal, bookmarked }: { animal: Animal; book
       {animal.shortDescription && !/pending/i.test(animal.shortDescription) && (
         <p className="mt-4 line-clamp-5 text-[0.9rem] leading-relaxed">{animal.shortDescription}</p>
       )}
-      <dl className="mt-4 grid grid-cols-[4.6rem_1fr] gap-y-1.5 text-[0.86rem] leading-snug">
-        {facts.map(([label, value]) =>
+      <dl className="mt-4 grid grid-cols-[5.6rem_1fr] gap-y-1.5 text-[0.86rem] leading-snug">
+        {facts.map(([label, Icon, value]) =>
           value ? (
             <div key={label} className="contents">
-              <dt className="text-[var(--ink-muted)]">{label}</dt>
+              <dt className="flex items-start gap-1.5 text-[var(--ink-muted)]">
+                <Icon className="mt-[0.2em] h-3.5 w-3.5 shrink-0" />
+                {label}
+              </dt>
               <dd className="font-medium">{value}</dd>
             </div>
           ) : null,

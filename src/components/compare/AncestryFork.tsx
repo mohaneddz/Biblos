@@ -46,7 +46,24 @@ function branchPath(fromY: number, side: -1 | 1) {
   return `M${CENTRE},${fromY + 2} C${CENTRE},${fromY - rise * 0.52} ${endX},${fromY - rise * 0.3} ${endX},${BRANCH_TOP}`;
 }
 
-/** The two classifications drawn as one trunk that forks where they stop agreeing. */
+/** The trunk below the soil line: `d` runs on from the point where its parent path ended. */
+const ROOTS: { d: string; width: number; late?: boolean }[] = [
+  { d: "M160,400 C160,424 157,436 160,456 C163,476 154,492 157,522", width: 5.5 },
+  { d: "M160,402 C158,424 138,428 122,440 C104,453 98,470 78,480", width: 4.5 },
+  { d: "M160,402 C162,422 184,426 199,436 C217,448 226,462 247,468", width: 4.5 },
+  { d: "M160,428 C158,450 140,456 133,474 C128,488 120,496 112,506", width: 3.5 },
+  { d: "M160,434 C163,454 178,460 187,476 C193,488 204,494 208,508", width: 3.5 },
+  { d: "M122,440 C108,441 96,436 80,441 C68,445 60,442 48,447", width: 3, late: true },
+  { d: "M199,436 C214,440 226,438 242,447 C254,452 262,450 274,456", width: 3, late: true },
+  { d: "M101,460 C100,472 92,484 90,498", width: 2.5, late: true },
+  { d: "M223,456 C224,470 232,478 234,492", width: 2.5, late: true },
+  { d: "M133,474 C136,488 134,500 138,514", width: 2.5, late: true },
+  { d: "M187,476 C184,490 187,502 182,516", width: 2.5, late: true },
+  { d: "M80,441 C72,450 66,456 58,470", width: 2.2, late: true },
+  { d: "M242,447 C250,455 254,462 261,474", width: 2.2, late: true },
+];
+
+/** The two classifications drawn as one trunk, rooted below and forking where they stop agreeing. */
 export function AncestryFork({ left, right }: { left: Animal; right: Animal }) {
   const { sharedCount } = divergenceOf(left, right);
   const forkY = sharedCount === 0 ? ROOT_Y - 14 : levelY(sharedCount - 1) - 6;
@@ -58,6 +75,9 @@ export function AncestryFork({ left, right }: { left: Animal; right: Animal }) {
         <path className="fork-grow" pathLength={1} d={`M${CENTRE},${HEIGHT + 6} L${CENTRE},${forkY}`} stroke="var(--fork-trunk)" strokeWidth={7} />
         <path className="fork-grow fork-late" pathLength={1} d={branchPath(forkY, -1)} stroke="var(--fork-left)" strokeWidth={4.5} />
         <path className="fork-grow fork-late" pathLength={1} d={branchPath(forkY, 1)} stroke="var(--fork-right)" strokeWidth={4.5} />
+        {ROOTS.map(({ d, width, late }) => (
+          <path key={d} className={`fork-grow ${late ? "fork-late" : ""}`} pathLength={1} d={d} stroke="var(--fork-trunk)" strokeWidth={width} />
+        ))}
         {Array.from({ length: sharedCount }, (_, i) => (
           <circle key={i} cx={CENTRE} cy={levelY(i)} r={6.5} fill="var(--bg-canvas)" stroke="var(--fork-trunk)" strokeWidth={3} />
         ))}

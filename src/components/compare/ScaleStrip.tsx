@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Animal } from "../../types/animal";
 import { displayNameOf, lineageShapeOf } from "../../utils/lineage";
-import { formatLength } from "../../utils/measures";
+import { formatLength, knownNumber } from "../../utils/measures";
+import { useCutout, type ShownCutout } from "../../hooks/useCutout";
+import { CutoutCredits } from "../cutout/CutoutCredits";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
 
@@ -19,8 +21,27 @@ function Human({ height }: { height: number }) {
   );
 }
 
+type Drawing = { animal: Animal; cutout: ShownCutout | null; length: number | null; width: number; height: number };
+
+/**
+ * Size on the ground in cm. A cut-out keeps the proportions of its photo, with its longest side
+ * at the recorded length, and shrinks if that would lift it over the recorded height.
+ */
+function measure(animal: Animal, saved: ShownCutout | null): Drawing {
+  const length = knownNumber(animal.size.lengthCm);
+  const tall = knownNumber(animal.size.heightCm);
+  const cutout = saved?.wholeAnimal ? saved : null;
+  if (!length) return { animal, cutout: null, length, width: 0, height: 0 };
+  if (!cutout) return { animal, cutout, length, width: length, height: tall ?? length * FRAME_RATIO };
+  const scale = Math.min(length / Math.max(cutout.width, cutout.height), tall ? tall / cutout.height : Infinity);
+  return { animal, cutout, length, width: cutout.width * scale, height: cutout.height * scale };
+}
+
 /** Animals and a person drawn to one scale. Nothing is drawn for an unrecorded length. */
-export function ScaleStrip({ animals, title }: { animals: Animal[]; title: string }) {
+export function ScaleStrip({ animals, title }: { animals: [Animal, Animal?]; title: string }) {
+  const [first, second] = animals;
+  const firstCutout = useCutout(first.id);
+  const secondCutout = useCutout(second?.id ?? first.id);
   const stageRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
 
@@ -32,29 +53,30 @@ export function ScaleStrip({ animals, title }: { animals: Animal[]; title: strin
     return () => observer.disconnect();
   }, []);
 
-  const subjects = animals.map((animal) => {
-    const length = animal.size.lengthCm && animal.size.lengthCm > 0 ? animal.size.lengthCm : null;
-    return { animal, length, height: length ? animal.size.heightCm || length * FRAME_RATIO : null };
-  });
+  const subjects = [measure(first, firstCutout), ...(second ? [measure(second, secondCutout)] : [])];
   const drawn = subjects.filter((subject) => subject.length);
   if (drawn.length === 0) return null;
 
-  const tallest = Math.max(HUMAN_CM, ...drawn.map((subject) => subject.height!));
-  const widest = drawn.reduce((sum, subject) => sum + subject.length!, 62);
+  const tallest = Math.max(HUMAN_CM, ...drawn.map((subject) => subject.height));
+  const widest = drawn.reduce((sum, subject) => sum + subject.width, 62);
   const pxPerCm = Math.min(STAGE_HEIGHT / tallest, (width - 220) / widest);
 
-  const figure = ({ animal, length, height }: (typeof subjects)[number]) =>
-    length && height ? (
+  const figure = ({ animal, cutout, length, width: across, height }: Drawing) =>
+    length ? (
       <figure key={animal.id} className="flex shrink-0 flex-col items-center">
-        <div style={{ width: Math.max(3, length * pxPerCm), height: Math.max(3, height * pxPerCm) }}>
-          <LineageFrame shape={lineageShapeOf(animal)} plain className="h-full w-full">
-            <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover" />
-          </LineageFrame>
-        </div>
+        {cutout ? (
+          <img src={cutout.url} alt={displayNameOf(animal)} style={{ width: Math.max(3, across * pxPerCm) }} className="h-auto max-w-none" />
+        ) : (
+          <div style={{ width: Math.max(3, across * pxPerCm), height: Math.max(3, height * pxPerCm) }}>
+            <LineageFrame shape={lineageShapeOf(animal)} plain className="h-full w-full">
+              <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover" />
+            </LineageFrame>
+          </div>
+        )}
       </figure>
     ) : null;
 
-  const caption = ({ animal, length }: (typeof subjects)[number]) =>
+  const caption = ({ animal, length }: Drawing) =>
     length ? `${displayNameOf(animal)} is ${formatLength(length)} long.` : `The length of ${displayNameOf(animal)} is not recorded.`;
 
   return (
@@ -67,7 +89,9 @@ export function ScaleStrip({ animals, title }: { animals: Animal[]; title: strin
       </div>
       <p className="mx-auto mt-4 max-w-[46rem] text-center text-[0.88rem] leading-relaxed text-[var(--ink-secondary)]">
         {subjects.map(caption).join(" ")} The person stands {HUMAN_CM} cm.
+        {drawn.some(({ cutout }) => cutout) && " A cut-out keeps the pose in its photo, so it is sized to fit within the recorded length and height."}
       </p>
+      <CutoutCredits cutouts={drawn.map(({ cutout }) => cutout)} className="mx-auto mt-2 max-w-[46rem] text-center text-[var(--ink-muted)]" />
     </section>
   );
 }

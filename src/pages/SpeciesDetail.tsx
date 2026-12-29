@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
+import { CutoutDialog } from "../components/cutout/CutoutDialog";
 import { ScaleStrip } from "../components/compare/ScaleStrip";
 import { LineageVine } from "../components/profile/LineageVine";
 import { ProfileHero } from "../components/profile/ProfileHero";
@@ -33,7 +34,7 @@ import type { Animal, SpeciesVideo } from "../types/animal";
 import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
 import { binomialOf, displayNameOf } from "../utils/lineage";
-import { knownList, knownText, listOut, measuresOf } from "../utils/measures";
+import { knownList, knownText, listOut, measuresOf, TRAIT_ICONS, type TraitIcon } from "../utils/measures";
 
 type ProfileTab = "overview" | "measurements" | "lineage" | "gallery" | "videos" | "scan";
 
@@ -135,6 +136,7 @@ export default function SpeciesDetail() {
   const [favorites, setFavorites] = useState(() => getFavorites());
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [isCutoutOpen, setIsCutoutOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
   const [loadingVideos, setLoadingVideos] = useState(false);
@@ -345,14 +347,14 @@ export default function SpeciesDetail() {
     ["scan", "3D scan"],
   ];
 
-  const traits: [string, string | null][] = [
-    ["Diet", knownText(animal.diet)],
-    ["Active", knownText(animal.activityPattern)],
-    ["Habitat", knownList(animal.habitat).join(", ") || null],
-    ["Range", continents.join(", ") || null],
-    ["Status", knownText(animal.conservationStatus)],
-    ["Era", knownText(animal.geologicalEra)],
-    ["Depth", knownText(animal.depthZone)],
+  const traits: [string, TraitIcon, string | null][] = [
+    ["Diet", TRAIT_ICONS.diet, knownText(animal.diet)],
+    ["Active", TRAIT_ICONS.active, knownText(animal.activityPattern)],
+    ["Habitat", TRAIT_ICONS.habitat, knownList(animal.habitat).join(", ") || null],
+    ["Range", TRAIT_ICONS.range, continents.join(", ") || null],
+    ["Status", TRAIT_ICONS.status, knownText(animal.conservationStatus)],
+    ["Era", TRAIT_ICONS.era, knownText(animal.geologicalEra)],
+    ["Depth", TRAIT_ICONS.depth, knownText(animal.depthZone)],
   ];
 
   return (
@@ -364,6 +366,7 @@ export default function SpeciesDetail() {
         favorite={favorites.includes(animal.id)}
         bookmarked={bookmarks.includes(animal.id)}
         onAddToFolder={() => setIsFolderModalOpen(true)}
+        onCutOut={() => setIsCutoutOpen(true)}
       >
         <div role="tablist" aria-label="Profile sections" className="no-scrollbar flex gap-x-7 overflow-x-auto">
           {tabs.map(([key, label]) => (
@@ -448,19 +451,25 @@ export default function SpeciesDetail() {
             <ScaleStrip animals={[animal]} title={`${name}, to scale`} />
             {known.length > 0 && (
               <dl className="flex flex-wrap justify-center gap-x-16 gap-y-8 text-center">
-                {known.map(({ label, text }) => (
+                {known.map(({ label, icon: Icon, text }) => (
                   <div key={label} className="flex flex-col-reverse">
-                    <dt className="text-[0.92rem] text-[var(--ink-muted)]">{label}</dt>
+                    <dt className="flex items-center justify-center gap-2 text-[0.92rem] text-[var(--ink-muted)]">
+                      <Icon className="h-[1.1rem] w-[1.1rem] shrink-0" />
+                      {label}
+                    </dt>
                     <dd className="font-display text-[clamp(2.4rem,4vw,3.6rem)] font-medium leading-[1.15] tabular-nums">{text}</dd>
                   </div>
                 ))}
               </dl>
             )}
             <dl className="mx-auto grid w-full max-w-[40rem] grid-cols-[7rem_1fr] text-[1rem]">
-              {traits.map(([label, value]) =>
+              {traits.map(([label, Icon, value]) =>
                 value ? (
                   <div key={label} className="contents">
-                    <dt className="border-b border-[var(--border-hairline)] py-3 text-[var(--ink-muted)]">{label}</dt>
+                    <dt className="flex items-start gap-2.5 border-b border-[var(--border-hairline)] py-3 text-[var(--ink-muted)]">
+                      <Icon className="mt-1 h-4 w-4 shrink-0" />
+                      {label}
+                    </dt>
                     <dd className="border-b border-[var(--border-hairline)] py-3 font-medium">{value}</dd>
                   </div>
                 ) : null,
@@ -539,6 +548,7 @@ export default function SpeciesDetail() {
         )}
       </div>
 
+      {isCutoutOpen && <CutoutDialog animal={animal} onClose={() => setIsCutoutOpen(false)} />}
       <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
     </article>
   );

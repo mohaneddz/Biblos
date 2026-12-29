@@ -57,7 +57,7 @@ export default function LifeClass() {
     <article key={node.id}>
       <header className="relative overflow-clip">
         <div className="absolute inset-0">
-          <FloraBand kind={lineage.flora} seed={node.id.length * 7 + 4} ground={ground} haze={haze} className="h-40" stature={0.6} soil={20} />
+          <FloraBand kind={lineage.flora} seed={node.id.length * 7 + 4} ground={ground} haze={haze} rise={80} low={0.5} soil={12} />
         </div>
         <nav aria-label="Classification" className="relative z-10 flex flex-wrap items-center gap-x-2 px-6 pt-5 text-[0.86rem] text-[var(--ink-muted)] sm:px-10 lg:px-14">
           <Link to="/tree" className="hover:text-[var(--accent-primary)]">

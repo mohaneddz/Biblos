@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Bookmark, FolderPlus, GitCompare, Heart, Sparkles } from "lucide-react";
+import { ArrowLeft, Bookmark, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
 import { sceneFor } from "../../data/biomeScenes";
 import type { Ecosystem } from "../../data/ecosystems";
 import { assetUrl } from "../../services/assetPackLoader";
@@ -8,7 +8,7 @@ import { toggleBookmark, toggleFavorite } from "../../services/cache";
 import { toastService } from "../../services/toastService";
 import type { Animal } from "../../types/animal";
 import { binomialOf, displayNameOf, lineageOf } from "../../utils/lineage";
-import { knownList, knownText, measuresOf } from "../../utils/measures";
+import { knownList, knownText, measuresOf, TRAIT_ICONS, type TraitIcon } from "../../utils/measures";
 import { FloraBand } from "../living/FloraBand";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
@@ -22,11 +22,15 @@ type ProfileHeroProps = {
   favorite: boolean;
   bookmarked: boolean;
   onAddToFolder: () => void;
+  onCutOut: () => void;
   /** Section tabs, set into the soil. */
   children: ReactNode;
 };
 
-export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, children }: ProfileHeroProps) {
+/** Px the plants may reach. The columns keep clear of it, so nothing grows over the buttons. */
+const PLANT_RISE = 112;
+
+export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, onCutOut, children }: ProfileHeroProps) {
   const navigate = useNavigate();
   const lineage = lineageOf(animal);
   const scene = sceneFor(habitat.id);
@@ -37,28 +41,29 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
   const status = STATUS_LADDER.find((tier) => tier.label === animal.conservationStatus);
   const credit = [animal.imageCredit, animal.imageLicense].filter(Boolean).join(", ");
 
-  const facts: [string, ReactNode][] = [];
+  const facts: [string, TraitIcon, ReactNode][] = [];
   const habitats = knownList(animal.habitat);
-  if (habitats.length > 0) facts.push(["Habitat", habitats.join(", ")]);
+  if (habitats.length > 0) facts.push(["Habitat", TRAIT_ICONS.habitat, habitats.join(", ")]);
   const ecology = [animal.diet, animal.activityPattern].filter(knownText).join(", ");
-  if (ecology) facts.push(["Way of life", ecology]);
+  if (ecology) facts.push(["Way of life", TRAIT_ICONS.diet, ecology]);
   if (status) {
     facts.push([
       "Status",
+      TRAIT_ICONS.status,
       <span className="inline-flex items-center gap-2">
         <span aria-hidden="true" className="h-3 w-3 [border-radius:0_70%_0_70%]" style={{ backgroundColor: status.color }} />
         {status.label}
       </span>,
     ]);
   }
-  if (animal.geologicalEra) facts.push(["Lived in", animal.geologicalEra]);
-  if (animal.depthZone) facts.push(["Depth", animal.depthZone]);
+  if (animal.geologicalEra) facts.push(["Lived in", TRAIT_ICONS.era, animal.geologicalEra]);
+  if (animal.depthZone) facts.push(["Depth", TRAIT_ICONS.depth, animal.depthZone]);
 
   return (
     <>
       <header className="relative overflow-clip">
         <div className="absolute inset-0">
-          <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={scene.ground} haze={scene.haze} className="h-40" stature={0.6} soil={20} />
+          <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={scene.ground} haze={scene.haze} rise={PLANT_RISE} low={0.5} soil={12} />
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 text-[0.84rem] sm:px-10 lg:px-14">
@@ -77,8 +82,8 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
           </nav>
         </div>
 
-        <div className="relative z-10 grid items-center gap-x-[clamp(2rem,4vw,4.5rem)] gap-y-8 px-6 pb-16 pt-5 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14">
-          <div className="relative">
+        <div className="relative z-10 grid items-center gap-x-[clamp(2rem,4vw,4.5rem)] gap-y-8 px-6 pt-5 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14" style={{ paddingBottom: PLANT_RISE + 12 }}>
+          <div className="relative md:-mb-12">
             <img src={assetUrl(lineage.sprig)} alt="" aria-hidden="true" className="profile-sprig" />
             <LineageFrame shape={lineage.shape} className="h-[clamp(17rem,52vh,31rem)] w-full">
               <SpeciesImage key={animal.id} animal={animal} allowLiveFetch className="h-full w-full" fitClassName="h-full w-full object-cover" />
@@ -92,25 +97,34 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
 
             {known.length > 0 && (
               <dl className="mt-6 flex flex-wrap gap-x-9 gap-y-3">
-                {known.slice(0, 4).map(({ label, text }) => (
+                {known.slice(0, 4).map(({ label, icon: Icon, text }) => (
                   <div key={label} className="flex flex-col-reverse">
-                    <dt className="text-[0.8rem] text-[var(--ink-muted)]">{label}</dt>
+                    <dt className="flex items-center gap-1.5 text-[0.8rem] text-[var(--ink-muted)]">
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      {label}
+                    </dt>
                     <dd className="font-display text-[1.7rem] font-medium leading-tight tabular-nums">{text}</dd>
                   </div>
                 ))}
               </dl>
             )}
 
-            <dl className="mt-5 grid max-w-[32rem] grid-cols-[6rem_1fr] gap-y-1.5 text-[0.92rem] leading-snug">
-              {facts.map(([label, value]) => (
+            <dl className="mt-5 grid max-w-[32rem] grid-cols-[7.4rem_1fr] gap-y-1.5 text-[0.92rem] leading-snug">
+              {facts.map(([label, Icon, value]) => (
                 <div key={label} className="contents">
-                  <dt className="text-[var(--ink-muted)]">{label}</dt>
+                  <dt className="flex items-start gap-2 text-[var(--ink-muted)]">
+                    <Icon className="mt-[0.2em] h-3.5 w-3.5 shrink-0" />
+                    {label}
+                  </dt>
                   <dd className="font-medium">{value}</dd>
                 </div>
               ))}
               {habitatConfirmed && (
                 <div className="contents">
-                  <dt className="text-[var(--ink-muted)]">See it in</dt>
+                  <dt className="flex items-start gap-2 text-[var(--ink-muted)]">
+                    <MapPin className="mt-[0.2em] h-3.5 w-3.5 shrink-0" />
+                    See it in
+                  </dt>
                   <dd>
                     <Link to={`/ecosystems/${habitat.id}`} className="font-semibold text-[var(--accent-primary)] underline-offset-4 hover:underline">
                       {habitat.title}
@@ -152,6 +166,9 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
               </button>
               <button type="button" aria-label="Add to a folder" title="Add to a folder" className="quiet-button" onClick={onAddToFolder}>
                 <FolderPlus className="h-[1.15rem] w-[1.15rem]" />
+              </button>
+              <button type="button" aria-label="Make a cut-out" title="Make a cut-out (transparent PNG)" className="quiet-button" onClick={onCutOut}>
+                <Scissors className="h-[1.15rem] w-[1.15rem]" />
               </button>
               <Link to={`/ai?species=${encodeURIComponent(name)}`} aria-label="Ask the Naturalist" title="Ask the Naturalist" className="quiet-button">
                 <Sparkles className="h-[1.15rem] w-[1.15rem]" />
