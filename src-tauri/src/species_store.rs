@@ -2950,9 +2950,14 @@ pub fn normalize_groq_model(model: Option<&str>) -> String {
         | "moonshotai/kimi-k2-instruct-0905"
         | "groq/compound"
         | "deepseek-r1-distill-llama-70b" => "openai/gpt-oss-120b".to_string(),
-        "groq/compound-mini" => "openai/gpt-oss-20b".to_string(),
-        "gemma2-9b-it" | "gemma-7b-it" | "llama3-8b-8192" => "llama-3.1-8b-instant".to_string(),
-        "llama3-70b-8192" | "llama-3.1-70b-versatile" => "llama-3.3-70b-versatile".to_string(),
+        "groq/compound-mini"
+        | "gemma2-9b-it"
+        | "gemma-7b-it"
+        | "llama3-8b-8192"
+        | "llama-3.1-8b-instant" => "openai/gpt-oss-20b".to_string(),
+        "llama3-70b-8192"
+        | "llama-3.1-70b-versatile"
+        | "llama-3.3-70b-versatile" => "openai/gpt-oss-120b".to_string(),
         "qwen/qwen3-32b" | "qwen/qwen3.6-27b" | "qwen-qwq-32b" => "qwen/qwen3.8-27b".to_string(),
         other => other.to_string(),
     }
