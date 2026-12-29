@@ -1,20 +1,26 @@
 import { getSettings } from "../cache";
 import { downloadGlb } from "./modelDownload";
 import { glbIn, visitSpace } from "./gradioSpace";
+import { DEFAULT_LOCAL_CHOICES, modelLocally, type LocalChoices, type LocalStep } from "./localModeller";
 import { ModelError } from "./modelError";
 import { modelWithTripo } from "./tripo";
 
-export type EngineId = "quick" | "detailed" | "tripo";
+export type EngineId = "local" | "quick" | "detailed" | "tripo";
 
 export type Engine = { id: EngineId; name: string; maker: string; note: string; /** Degrees around the result at which it matches the photo. */ front: number };
 
+/** A finished model, and the degrees around it at which it matches the photo. */
+export type MadeModel = { file: Blob; front: number };
+
 export const ENGINES: Engine[] = [
+  { id: "local", name: "On this computer", maker: "Idol", note: "You choose the detail. Free, no limits, works offline.", front: 0 },
   { id: "quick", name: "Quick", maker: "Stable Fast 3D", note: "About ten seconds. Free, no account.", front: 180 },
   { id: "detailed", name: "Detailed", maker: "TRELLIS", note: "A minute or two. Free, but it needs a Hugging Face token most days.", front: 0 },
   { id: "tripo", name: "Tripo", maker: "Tripo H3.5", note: "The finest result. Uses credits from your own Tripo account.", front: 0 },
 ];
 
 export type MakingStep =
+  | LocalStep
   | { stage: "sending" }
   | { stage: "waiting"; ahead: number }
   | { stage: "building"; share: number | null }
@@ -47,7 +53,19 @@ async function onClearSquare(cutout: Blob): Promise<Blob> {
   return canvas.convertToBlob({ type: "image/png" });
 }
 
-export async function makeModel(engine: EngineId, cutout: Blob, onStep: (step: MakingStep) => void, signal: AbortSignal): Promise<Blob> {
+export async function makeModel(
+  engine: EngineId,
+  cutout: Blob,
+  onStep: (step: MakingStep) => void,
+  signal: AbortSignal,
+  choices: LocalChoices = DEFAULT_LOCAL_CHOICES,
+): Promise<MadeModel> {
+  if (engine === "local") return modelLocally(await onClearSquare(cutout), choices, onStep, signal);
+  const file = await modelOnline(engine, cutout, onStep, signal);
+  return { file, front: ENGINES.find(({ id }) => id === engine)!.front };
+}
+
+async function modelOnline(engine: Exclude<EngineId, "local">, cutout: Blob, onStep: (step: MakingStep) => void, signal: AbortSignal): Promise<Blob> {
   onStep({ stage: "sending" });
   const picture = await onClearSquare(cutout);
   if (engine === "tripo") return modelWithTripo(picture, (share) => onStep({ stage: "building", share }), signal);

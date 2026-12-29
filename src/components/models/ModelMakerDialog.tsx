@@ -3,7 +3,8 @@ import { ArrowLeft, Box, Scissors } from "lucide-react";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
 import { reportError } from "../../services/errorReporter";
 import { reasonOf, type ModelFailure } from "../../services/models/modelError";
-import { ENGINES, makeModel, type EngineId, type MakingStep } from "../../services/models/modelMaker";
+import { DEFAULT_LOCAL_CHOICES, localModellerStatus, type LocalModeller } from "../../services/models/localModeller";
+import { ENGINES, makeModel, type EngineId, type MadeModel, type MakingStep } from "../../services/models/modelMaker";
 import { saveModel, savedModelId } from "../../services/models/modelStore";
 import { creditLine, CutoutError, cutOutBitmap, editablePhotos, loadPhoto, type CutoutPhoto, type MadeCutout } from "../../services/specimenCutoutService";
 import { toastService } from "../../services/toastService";
@@ -12,6 +13,7 @@ import type { SavedModel } from "../../types/model3d";
 import { FULL_FRAME, framePixels, type CropFrame } from "../../utils/cropFrame";
 import { displayNameOf } from "../../utils/lineage";
 import { Dialog } from "../Dialog";
+import { LocalModellerPanel } from "./LocalModellerPanel";
 import { ModelViewer } from "./ModelViewer";
 import { MODEL_FAILURES, stepWords } from "./modelWords";
 import { PhotoCrop } from "./PhotoCrop";
@@ -22,7 +24,7 @@ type Work =
   | { at: "cutting" }
   | { at: "cut"; cutout: MadeCutout; url: string }
   | { at: "making"; cutout: MadeCutout; url: string; step: MakingStep }
-  | { at: "made"; cutout: MadeCutout; url: string; model: Blob };
+  | { at: "made"; cutout: MadeCutout; url: string; model: MadeModel };
 
 async function cutFrame(photo: CutoutPhoto, frame: CropFrame): Promise<MadeCutout> {
   const whole = await loadPhoto(photo.url);
@@ -42,6 +44,8 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
   const [engine, setEngine] = useState<EngineId>("quick");
   const [work, setWork] = useState<Work>({ at: "framing" });
   const [failure, setFailure] = useState<ModelFailure | null>(null);
+  const [modeller, setModeller] = useState<LocalModeller | null>(null);
+  const [choices, setChoices] = useState(DEFAULT_LOCAL_CHOICES);
   const running = useRef<AbortController | null>(null);
   const cutoutUrl = useRef("");
 
@@ -54,6 +58,16 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
     },
     [],
   );
+
+  const checkModeller = () =>
+    localModellerStatus()
+      .then((status) => {
+        setModeller(status);
+        if (status?.installed && status.graphicsCard) setEngine("local");
+      })
+      .catch((error) => reportError("Could not look for the local modeller", error));
+
+  useEffect(() => void checkModeller(), []);
 
   const begin = () => {
     running.current?.abort();
@@ -96,7 +110,7 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
     const signal = begin();
     setWork({ at: "making", cutout, url, step: { stage: "sending" } });
     try {
-      const model = await makeModel(engine, cutout.png, (step) => !signal.aborted && setWork({ at: "making", cutout, url, step }), signal);
+      const model = await makeModel(engine, cutout.png, (step) => !signal.aborted && setWork({ at: "making", cutout, url, step }), signal, choices);
       if (!signal.aborted) setWork({ at: "made", cutout, url, model });
     } catch (error) {
       if (signal.aborted) return;
@@ -106,7 +120,7 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
     }
   };
 
-  const keep = async (model: Blob) => {
+  const keep = async ({ file, front }: MadeModel) => {
     if (!photo) return;
     try {
       const saved = await saveModel(
@@ -118,9 +132,9 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
           author: photo.credit || "Unknown photographer",
           license: photo.license,
           sourceUrl: photo.sourceUrl ?? photo.url,
-          front: method.front,
+          front,
         },
-        model,
+        file,
       );
       toastService.success(`Kept the model of ${name}`);
       onSaved(saved);
@@ -131,8 +145,10 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
 
   const busy = work.at === "cutting" || work.at === "making";
   const method = ENGINES.find(({ id }) => id === engine)!;
+  const methods = modeller ? ENGINES : ENGINES.filter(({ id }) => id !== "local");
+  const ready = engine !== "local" || Boolean(modeller?.installed && modeller.graphicsCard);
   const keyFor = engine === "tripo" ? "tripo" : "huggingFace";
-  const askForKey = (failure === "needsToken" || failure === "badToken" || failure === "quota") && work.at === "cut";
+  const askForKey = engine !== "local" && (failure === "needsToken" || failure === "badToken" || failure === "quota") && work.at === "cut";
 
   return (
     <Dialog
@@ -152,14 +168,14 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
             </button>
           )}
           {(work.at === "cut" || work.at === "making") && (
-            <button type="button" className="primary-button" disabled={busy} onClick={() => void make(work.cutout, work.url)}>
+            <button type="button" className="primary-button" disabled={busy || !ready} onClick={() => void make(work.cutout, work.url)}>
               <Box className="h-4 w-4" /> Make it 3D
             </button>
           )}
           {work.at === "made" && (
             <>
               <button type="button" className="ghost-button" onClick={() => setWork({ at: "cut", cutout: work.cutout, url: work.url })}>
-                Try another method
+                {engine === "local" ? "Change the detail or method" : "Try another method"}
               </button>
               <button type="button" className="primary-button" onClick={() => void keep(work.model)}>
                 Keep it
@@ -183,7 +199,7 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
             />
           </div>
         )}
-        {work.at === "made" && <ModelViewer file={work.model} label={name} front={method.front} matte className="h-full w-full" />}
+        {work.at === "made" && <ModelViewer file={work.model.file} label={name} front={work.model.front} matte className="h-full w-full" />}
         {busy && (
           <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">
             {work.at === "making" ? stepWords(work.step) : "Cutting out"}
@@ -221,9 +237,9 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
       )}
 
       {work.at === "cut" && (
-        <fieldset className="mt-5 grid gap-3 sm:grid-cols-3">
+        <fieldset className={`mt-5 grid gap-3 ${methods.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
           <legend className="sr-only">Method</legend>
-          {ENGINES.map((option) => (
+          {methods.map((option) => (
             <label
               key={option.id}
               className={`cursor-pointer rounded-md border p-3.5 has-focus-visible:outline-2 ${engine === option.id ? "border-[var(--accent-primary)]" : "border-[var(--border-strong)] hover:border-[var(--ink-primary)]"}`}
@@ -245,6 +261,12 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
         </fieldset>
       )}
 
+      {work.at === "cut" && engine === "local" && modeller && (
+        <div className="mt-5">
+          <LocalModellerPanel modeller={modeller} choices={choices} onChoose={setChoices} onInstalled={() => void checkModeller()} />
+        </div>
+      )}
+
       {askForKey && (
         <div className="mt-5">
           <ServiceKey key={keyFor} service={keyFor} onReady={() => setFailure(null)} />
@@ -253,7 +275,8 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
 
       <p className="mt-4 text-[0.8rem] leading-relaxed text-[var(--ink-muted)]">
         {work.at === "framing" && "Side views with every limb in sight work best. Draw the frame around one animal. "}
-        {work.at === "cut" && `The cut-out is sent to ${method.maker} over the internet. The cutting itself happens on this computer. `}
+        {work.at === "cut" && engine === "local" && "The photo stays on this computer. The result is made of splats, which look like the photo but cannot be 3D printed. "}
+        {work.at === "cut" && engine !== "local" && `The cut-out is sent to ${method.maker} over the internet. The cutting itself happens on this computer. `}
         {work.at === "made" && "Everything the photo does not show is the model's guess, the far side most of all. "}
         {photo && `Photo: ${creditLine(photo)}. `}
         {work.at === "framing" && withheld > 0 && `${withheld} ${withheld === 1 ? "photo is" : "photos are"} left out because the licence forbids edited versions or is not recorded.`}
