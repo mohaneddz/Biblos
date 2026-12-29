@@ -109,11 +109,11 @@ WATER_KIND = re.compile(r"\b(?:is|are) (?:a|an|the|one)\b[^.;]{0,70}?\b(marine|s
 
 ACTIVITY_TERMS = {
     "Nocturnal": re.compile(r"\bnocturnal(?:ly)?\b(?! (?:moths?|insects?|pollinators?|predators?|animals|mammals|birds|primates|species))"),
-    "Diurnal": re.compile(r"\bdiurnal(?:ly)?\b(?! (?:raptors?|predators?|birds of prey|animals|vertical|migration|species))"),
+    "Diurnal": re.compile(r"\bdiurnal(?:ly)?\b(?! (?:raptors?|predators?|birds of prey|animals|vertical|migration|species|ecological|equivalents?|counterparts?))"),
     "Crepuscular": re.compile(r"\bcrepuscular\b"),
     "Cathemeral": re.compile(r"\bcathemeral\b"),
 }
-NOT_ABOUT_IT = re.compile(r"\b(?:not|unlike|never|rather than|whereas|other|others|most|neither|than|instead of|both|partly|sometimes|less|either)\b(?:\W+\w+){0,6}\W*$", re.IGNORECASE)
+NOT_ABOUT_IT = re.compile(r"\b(?:not|unlike|never|rather than|whereas|other|others|most|neither|than|instead of|both|partly|sometimes|less|more|either)\b(?:\W+\w+){0,6}\W*$", re.IGNORECASE)
 
 DIET_TERMS = {
     "Herbivore": r"herbivorous|herbivores?",
