@@ -59,8 +59,8 @@ function WindowButton({
       aria-label={label}
       onClick={onClick}
       className={[
-        "flex h-12 w-10 cursor-pointer items-center justify-center text-[#E6E3D6]/75 transition",
-        close ? "hover:bg-[#CB5A42] hover:text-white" : "hover:bg-white/10 hover:text-white",
+        "flex h-12 w-10 cursor-pointer items-center justify-center text-[var(--ink-secondary)] transition",
+        close ? "hover:bg-[#CB5A42] hover:text-white" : "hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]",
       ].join(" ")}
     >
       {children}
@@ -79,7 +79,10 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
   const [brandImgFailed, setBrandImgFailed] = useState(false);
 
   useEffect(() => {
-    const unsub = subscribeTheme(setTheme);
+    const unsub = subscribeTheme((next) => {
+      setTheme(next);
+      setBrandImgFailed(false);
+    });
     const handleCache = () => setBookmarkCount(getBookmarkedSpecies().length);
     window.addEventListener("biblos-cache-updated", handleCache);
     return () => {
@@ -91,44 +94,39 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
   return (
     <header
       data-tauri-drag-region
-      className="z-50 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[var(--bg-topbar)] pl-3 pr-0 text-[#F2F0E6] select-none"
+      className="z-50 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)]/95 pl-4 pr-0 text-[var(--ink-primary)] backdrop-blur-md select-none"
     >
-      {/* Left: Brand Emblem + Back/Forward + Single Primary Nav */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
+      {/* Left: Editorial Branch-Cell Emblem + BIBLOS ZOES Serif Wordmark + History + Nav */}
+      <div className="flex min-w-0 flex-1 items-center gap-3 lg:gap-4">
         <Link
           to="/"
-          className="flex shrink-0 items-center gap-2 pr-2.5 border-r border-white/12 group"
+          className="flex shrink-0 items-center gap-2.5 pr-3 border-r border-[var(--border-hairline)] group"
           title="Biblos Zoes — Discover"
         >
           {brandImgFailed ? (
-            <BiblosEmblem className="h-7 w-7 text-[#F2F0E6] transition-transform duration-200 group-hover:scale-105" />
+            <BiblosEmblem className="h-7 w-7 text-[var(--ink-primary)] transition-transform duration-200 group-hover:scale-105" />
           ) : (
             <img
-              src={getBrandMarkUrl("dark")}
+              src={getBrandMarkUrl(theme === "dark" ? "dark" : "light")}
               alt=""
               aria-hidden="true"
               onError={() => setBrandImgFailed(true)}
               className="h-7 w-7 object-contain transition-transform duration-200 group-hover:scale-105"
             />
           )}
-          <div className="flex flex-col leading-none">
-            <span className="text-[0.95rem] font-extrabold tracking-[-0.02em] text-[#F2F0E6]">
-              Biblos Zoes
-            </span>
-            <span className="hidden xl:block mt-0.5 text-[0.55rem] font-semibold uppercase tracking-[0.2em] text-[#A5B8A2]">
-              {theme === "dark" ? "Nocturnal Museum" : "Living Systems"}
-            </span>
-          </div>
+          <span className="font-display text-[1.15rem] font-semibold tracking-[0.14em] uppercase text-[var(--ink-primary)]">
+            Biblos Zoes
+          </span>
         </Link>
 
-        {/* Desktop history back/forward */}
-        <div className="hidden sm:flex items-center gap-0.5 pr-1">
+        {/* Subtle desktop back/forward */}
+        <div className="hidden md:flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => navigate(-1)}
             aria-label="Go back"
-            title="Back (Alt+Left)"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[#B9C2BA] hover:bg-white/10 hover:text-white transition cursor-pointer"
+            title="Back"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>
@@ -136,17 +134,17 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
             type="button"
             onClick={() => navigate(1)}
             aria-label="Go forward"
-            title="Forward (Alt+Right)"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[#B9C2BA] hover:bg-white/10 hover:text-white transition cursor-pointer"
+            title="Forward"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
           >
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Primary Desktop Navigation */}
+        {/* Clean Editorial Navigation Tabs with Understated Bottom Rule */}
         <nav
           aria-label="Primary navigation"
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+          className="flex min-w-0 flex-1 items-center gap-1 lg:gap-2 overflow-x-auto"
         >
           {NAV_ITEMS.map((item) => (
             <NavLink
@@ -155,10 +153,10 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
               end={item.end}
               className={({ isActive }) =>
                 [
-                  "relative shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[0.78rem] font-semibold tracking-[-0.01em] transition xl:px-2.5 xl:text-[0.8rem]",
+                  "relative shrink-0 whitespace-nowrap px-2 py-2 text-[0.82rem] font-medium tracking-[-0.005em] transition",
                   isActive
-                    ? "bg-[#CB5A42] text-white shadow-sm"
-                    : "text-[#D7D8CE] hover:bg-white/8 hover:text-white",
+                    ? "font-bold text-[var(--ink-primary)] after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--ink-primary)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                 ].join(" ")
               }
             >
@@ -168,17 +166,17 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
         </nav>
       </div>
 
-      {/* Right: Persistent Global Search (Ctrl+K) + Quick Actions + Native Window Controls */}
+      {/* Right: Slim Pill Search (Ctrl+K) + Quick Actions + Native Window Controls */}
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={onOpenGlobalSearch}
           aria-label="Global search (Ctrl+K)"
-          className="flex h-8 items-center gap-2 rounded-md border border-white/14 bg-white/[0.06] px-2.5 text-xs text-[#C7CBC2] hover:border-white/28 hover:bg-white/[0.11] hover:text-white transition cursor-pointer w-32 md:w-44 xl:w-60"
+          className="flex h-8 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer w-36 md:w-44 xl:w-56"
         >
-          <Search className="h-3.5 w-3.5 shrink-0 text-[#A5B8A2]" />
-          <span className="truncate flex-1 text-left">Search...</span>
-          <kbd className="hidden sm:inline-flex items-center rounded border border-white/16 bg-black/25 px-1.5 py-0.5 text-[0.65rem] font-semibold text-[#B9C2BA] shrink-0">
+          <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+          <span className="truncate flex-1 text-left scientific-name text-[0.82rem]">Search life...</span>
+          <kbd className="hidden sm:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[0.62rem] font-semibold text-[var(--ink-muted)] shrink-0">
             Ctrl K
           </kbd>
         </button>
@@ -186,12 +184,12 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
         <Link
           to="/collection?tab=bookm"
           aria-label="Saved bookmarks"
-          title={`Bookmarks (${bookmarkCount})`}
-          className="relative hidden md:flex h-8 w-8 items-center justify-center rounded-md text-[#C7CBC2] hover:bg-white/10 hover:text-white transition"
+          title={`Saved items (${bookmarkCount})`}
+          className="relative hidden md:flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition"
         >
           <Bookmark className="h-4 w-4" />
           {bookmarkCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#CB5A42] px-1 text-[0.6rem] font-bold text-white">
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[0.58rem] font-bold text-white">
               {bookmarkCount > 99 ? "99+" : bookmarkCount}
             </span>
           )}
@@ -202,7 +200,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
           onClick={() => toggleTheme()}
           aria-label={theme === "light" ? "Switch to Nocturnal Museum dark theme" : "Switch to Living Systems light theme"}
           title={theme === "light" ? "Nocturnal Museum (Dark)" : "Living Systems (Light)"}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-[#C7CBC2] hover:bg-white/10 hover:text-white transition cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
         >
           {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4 text-[#C0A574]" />}
         </button>
@@ -213,10 +211,10 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
           title="Settings"
           className={({ isActive }) =>
             [
-              "flex h-8 w-8 items-center justify-center rounded-md transition",
+              "flex h-8 w-8 items-center justify-center rounded-full transition",
               isActive
-                ? "bg-white/16 text-white"
-                : "text-[#C7CBC2] hover:bg-white/10 hover:text-white",
+                ? "bg-[var(--bg-surface-muted)] text-[var(--ink-primary)]"
+                : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]",
             ].join(" ")
           }
         >
@@ -224,7 +222,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
         </NavLink>
 
         {/* Native Tauri Window Controls */}
-        <div className="ml-1 flex items-center border-l border-white/10">
+        <div className="ml-1 flex items-center border-l border-[var(--border-hairline)]">
           <WindowButton
             id="titlebar-minimize"
             label="Minimize window"
