@@ -96,6 +96,9 @@ export function DeepTimeExplorer() {
                     <p className="mt-2 text-[0.9rem] text-[#F6F1E4]/75">{period.era} era</p>
                     {taxa.length > 0 ? (
                       <>
+                        <Link to={`/species?realm=Prehistoric&era=${period.id}`} className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#F6F1E4] px-5 py-2.5 text-[0.92rem] font-semibold text-[#1b1a14] transition hover:bg-white">
+                          Explore {period.name} species <ArrowRight className="h-4 w-4" />
+                        </Link>
                         <ul className="specimen-grid mt-9">
                           {taxa.slice(0, 12).map((fossil) => (
                             <li key={fossil.id}>
@@ -111,9 +114,6 @@ export function DeepTimeExplorer() {
                             </li>
                           ))}
                         </ul>
-                        <Link to="/species?realm=Prehistoric" className="mt-9 inline-flex items-center gap-2 text-[0.92rem] font-semibold underline decoration-[#F6F1E4]/40 underline-offset-4 hover:decoration-current">
-                          All prehistoric species <ArrowRight className="h-4 w-4" />
-                        </Link>
                       </>
                     ) : (
                       <p className="mt-6 text-[0.96rem] text-[#F6F1E4]/80">{fossils === null ? "Digging through the index." : `No species in the local index are dated to the ${period.name} yet.`}</p>

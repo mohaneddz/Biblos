@@ -132,6 +132,8 @@ pub struct SearchFilters {
     pub depth_zone: Option<String>,
     pub extinct_only: Option<bool>,
     pub deep_sea_only: Option<bool>,
+    /// Any of these, matched inside `geological_era`, so "jurassic" also finds "Late Jurassic".
+    pub era_tokens: Option<Vec<String>>,
 }
 
 /// Result type for the `parse_query_to_filters` command.
@@ -2056,6 +2058,12 @@ fn record_matches_filters(record: &IndexRecord, filters: Option<&SearchFilters>)
     if f.deep_sea_only == Some(true) && record.depth_zone.is_none() {
         return false;
     }
+    if let Some(tokens) = f.era_tokens.as_deref().filter(|t| !t.is_empty()) {
+        let era = record.geological_era.as_deref().unwrap_or("").to_ascii_lowercase();
+        if !tokens.iter().any(|token| era.contains(&token.to_ascii_lowercase())) {
+            return false;
+        }
+    }
     if !eq_ci(record.depth_zone.as_deref(), &f.depth_zone) {
         return false;
     }
@@ -2152,6 +2160,11 @@ fn build_filter_sql_clauses(
     }
     if f.deep_sea_only == Some(true) {
         clauses.push(format!("{prefix}depth_zone IS NOT NULL AND trim({prefix}depth_zone) != ''"));
+    }
+    if let Some(tokens) = f.era_tokens.as_deref().filter(|t| !t.is_empty()) {
+        let any = vec![format!("lower(coalesce({prefix}geological_era, '')) LIKE lower(?)"); tokens.len()];
+        clauses.push(format!("({})", any.join(" OR ")));
+        binds.extend(tokens.iter().map(|token| format!("%{token}%")));
     }
     push_eq(&mut clauses, &mut binds, prefix, "depth_zone", &f.depth_zone);
     push_eq(&mut clauses, &mut binds, prefix, "kingdom", &f.kingdom);
@@ -4064,6 +4077,26 @@ mod tests {
 
         drop(conn);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn era_filter_finds_every_stage_of_a_period() {
+        let seed_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("biblos.sqlite3");
+        if !seed_path.exists() {
+            return;
+        }
+        let conn = open_connection(&seed_path).unwrap();
+        let jurassic = SearchFilters {
+            extinct_only: Some(true),
+            era_tokens: Some(vec!["jurassic".into()]),
+            ..Default::default()
+        };
+
+        let (hits, total) = local_fts_search(&conn, "", 200, 0, Some(&jurassic)).unwrap();
+
+        assert!(total > 0);
+        assert!(hits.iter().all(|hit| hit.geological_era.as_deref().is_some_and(|era| era.contains("Jurassic"))));
+        assert!(hits.iter().any(|hit| hit.geological_era.as_deref() == Some("Late Jurassic")));
     }
 
     #[test]

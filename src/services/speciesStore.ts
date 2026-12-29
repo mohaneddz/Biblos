@@ -144,6 +144,7 @@ function mockSearch(
         return false;
       }
       if (filters.extinctOnly && !animal.isExtinct) return false;
+      if (filters.eraTokens && !filters.eraTokens.some((token) => animal.geologicalEra?.toLowerCase().includes(token))) return false;
       if (filters.deepSeaOnly && !animal.depthZone && !animal.continents.includes("Oceans")) {
         return false;
       }
