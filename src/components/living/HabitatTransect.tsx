@@ -58,7 +58,7 @@ export function HabitatTransect({ selectedId, matches, onSelect }: HabitatTranse
         role="radiogroup"
         aria-label="Habitats, from peaks to deep sea"
         onKeyDown={handleKeyDown}
-        className="relative h-[17.5rem] min-w-[74rem]"
+        className="relative h-[clamp(14.5rem,29vh,17.5rem)] min-w-[74rem]"
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full">
           <defs>

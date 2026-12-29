@@ -57,17 +57,17 @@ export default function Ecosystems() {
   }, [matches]);
 
   return (
-    <div className="flex min-h-full flex-col">
-      <HabitatStage ecosystemId={selected.id} title={selected.title} className="min-h-[34rem] flex-1">
-        <div key={selected.id} className="reveal-in flex h-full max-w-[31rem] flex-col justify-center px-6 pt-8 pb-44 sm:px-10 lg:pl-14 lg:pr-0">
-          <h1 className="font-display text-[clamp(2.6rem,4.7vw,4.6rem)] font-medium leading-[0.98] tracking-[-0.025em] text-balance">
+    <div className="flex h-full min-h-[42rem] flex-col">
+      <HabitatStage ecosystemId={selected.id} title={selected.title} className="min-h-0 flex-1">
+        <div key={selected.id} className="reveal-in flex h-full max-w-[29rem] flex-col justify-center px-6 pt-6 pb-24 sm:px-10 lg:pl-14 lg:pr-0">
+          <h1 className="font-display text-[clamp(2.6rem,min(4.7vw,8vh),4.6rem)] font-medium leading-[0.98] tracking-[-0.025em] text-balance">
             {selected.title}
           </h1>
-          <p className="scientific-name mt-4 max-w-[25rem] text-[1.08rem] leading-relaxed text-[var(--ink-secondary)]">
+          <p className="scientific-name mt-3 max-w-[23rem] text-[1.08rem] leading-snug text-[var(--ink-secondary)]">
             {selected.subtitle}
           </p>
 
-          <dl className="mt-5 grid max-w-[24rem] grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1.5 text-[0.84rem] leading-snug">
+          <dl className="mt-4 grid max-w-[22rem] grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1.5 text-[0.84rem] leading-snug">
             <dt className="text-[var(--ink-muted)]">Found in</dt>
             <dd className="font-medium">{selected.region}</dd>
             <dt className="text-[var(--ink-muted)]">Climate</dt>
@@ -75,7 +75,7 @@ export default function Ecosystems() {
           </dl>
 
           {residents.length > 0 && (
-            <ul className="mt-6 flex gap-4">
+            <ul className="mt-4 flex gap-4">
               {residents.map((animal) => (
                 <li key={animal.id} className="w-[5.2rem]">
                   <Link to={`/species/${animal.id}`} className="group block text-center">
@@ -91,7 +91,7 @@ export default function Ecosystems() {
             </ul>
           )}
 
-          <Link to={`/ecosystems/${selected.id}`} className="primary-button mt-7 w-fit !px-6 !text-[0.9rem]">
+          <Link to={`/ecosystems/${selected.id}`} className="primary-button mt-5 w-fit !px-6 !text-[0.9rem]">
             {scene.callToAction} <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -102,7 +102,7 @@ export default function Ecosystems() {
         className="relative shrink-0 transition-colors duration-1000"
         style={{ backgroundColor: scene.ground }}
       >
-        <div className="relative z-10 flex flex-wrap items-center justify-end gap-x-5 gap-y-2 px-6 pt-3 text-[#F2F0E6] sm:px-10 lg:px-14">
+        <div className="relative z-20 -mb-9 flex flex-wrap items-center justify-end gap-x-5 gap-y-2 px-6 pt-2 text-[#F2F0E6] sm:px-10 lg:px-14">
           <div role="group" aria-label="Filter habitats" className="flex flex-wrap gap-x-4 gap-y-1 text-[0.82rem]">
             {[null, ...ZONE_NAMES].map((name) => (
               <button
@@ -138,7 +138,7 @@ export default function Ecosystems() {
 
         <HabitatTransect selectedId={selected.id} matches={matches} onSelect={select} />
 
-        <p role="status" className="absolute bottom-2.5 left-6 text-[0.72rem] text-[#F2F0E6]/60 sm:left-10 lg:left-14">
+        <p role="status" className="absolute bottom-3 left-6 text-[0.75rem] text-[#F2F0E6]/70 sm:left-10 lg:left-14">
           {matches.size === 0
             ? "No habitat matches that. Clear the search to see all of them."
             : "From mountain peak to ocean trench. Schematic, not to scale."}
