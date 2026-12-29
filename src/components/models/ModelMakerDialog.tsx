@@ -169,15 +169,23 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
         </>
       }
     >
-      <div className="cutout-stage relative flex h-[min(26rem,46vh)] items-center justify-center overflow-hidden rounded-md p-4" aria-busy={busy}>
+      <div className="relative flex h-[min(26rem,46vh)] items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55 p-3" aria-busy={busy}>
         {work.at === "framing" && photo && <PhotoCrop url={photo.url} frame={frame} onChange={setFrame} />}
-        {work.at === "cutting" && photo && <img src={photo.url} alt="" className="max-h-full max-w-full object-contain opacity-40" />}
+        {work.at === "cutting" && photo && (
+          <img src={photo.url} alt="" className="max-h-full max-w-full rounded-sm object-contain brightness-75 transition" />
+        )}
         {(work.at === "cut" || work.at === "making") && (
-          <img src={work.url} alt={`${name} without its background`} className={`max-h-full max-w-full object-contain ${busy ? "opacity-40" : ""}`} />
+          <div className="cutout-stage relative inline-flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-sm border border-[var(--border-subtle)]">
+            <img
+              src={work.url}
+              alt={`${name} without its background`}
+              className={`max-h-[calc(min(26rem,46vh)-1.5rem)] max-w-full object-contain ${busy ? "brightness-75" : ""}`}
+            />
+          </div>
         )}
         {work.at === "made" && <ModelViewer file={work.model} label={name} front={method.front} matte className="h-full w-full" />}
         {busy && (
-          <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium">
+          <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">
             {work.at === "making" ? stepWords(work.step) : "Cutting out"}
           </p>
         )}

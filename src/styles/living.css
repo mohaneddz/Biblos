@@ -291,7 +291,7 @@
 /* Cut-outs --------------------------------------------------------------- */
 
 .cutout-stage {
-  background: repeating-conic-gradient(var(--bg-surface-muted) 0 25%, var(--bg-surface) 0 50%) 0 0 / 22px 22px;
+  background: repeating-conic-gradient(var(--bg-surface-muted) 0 25%, var(--bg-surface) 0 50%) 0 0 / 16px 16px;
 }
 
 /* Compare ---------------------------------------------------------------- */

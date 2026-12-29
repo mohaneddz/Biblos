@@ -171,15 +171,23 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
         </>
       }
     >
-      <div className="cutout-stage relative flex h-[min(24rem,42vh)] items-center justify-center overflow-hidden rounded-md p-4" aria-busy={working}>
-        {done && <img src={job.url} alt={`${name} without its background`} className="reveal-in max-h-full max-w-full object-contain" />}
+      <div className="relative flex h-[min(24rem,42vh)] items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55 p-3" aria-busy={working}>
+        {done && (
+          <div className="cutout-stage relative inline-flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-sm border border-[var(--border-subtle)]">
+            <img
+              src={job.url}
+              alt={`${name} without its background`}
+              className="reveal-in max-h-[calc(min(24rem,42vh)-1.5rem)] max-w-full object-contain"
+            />
+          </div>
+        )}
         {job.status === "idle" && photo && (
           <img src={photo.url} alt={`Selected photo of ${name}`} className="max-h-full max-w-full rounded-sm object-contain" />
         )}
         {working && photo && (
           <>
-            <img src={photo.url} alt="" className="max-h-full max-w-full rounded-sm object-contain opacity-40" />
-            <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium">
+            <img src={photo.url} alt="" className="max-h-full max-w-full rounded-sm object-contain brightness-75 transition" />
+            <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">
               Cutting out
             </p>
           </>
