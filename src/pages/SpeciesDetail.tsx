@@ -1,43 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bookmark,
-  BookOpen,
-  Box,
-  Compass,
-  ExternalLink,
-  FolderPlus,
-  GitCompare,
-  GitFork,
-  Globe,
-  Heart,
-  Image as ImageIcon,
-  KeyRound,
-  Layers,
-  MapPin,
-  Play,
-  RefreshCw,
-  RotateCw,
-  Ruler,
-  Shield,
-  Sparkles,
-  Sun,
-  Trees,
-  Utensils,
-} from "lucide-react";
-import { AnimalCard } from "../components/AnimalCard";
-import { ClassificationTree } from "../components/ClassificationTree";
-import { FactGrid } from "../components/FactGrid";
-import { SpeciesImage } from "../components/SpeciesImage";
+import { ArrowRight, ArrowUpRight, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
-import { EditorialOrnament } from "../components/EditorialOrnament";
+import { AnimalCard } from "../components/AnimalCard";
+import { ScaleStrip } from "../components/compare/ScaleStrip";
+import { LineageVine } from "../components/profile/LineageVine";
+import { ProfileHero } from "../components/profile/ProfileHero";
+import { ProfileVideos } from "../components/profile/ProfileVideos";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import { clearAnimalMediaCache } from "../services/speciesMedia";
 import { animalMap, animals } from "../data/animals";
-import { findMatchingEcosystem } from "../data/ecosystems";
+import { habitatOf } from "../data/ecosystems";
+import { assetUrl } from "../services/assetPackLoader";
 import {
   deleteSpeciesRecordOnly,
   getAllCachedSpecies,
@@ -46,8 +21,6 @@ import {
   getFavorites,
   pushRecentlyViewed,
   setCachedSpecies,
-  toggleBookmark,
-  toggleFavorite,
 } from "../services/cache";
 import {
   hydrateSpeciesProfile,
@@ -59,9 +32,10 @@ import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeServic
 import type { Animal, SpeciesVideo } from "../types/animal";
 import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
-import { isLatinText } from "../services/gbifService";
+import { binomialOf, displayNameOf } from "../utils/lineage";
+import { knownList, knownText, listOut, measuresOf } from "../utils/measures";
 
-type ProfileTab = "overview" | "characteristics" | "evolution" | "gallery" | "videos" | "model3d";
+type ProfileTab = "overview" | "measurements" | "lineage" | "gallery" | "videos" | "scan";
 
 function hasUnknownClassification(animal: Animal | null): boolean {
   if (!animal || !animal.classification) return true;
@@ -93,9 +67,14 @@ async function fetchSimilarSpecies(currentAnimal: Animal): Promise<Animal[]> {
     // Graceful local fallback
   }
 
+  // The same species can be both a bundled profile and an index record.
+  const ownLatin = binomialOf(currentAnimal).toLowerCase();
+  const seenLatin = new Set<string>();
   const candidateMap = new Map<string, Animal>();
   [...animals, ...getAllCachedSpecies(), ...dbHits].forEach((a) => {
-    if (a && a.id && a.id !== currentId && !candidateMap.has(a.id)) {
+    const latin = a ? binomialOf(a).toLowerCase() : "";
+    if (a?.id && a.id !== currentId && latin !== ownLatin && !seenLatin.has(latin)) {
+      seenLatin.add(latin);
       candidateMap.set(a.id, a);
     }
   });
@@ -123,24 +102,28 @@ async function fetchSimilarSpecies(currentAnimal: Animal): Promise<Animal[]> {
   return [...matched, ...fallback];
 }
 
-function SpeciesDetailSkeleton() {
+function ProfileSkeleton() {
   return (
-    <div className="page-frame animate-fade-in">
-      <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-        <div className="aspect-[16/10] rounded-xl bg-[var(--bg-surface-muted)] animate-pulse" />
-        <div className="space-y-4 py-2">
-          <div className="h-3 w-48 rounded bg-[var(--bg-surface-muted)] animate-pulse" />
-          <div className="h-10 w-3/4 rounded bg-[var(--bg-surface-muted)] animate-pulse" />
-          <div className="h-5 w-1/2 rounded bg-[var(--bg-surface-muted)] animate-pulse" />
-          <div className="h-24 w-full rounded bg-[var(--bg-surface-muted)] animate-pulse" />
-        </div>
+    <div role="status" aria-label="Loading the species profile" className="grid items-center gap-14 px-6 pt-20 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14">
+      <div className="h-[clamp(17rem,52vh,31rem)] animate-pulse bg-[var(--bg-surface-muted)]" style={{ clipPath: "var(--shape-bird)" }} />
+      <div className="grid gap-5">
+        <div className="h-16 w-3/4 animate-pulse rounded-sm bg-[var(--bg-surface-muted)]" />
+        <div className="h-6 w-1/2 animate-pulse rounded-sm bg-[var(--bg-surface-muted)]" />
+        <div className="h-28 animate-pulse rounded-sm bg-[var(--bg-surface-muted)]" />
       </div>
     </div>
   );
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "Source";
+  }
+}
+
 export default function SpeciesDetail() {
-  const navigate = useNavigate();
   const { id = "" } = useParams();
   const baseAnimal = animalMap.get(id);
 
@@ -150,13 +133,9 @@ export default function SpeciesDetail() {
   const [favorites, setFavorites] = useState(() => getFavorites());
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
-  const [refreshingSection, setRefreshingSection] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
-  const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
   const [loadingVideos, setLoadingVideos] = useState(false);
-  const [modelWireframe, setModelWireframe] = useState(false);
-  const [modelAutoRotate, setModelAutoRotate] = useState(true);
-  const [modelLighting, setModelLighting] = useState<"studio" | "museum">("studio");
   const [similarSpecies, setSimilarSpecies] = useState<Animal[]>([]);
   const [hasYtKey, setHasYtKey] = useState(() => hasYouTubeApiKey());
 
@@ -234,7 +213,6 @@ export default function SpeciesDetail() {
 
   useEffect(() => {
     setLocalVideos(animal?.videos ?? []);
-    setCurrentVideoIndex(0);
   }, [animal]);
 
   useEffect(() => {
@@ -265,26 +243,11 @@ export default function SpeciesDetail() {
     };
   }, [activeTab, animal, hasYtKey, localVideos.length]);
 
-  const primaryEcosystem = useMemo(
-    () => (animal ? findMatchingEcosystem(animal) : null),
-    [animal],
-  );
-
-  const ornamentContext = useMemo(
-    () =>
-      animal
-        ? {
-            realm: animal.realm ?? undefined,
-            isExtinct: animal.isExtinct,
-            habitat: animal.habitat,
-          }
-        : undefined,
-    [animal],
-  );
+  const habitat = useMemo(() => (animal ? habitatOf(animal) : null), [animal]);
 
   async function handleResetAndReenrich() {
     if (!animal) return;
-    setRefreshingSection("all");
+    setRefreshing(true);
     const prevAnimal = animal;
     try {
       deleteSpeciesRecordOnly(id);
@@ -335,7 +298,7 @@ export default function SpeciesDetail() {
     } catch (err) {
       reportError(`Failed to refresh profile for "${prevAnimal.commonName}"`, err);
     } finally {
-      setRefreshingSection(null);
+      setRefreshing(false);
     }
   }
 
@@ -351,903 +314,230 @@ export default function SpeciesDetail() {
     }
   }
 
-  if (loading && !animal) {
-    return <SpeciesDetailSkeleton />;
-  }
+  if (loading && !animal) return <ProfileSkeleton />;
 
-  if (!animal) {
+  if (!animal || !habitat) {
     return (
-      <div className="page-frame">
-        <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center">
-          <h1 className="page-title">Species record not found</h1>
-          <p className="mt-2 text-sm text-[var(--ink-muted)]">
-            The requested record is not currently in the local encyclopedia index.
-          </p>
-          <Link to="/species" className="primary-button mt-5 inline-flex">
-            Return to Species Catalogue
-          </Link>
-        </section>
+      <div className="flex flex-col items-center px-6 py-24 text-center">
+        <img src={assetUrl("fossil/fern_imprint")} alt="" className="h-48" />
+        <h1 className="page-title mt-8">No record of this species</h1>
+        <p className="mt-3 max-w-[28rem] text-[var(--ink-secondary)]">It is not in the local index. It may have been deleted, or the link is out of date.</p>
+        <Link to="/species" className="primary-button mt-6">
+          Back to the catalogue
+        </Link>
       </div>
     );
   }
 
-  const displayName = isLatinText(animal.commonName)
-    ? animal.commonName
-    : animal.classification?.species || animal.scientificName;
-  const isFavorite = favorites.includes(animal.id);
-  const isBookmarked = bookmarks.includes(animal.id);
+  const name = displayNameOf(animal);
+  const { known, missing } = measuresOf(animal);
+  const continents = knownList(animal.continents);
+  const story = animal.detailedDescription || animal.shortDescription;
 
-  const breadcrumbs = [
-    animal.classification.kingdom,
-    animal.classification.phylum,
-    animal.classification.className,
-    animal.classification.order,
-    animal.classification.family,
-    animal.classification.genus,
-  ].filter((x) => x && x !== "Unknown");
+  const tabs: [ProfileTab, string][] = [
+    ["overview", "Natural history"],
+    ["measurements", "Measurements"],
+    ["lineage", "Family tree"],
+    ["gallery", gallery.length > 0 ? `Gallery (${gallery.length})` : "Gallery"],
+    ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos"],
+    ["scan", "3D scan"],
+  ];
 
-  const activeVideo = localVideos[currentVideoIndex];
+  const traits: [string, string | null][] = [
+    ["Diet", knownText(animal.diet)],
+    ["Active", knownText(animal.activityPattern)],
+    ["Habitat", knownList(animal.habitat).join(", ") || null],
+    ["Range", continents.join(", ") || null],
+    ["Status", knownText(animal.conservationStatus)],
+    ["Era", knownText(animal.geologicalEra)],
+    ["Depth", knownText(animal.depthZone)],
+  ];
 
   return (
-    <div className="page-frame relative">
-      {/* Replaceable contextual botanical/fossil margin accent (non-evidentiary) */}
-      <EditorialOrnament
-        slot="profile-context-margin"
-        context={ornamentContext}
-        className="hidden xl:block fixed right-6 bottom-6 w-48 opacity-20 z-0"
-      />
-
-      {/* Top Breadcrumb & Back Strip */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--accent-primary)] transition cursor-pointer"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back
-        </button>
-
-        <nav aria-label="Taxonomic lineage" className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--ink-muted)]">
-          {breadcrumbs.map((rank, idx) => (
-            <span key={`${rank}-${idx}`} className="inline-flex items-center gap-1.5">
-              {idx > 0 && <span className="opacity-45">›</span>}
-              <Link
-                to={`/species?q=${encodeURIComponent(rank)}`}
-                className="hover:text-[var(--accent-primary)] transition"
-              >
-                {rank}
-              </Link>
-            </span>
-          ))}
-          <span className="opacity-45">›</span>
-          <span className="scientific-name font-semibold text-[var(--ink-primary)]">
-            {animal.scientificName}
-          </span>
-        </nav>
-      </div>
-
-      {/* ── FLAGSHIP EDITORIAL PLATE HERO (matches 03_Species_Profile.png) ──────── */}
-      <section className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.12fr_1fr] items-stretch rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-panel)]">
-        {/* Left: Consistent-Height Specimen Photograph */}
-        <div className="relative h-[16rem] sm:h-[21rem] lg:h-full lg:min-h-[24rem] lg:max-h-[30rem] overflow-hidden bg-[var(--bg-dark-exhibit)]">
-          <SpeciesImage
-            animal={animal}
-            allowLiveFetch
-            className="h-full w-full"
-            fitClassName="h-full w-full object-cover object-center"
-          />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#101814]/80 to-transparent" />
-          <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2 text-[0.7rem] text-[#E6E3D6]/90">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {animal.isExtinct && (
-                <span className="rounded bg-[#CB5A42] px-2 py-0.5 font-bold uppercase tracking-[0.12em] text-white">
-                  Extinct {animal.geologicalEra ? `· ${animal.geologicalEra}` : ""}
-                </span>
-              )}
-              {animal.depthZone && (
-                <span className="rounded bg-[#18211F]/80 px-2 py-0.5 font-semibold backdrop-blur-sm">
-                  {animal.depthZone}
-                </span>
-              )}
-            </div>
-            {(animal.imageCredit || animal.imageLicense) && (
-              <span className="rounded bg-black/55 px-2 py-0.5 backdrop-blur-sm">
-                {[animal.imageCredit, animal.imageLicense].filter(Boolean).join(" · ")}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Right: Identity, Actions & Quick Facts */}
-        <div className="flex flex-col justify-between p-6 lg:p-7">
-          <div>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="font-display text-3xl sm:text-4xl font-extrabold leading-[1.02] tracking-[-0.03em] text-[var(--ink-primary)]">
-                  {displayName}
-                </h1>
-                <p className="mt-1.5 text-lg sm:text-xl scientific-name text-[var(--ink-muted)]">
-                  {animal.scientificName}
-                </p>
-                <div className="mt-3 h-1 w-12 rounded-full bg-[var(--accent-primary)]" />
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    toggleBookmark(animal.id);
-                    toastService.success(isBookmarked ? "Removed bookmark" : "Bookmarked");
-                  }}
-                  className="ghost-button !rounded-lg !min-h-9 !px-3 text-xs"
-                >
-                  <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? "fill-current text-[var(--accent-primary)]" : ""}`} />
-                  {isBookmarked ? "Bookmarked" : "Bookmark"}
-                </button>
-                <Link
-                  to={`/compare?left=${encodeURIComponent(animal.id)}`}
-                  className="ghost-button !rounded-lg !min-h-9 !px-3 text-xs"
-                >
-                  <GitCompare className="h-3.5 w-3.5" /> Compare
-                </Link>
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-7 text-[var(--ink-secondary)]">
-              {animal.shortDescription}
-            </p>
-
-            {/* Quick Facts Ledger */}
-            <dl className="mt-5 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] text-xs">
-              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] py-2.5 gap-2">
-                <dt className="flex items-center gap-1.5 font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                  <MapPin className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> Habitat
-                </dt>
-                <dd className="text-[var(--ink-primary)] font-medium">
-                  {animal.habitat.length > 0 ? animal.habitat.join(", ") : "Unknown"}
-                </dd>
-              </div>
-              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] py-2.5 gap-2">
-                <dt className="flex items-center gap-1.5 font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                  <Shield className="h-3.5 w-3.5 text-[var(--accent-eucalyptus-deep)]" /> Conservation
-                </dt>
-                <dd className="font-semibold text-[var(--ink-primary)]">
-                  {animal.conservationStatus || "Unassessed"}
-                </dd>
-              </div>
-              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] py-2.5 gap-2">
-                <dt className="flex items-center gap-1.5 font-bold uppercase tracking-[0.1em] text-[0.65rem] text-[var(--ink-muted)]">
-                  <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> Ecology
-                </dt>
-                <dd className="text-[var(--ink-secondary)]">
-                  {[animal.diet, animal.activityPattern].filter((x) => x && x !== "Unknown").join(" · ") || "Unknown"}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* Secondary Utility Actions */}
-          <div className="mt-5 flex flex-wrap items-center gap-2 pt-2">
-            <Link
-              to={`/ai?species=${encodeURIComponent(displayName)}`}
-              className="primary-button !rounded-lg !min-h-9 !px-3.5 text-xs"
-            >
-              <Sparkles className="h-3.5 w-3.5" /> Ask AI Naturalist
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                toggleFavorite(animal.id);
-                toastService.success(isFavorite ? "Removed from favorites" : "Added to favorites");
-              }}
-              className="ghost-button !rounded-lg !min-h-9 !px-3 text-xs"
-            >
-              <Heart className={`h-3.5 w-3.5 ${isFavorite ? "fill-current text-[var(--accent-primary)]" : ""}`} />
-              {isFavorite ? "Favorited" : "Favorite"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsFolderModalOpen(true)}
-              className="ghost-button !rounded-lg !min-h-9 !px-3 text-xs"
-            >
-              <FolderPlus className="h-3.5 w-3.5" /> Add to Folder
-            </button>
-            {primaryEcosystem && (
-              <Link
-                to={`/ecosystems/${primaryEcosystem.id}`}
-                className="ghost-button !rounded-lg !min-h-9 !px-3 text-xs"
-              >
-                <Compass className="h-3.5 w-3.5" /> {primaryEcosystem.title}
-              </Link>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* ── EDITORIAL SECTION TABS ─────────────────────────────────────────────── */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
-        <div role="tablist" aria-label="Species profile sections" className="flex flex-wrap gap-1.5">
-          {(
-            [
-              ["overview", "Overview", BookOpen],
-              ["characteristics", "Characteristics & Scale", Ruler],
-              ["evolution", "Taxonomy & Relatives", GitFork],
-              ["gallery", `Gallery (${gallery.length})`, ImageIcon],
-              ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos", Play],
-              ["model3d", "3D Model", Box],
-            ] as const
-          ).map(([tabKey, tabLabel, TabIcon]) => (
-            <button
-              key={tabKey}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tabKey}
-              onClick={() => setActiveTab(tabKey)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
-                activeTab === tabKey
-                  ? "bg-[var(--accent-primary)] text-white shadow-sm"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <TabIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>{tabLabel}</span>
+    <article>
+      <ProfileHero
+        animal={animal}
+        habitat={habitat.ecosystem}
+        habitatConfirmed={habitat.confirmed}
+        favorite={favorites.includes(animal.id)}
+        bookmarked={bookmarks.includes(animal.id)}
+        onAddToFolder={() => setIsFolderModalOpen(true)}
+      >
+        <div role="tablist" aria-label="Profile sections" className="no-scrollbar flex gap-x-7 overflow-x-auto">
+          {tabs.map(([key, label]) => (
+            <button key={key} type="button" role="tab" id={`tab-${key}`} aria-controls="profile-panel" aria-selected={activeTab === key} onClick={() => setActiveTab(key)} className="ground-tab">
+              {label}
             </button>
           ))}
         </div>
-
         <button
           type="button"
           onClick={() => void handleResetAndReenrich()}
-          disabled={refreshingSection === "all"}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent-primary)] transition cursor-pointer disabled:opacity-50"
-          title="Refresh record from GBIF, Wikipedia, and AI enrichment"
+          disabled={refreshing}
+          title="Fetch this record again from GBIF and Wikipedia"
+          className="inline-flex cursor-pointer items-center gap-2 py-3 text-[0.84rem] text-[#F2F0E6]/65 hover:text-white disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshingSection === "all" ? "animate-spin" : ""}`} />
-          Refresh record
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing" : "Refresh record"}
         </button>
-      </div>
+      </ProfileHero>
 
-      {/* ── TAB CONTENT ────────────────────────────────────────────────────────── */}
-      {activeTab === "overview" && (
-        <div className="relative z-10 grid grid-cols-1 gap-6 lg:grid-cols-[1.55fr_1fr] items-start">
-          {/* Main Editorial Column */}
-          <div className="space-y-6">
-            <article className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-              <h2 className="text-xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)]">
-                Biology & Natural History
-              </h2>
-              <p className="mt-3 text-sm leading-7 text-[var(--ink-secondary)] whitespace-pre-line">
-                {animal.detailedDescription || animal.shortDescription}
-              </p>
-
-              {animal.habitat.length > 0 && (
-                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-4">
-                  <span className="text-[0.68rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)] mr-1">
-                    Habitats:
-                  </span>
-                  {animal.habitat.map((h) => (
-                    <Link
-                      key={h}
-                      to={`/species?habitat=${encodeURIComponent(h)}`}
-                      className="tag-chip"
-                    >
-                      {h}
-                    </Link>
+      <div id="profile-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`} key={activeTab} className="reveal-in px-6 pb-20 pt-10 sm:px-10 lg:px-14">
+        {activeTab === "overview" && (
+          <>
+            <div className="grid gap-x-20 gap-y-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+              <div>
+                <p className="max-w-[44rem] whitespace-pre-line font-display text-[1.16rem] leading-[1.78] text-pretty first-letter:float-left first-letter:mr-2 first-letter:pt-1.5 first-letter:text-[4.4rem] first-letter:leading-[0.78] first-letter:text-[var(--accent-primary)]">
+                  {story}
+                </p>
+                <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.84rem] text-[var(--ink-muted)]">
+                  <span>Compiled from{!animal.sourceUrls?.length && " the local species index"}</span>
+                  {(animal.sourceUrls ?? []).slice(0, 4).map((url) => (
+                    <button key={url} type="button" onClick={() => void handleOpenExternal(url)} className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4 hover:text-[var(--accent-primary)]">
+                      {hostOf(url)} <ArrowUpRight className="h-3 w-3" />
+                    </button>
+                  ))}
+                </p>
+              </div>
+              <div className="grid content-start gap-10">
+                {animal.coolFacts.length > 0 && (
+                  <section>
+                    <h2 className="section-heading">Field notes</h2>
+                    <ul className="mt-5 grid gap-5">
+                      {animal.coolFacts.map((fact) => (
+                        <li key={fact} className="scientific-name border-l-2 border-[var(--accent-primary)] pl-5 text-[1.1rem] leading-snug">
+                          {fact}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {continents.length > 0 && (
+                  <section>
+                    <h2 className="section-heading">Recorded in</h2>
+                    <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
+                      {continents.map((continent) => (
+                        <li key={continent}>
+                          <Link to={`/explorer?continent=${encodeURIComponent(continent)}`} className="text-link !text-[1rem]">
+                            {continent} <ArrowRight className="h-4 w-4" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-[0.82rem] text-[var(--ink-muted)]">Continents come from occurrence records, not a mapped range.</p>
+                  </section>
+                )}
+              </div>
+            </div>
+            {similarSpecies.length > 0 && (
+              <section className="mt-20">
+                <h2 className="section-heading mb-8">Close relatives</h2>
+                <div className="specimen-grid">
+                  {similarSpecies.map((relative) => (
+                    <AnimalCard key={relative.id} animal={relative} compact />
                   ))}
                 </div>
-              )}
-            </article>
-
-            {animal.coolFacts && animal.coolFacts.length > 0 && (
-              <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-                <h2 className="text-xl font-extrabold tracking-[-0.02em] text-[var(--ink-primary)]">
-                  Key Adaptations & Field Notes
-                </h2>
-                <ul className="mt-3 space-y-2.5 text-sm leading-6 text-[var(--ink-secondary)]">
-                  {animal.coolFacts.map((fact, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                      <span>{fact}</span>
-                    </li>
-                  ))}
-                </ul>
               </section>
             )}
-          </div>
+          </>
+        )}
 
-          {/* Right Sidebar: Range, Related Species, Sources */}
-          <aside className="space-y-5">
-            {/* Geographic Range Summary */}
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-              <h3 className="text-base font-extrabold text-[var(--ink-primary)]">Geographic Range</h3>
-              {animal.continents.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {animal.continents.map((continent) => (
-                    <Link
-                      key={continent}
-                      to={`/explorer?continent=${encodeURIComponent(continent)}`}
-                      className="tag-chip"
-                    >
-                      {continent}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-[var(--ink-muted)]">
-                  Regional range records have not yet been verified for this taxon.
-                </p>
-              )}
-              <p className="mt-3 text-[0.72rem] text-[var(--ink-muted)]">
-                Continental distribution reflects recorded occurrence metadata from GBIF and curated entries.
-              </p>
-            </div>
-
-            {/* Related Species */}
-            {similarSpecies.length > 0 && (
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-base font-extrabold text-[var(--ink-primary)]">Related Taxa</h3>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("evolution")}
-                    className="text-xs font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
-                  >
-                    See all
-                  </button>
-                </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {similarSpecies.slice(0, 3).map((rel) => (
-                    <Link
-                      key={rel.id}
-                      to={`/species/${rel.id}`}
-                      className="group flex flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition"
-                    >
-                      <div className="aspect-square w-full overflow-hidden">
-                        <SpeciesImage
-                          animal={rel}
-                          className="h-full w-full"
-                          fitClassName="h-full w-full object-cover group-hover:scale-105 transition duration-300"
-                        />
-                      </div>
-                      <div className="p-1.5">
-                        <p className="truncate text-[0.72rem] font-bold text-[var(--ink-primary)]">
-                          {isLatinText(rel.commonName) ? rel.commonName : rel.scientificName}
-                        </p>
-                        <p className="truncate text-[0.65rem] scientific-name text-[var(--ink-muted)]">
-                          {rel.scientificName}
-                        </p>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
+        {activeTab === "measurements" && (
+          <div className="mx-auto grid max-w-[1200px] gap-16">
+            <ScaleStrip animals={[animal]} title={`${name}, to scale`} />
+            {known.length > 0 && (
+              <dl className="flex flex-wrap justify-center gap-x-16 gap-y-8 text-center">
+                {known.map(({ label, text }) => (
+                  <div key={label} className="flex flex-col-reverse">
+                    <dt className="text-[0.92rem] text-[var(--ink-muted)]">{label}</dt>
+                    <dd className="font-display text-[clamp(2.4rem,4vw,3.6rem)] font-medium leading-[1.15] tabular-nums">{text}</dd>
+                  </div>
+                ))}
+              </dl>
             )}
-
-            {/* Sources & Citations */}
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-              <h3 className="flex items-center gap-2 text-base font-extrabold text-[var(--ink-primary)]">
-                <BookOpen className="h-4 w-4 text-[var(--accent-primary)]" /> Sources & Citations
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
-                Taxonomic backbone and verified summaries compiled from GBIF, iNaturalist, PBDB (fossil taxa), and Wikipedia.
-              </p>
-              {animal.sourceUrls && animal.sourceUrls.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {animal.sourceUrls.slice(0, 4).map((url) => {
-                    let host = "Reference";
-                    try {
-                      host = new URL(url).hostname.replace(/^www\./, "");
-                    } catch {
-                      host = "Source";
-                    }
-                    return (
-                      <button
-                        key={url}
-                        type="button"
-                        onClick={() => void handleOpenExternal(url)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer"
-                      >
-                        {host} <ExternalLink className="h-3 w-3" />
-                      </button>
-                    );
-                  })}
-                </div>
+            <dl className="mx-auto grid w-full max-w-[40rem] grid-cols-[7rem_1fr] text-[1rem]">
+              {traits.map(([label, value]) =>
+                value ? (
+                  <div key={label} className="contents">
+                    <dt className="border-b border-[var(--border-hairline)] py-3 text-[var(--ink-muted)]">{label}</dt>
+                    <dd className="border-b border-[var(--border-hairline)] py-3 font-medium">{value}</dd>
+                  </div>
+                ) : null,
               )}
-            </div>
-          </aside>
-        </div>
-      )}
-
-      {activeTab === "characteristics" && (
-        <div className="relative z-10 space-y-6">
-          <FactGrid animal={animal} />
-
-          {/* Ecological & Behavioral Profile */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <Utensils className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Dietary Profile
-              </div>
-              <p className="mt-2 text-base font-extrabold text-[var(--ink-primary)]">
-                {animal.diet || "—"}
+            </dl>
+            {missing.length > 0 && (
+              <p className="mx-auto max-w-[36rem] text-center text-[0.88rem] leading-relaxed text-[var(--ink-muted)]">
+                No {listOut(missing)} is recorded for this species. Biblos leaves gaps open and does not estimate.
               </p>
-            </div>
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Activity Rhythm
-              </div>
-              <p className="mt-2 text-base font-extrabold text-[var(--ink-primary)]">
-                {animal.activityPattern || "—"}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <Trees className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Habitats
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {(animal.habitat.length > 0 ? animal.habitat : ["—"]).map((h) => (
-                  <span key={h} className="tag-chip text-[0.72rem]">
-                    {h}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                <Globe className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                Geographic Range
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {(animal.continents.length > 0 ? animal.continents : ["—"]).map((c) => (
-                  <span key={c} className="tag-chip text-[0.72rem]">
-                    {c}
-                  </span>
-                ))}
-              </div>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {activeTab === "evolution" && (
-        <div className="relative z-10 grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.4fr] items-start">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="inline-flex items-center gap-2 text-xl font-extrabold text-[var(--ink-primary)]">
-                <GitFork className="h-4.5 w-4.5 text-[var(--accent-primary)]" />
-                Classification Lineage
-              </h2>
-              <span className="text-xs font-semibold text-[var(--ink-muted)]">
-                7-rank hierarchy
-              </span>
-            </div>
-            <ClassificationTree animal={animal} />
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="inline-flex items-center gap-2 text-xl font-extrabold text-[var(--ink-primary)]">
-                <Layers className="h-4.5 w-4.5 text-[var(--accent-primary)]" />
-                Taxonomically Related Species
-              </h2>
-              <Link
-                to="/tree"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline"
-              >
-                Open Tree of Life <ArrowRight className="h-3.5 w-3.5" />
+        {activeTab === "lineage" && (
+          <div className="grid gap-x-16 gap-y-14 lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div>
+              <h2 className="section-heading mb-8">From kingdom to species</h2>
+              <LineageVine animal={animal} />
+              <Link to="/tree" className="text-link mt-10">
+                Open the Tree of Life <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {similarSpecies.map((rel) => (
-                <AnimalCard key={rel.id} animal={rel} compact />
+            <div>
+              <h2 className="section-heading mb-8">Close relatives</h2>
+              <div className="specimen-grid">
+                {similarSpecies.map((relative) => (
+                  <AnimalCard key={relative.id} animal={relative} compact />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "gallery" &&
+          (gallery.length > 0 ? (
+            <div className="gap-x-8 sm:columns-2 lg:columns-3">
+              {gallery.map((asset) => (
+                <figure key={asset.url} className="mb-9 break-inside-avoid">
+                  <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
+                  <figcaption className="mt-2 text-[0.78rem] leading-snug text-[var(--ink-muted)]">{asset.attribution || asset.source}</figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center py-10 text-center">
+              <img src={assetUrl("engraving/butterfly_wing")} alt="" className="engraving-ink h-40" />
+              <h2 className="section-heading mt-6">No more photographs yet</h2>
+              <p className="mt-3 max-w-[28rem] text-[0.96rem] text-[var(--ink-secondary)]">Only openly licensed photographs are shown, and none beyond the main one were found.</p>
+            </div>
+          ))}
+
+        {activeTab === "videos" && (
+          <ProfileVideos animal={animal} videos={localVideos} loading={loadingVideos} hasKey={hasYtKey} onOpen={(url) => void handleOpenExternal(url)} />
+        )}
+
+        {activeTab === "scan" && (
+          <div className="mx-auto flex max-w-[36rem] flex-col items-center py-8 text-center">
+            <img src={assetUrl("fossil/vertebra")} alt="" className="h-52" />
+            <h2 className="section-heading mt-6">No scan linked yet</h2>
+            <p className="mt-3 text-[0.96rem] leading-relaxed text-[var(--ink-secondary)]">
+              Biblos cannot show 3D models yet. Museums publish open scans of many species, and you can look for this one there.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {(
+                [
+                  ["MorphoSource", `https://www.morphosource.org/catalog/media?q=${encodeURIComponent(binomialOf(animal))}`],
+                  ["Sketchfab", `https://sketchfab.com/search?q=${encodeURIComponent(binomialOf(animal))}&type=models`],
+                ] as const
+              ).map(([label, url]) => (
+                <button key={label} type="button" onClick={() => void handleOpenExternal(url)} className="ghost-button">
+                  Search {label} <ArrowUpRight className="h-4 w-4" />
+                </button>
               ))}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {activeTab === "gallery" && (
-        <div className="relative z-10 space-y-6">
-          {/* Open-license Reference Gallery */}
-          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--ink-primary)] mb-4">
-              <ImageIcon className="h-4 w-4 text-[var(--accent-primary)]" /> Verified Reference Gallery
-            </h2>
-            {gallery.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {gallery.map((asset) => (
-                  <figure
-                    key={asset.url}
-                    className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]"
-                  >
-                    <div className="aspect-[16/10] w-full overflow-hidden">
-                      <img
-                        src={asset.url}
-                        alt={displayName}
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <figcaption className="p-2.5 text-[0.72rem] text-[var(--ink-muted)] truncate">
-                      {asset.attribution || asset.source || "Open-license natural history archive"}
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-[var(--ink-muted)]">
-                No additional open-license gallery photographs are currently cached for this taxon.
-              </p>
-            )}
-          </section>
-        </div>
-      )}
-
-      {activeTab === "videos" && (
-        <div className="relative z-10 space-y-6">
-          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--ink-primary)]">
-                <Play className="h-4 w-4 text-[var(--accent-primary)]" /> Natural History Videos
-              </h2>
-              <button
-                type="button"
-                onClick={() =>
-                  void handleOpenExternal(
-                    `https://www.youtube.com/results?search_query=${encodeURIComponent(
-                      `${displayName} ${animal.scientificName} wildlife documentary`,
-                    )}`,
-                  )
-                }
-                className="ghost-button !min-h-8 !px-3 text-xs"
-              >
-                Search on YouTube <ExternalLink className="h-3 w-3" />
-              </button>
-            </div>
-
-            {activeVideo ? (
-              <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.65fr)_23rem] items-start">
-                {/* Main Cinema Theater Player */}
-                <div className="space-y-3.5 min-w-0">
-                  <div className="aspect-video w-full overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#0b100d] shadow-[var(--shadow-panel)]">
-                    <iframe
-                      src={`https://www.youtube.com/embed/${activeVideo.youtubeId}`}
-                      title={activeVideo.title}
-                      className="h-full w-full"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  </div>
-
-                  {/* Now Playing Control Strip */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-                          <Play className="h-2.5 w-2.5 fill-current" /> Now Playing
-                        </span>
-                        <span className="text-[0.72rem] font-medium text-[var(--ink-muted)] truncate">
-                          {activeVideo.channelName || "Natural History Documentary"}
-                          {activeVideo.duration ? ` · ${activeVideo.duration}` : ""}
-                        </span>
-                      </div>
-                      <p className="text-sm font-extrabold text-[var(--ink-primary)] line-clamp-2">
-                        {activeVideo.title}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {localVideos.length > 1 && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCurrentVideoIndex((i) => (i - 1 + localVideos.length) % localVideos.length)
-                            }
-                            className="ghost-button !rounded-lg !min-h-8 !px-2.5 text-xs"
-                          >
-                            Prev
-                          </button>
-                          <span className="px-1.5 text-xs font-mono font-semibold text-[var(--ink-muted)] tabular-nums">
-                            {currentVideoIndex + 1}/{localVideos.length}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setCurrentVideoIndex((i) => (i + 1) % localVideos.length)}
-                            className="ghost-button !rounded-lg !min-h-8 !px-2.5 text-xs"
-                          >
-                            Next
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleOpenExternal(`https://www.youtube.com/watch?v=${activeVideo.youtubeId}`)
-                        }
-                        className="primary-button !rounded-lg !min-h-8 !px-3 text-xs"
-                      >
-                        YouTube <ExternalLink className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Playlist Rail with Real Thumbnails */}
-                {localVideos.length > 1 && (
-                  <aside className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 xl:max-h-[34rem] flex flex-col">
-                    <div className="flex items-center justify-between px-1 pb-2.5 mb-2 border-b border-[var(--border-hairline)]">
-                      <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.14em] text-[var(--ink-primary)]">
-                        Documentary Queue
-                      </span>
-                      <span className="font-mono text-[0.7rem] font-semibold text-[var(--ink-muted)]">
-                        {localVideos.length} clips
-                      </span>
-                    </div>
-                    <div className="grid gap-2 overflow-y-auto pr-1">
-                      {localVideos.map((vid, idx) => {
-                        const isPlaying = idx === currentVideoIndex;
-                        return (
-                          <button
-                            key={vid.youtubeId}
-                            type="button"
-                            onClick={() => setCurrentVideoIndex(idx)}
-                            className={`group flex items-center gap-2.5 rounded-xl border p-2 text-left transition cursor-pointer ${
-                              isPlaying
-                                ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] shadow-xs"
-                                : "border-transparent bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
-                            }`}
-                          >
-                            <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-[#0b100d]">
-                              <img
-                                src={`https://i.ytimg.com/vi/${vid.youtubeId}/mqdefault.jpg`}
-                                alt={vid.title}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                              />
-                              <div className="absolute inset-0 flex items-center justify-center bg-black/25">
-                                <span
-                                  className={`flex h-6 w-6 items-center justify-center rounded-full ${
-                                    isPlaying
-                                      ? "bg-[var(--accent-primary)] text-white"
-                                      : "bg-black/60 text-white/90 group-hover:bg-[var(--accent-primary)]"
-                                  } transition`}
-                                >
-                                  <Play className="h-3 w-3 fill-current ml-0.5" />
-                                </span>
-                              </div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className={`text-xs font-bold leading-snug line-clamp-2 ${
-                                  isPlaying ? "text-[var(--ink-primary)]" : "text-[var(--ink-secondary)] group-hover:text-[var(--ink-primary)]"
-                                }`}
-                              >
-                                {vid.title}
-                              </p>
-                              <p className="mt-1 text-[0.68rem] text-[var(--ink-muted)] truncate">
-                                {vid.channelName || vid.type || "Documentary"}
-                              </p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </aside>
-                )}
-              </div>
-            ) : !hasYtKey ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] p-6">
-                <div className="flex items-start gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
-                    <KeyRound className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-                      YouTube Data API key not configured
-                    </h3>
-                    <p className="mt-1 max-w-xl text-xs leading-relaxed text-[var(--ink-secondary)]">
-                      Embedded wildlife documentary search is paused until you add a free YouTube Data API v3 key in Settings. You can also search YouTube directly in your browser anytime.
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  to="/settings"
-                  className="primary-button shrink-0 !rounded-lg !min-h-9 !px-4 text-xs"
-                >
-                  Open Settings <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            ) : loadingVideos ? (
-              <p className="text-sm text-[var(--ink-muted)]">Searching documentary clips for {displayName}...</p>
-            ) : (
-              <p className="text-sm text-[var(--ink-muted)]">
-                No verified documentary clips were returned for <span className="scientific-name">{animal.scientificName}</span>. Try opening a YouTube search in your browser above.
-              </p>
-            )}
-          </section>
-        </div>
-      )}
-
-      {activeTab === "model3d" && (
-        <div className="relative z-10 space-y-6">
-          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
-            {/* Viewer Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-              <div className="flex items-center gap-2.5">
-                <Box className="h-4 w-4 text-[var(--accent-primary)]" />
-                <h2 className="text-base font-extrabold text-[var(--ink-primary)]">
-                  3D Specimen Stage
-                </h2>
-                <span className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                  Preview Shell · Not Wired Yet
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModelAutoRotate((v) => !v)}
-                  className={`ghost-button !rounded-lg !min-h-8 !px-3 text-xs ${
-                    modelAutoRotate ? "!border-[var(--accent-primary)] !text-[var(--accent-primary)]" : ""
-                  }`}
-                >
-                  <RotateCw className="h-3.5 w-3.5" /> Turntable {modelAutoRotate ? "On" : "Off"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModelWireframe((v) => !v)}
-                  className={`ghost-button !rounded-lg !min-h-8 !px-3 text-xs ${
-                    modelWireframe ? "!border-[var(--accent-primary)] !text-[var(--accent-primary)]" : ""
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5" /> {modelWireframe ? "Wireframe" : "Solid"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModelLighting((m) => (m === "studio" ? "museum" : "studio"))}
-                  className="ghost-button !rounded-lg !min-h-8 !px-3 text-xs"
-                >
-                  <Sun className="h-3.5 w-3.5" /> {modelLighting === "studio" ? "Studio Light" : "Museum Spot"}
-                </button>
-              </div>
-            </div>
-
-            {/* Museum Turntable Viewport Placeholder */}
-            <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_0.85fr]">
-              <div
-                className="relative flex min-h-[24rem] flex-col items-center justify-center overflow-hidden p-8 text-center"
-                style={{
-                  background:
-                    modelLighting === "studio"
-                      ? "radial-gradient(circle at 50% 42%, var(--bg-surface-muted) 0%, var(--bg-canvas) 75%)"
-                      : "radial-gradient(circle at 50% 38%, rgba(24, 33, 31, 0.92) 0%, #101814 80%)",
-                }}
-              >
-                {/* Perspective specimen grid */}
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 420 220"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-44 opacity-30"
-                >
-                  <ellipse
-                    cx="210"
-                    cy="152"
-                    rx="165"
-                    ry="40"
-                    fill="none"
-                    stroke="var(--accent-primary)"
-                    strokeWidth="1.2"
-                    strokeDasharray={modelWireframe ? "3 3" : "none"}
-                  />
-                  <ellipse
-                    cx="210"
-                    cy="152"
-                    rx="110"
-                    ry="26"
-                    fill="none"
-                    stroke="var(--ink-muted)"
-                    strokeWidth="0.9"
-                    strokeDasharray="4 4"
-                  />
-                  <line x1="45" y1="152" x2="375" y2="152" stroke="var(--ink-muted)" strokeWidth="0.8" />
-                  <line x1="210" y1="112" x2="210" y2="192" stroke="var(--ink-muted)" strokeWidth="0.8" />
-                </svg>
-
-                {/* Stylized wireframe/solid specimen cube emblem */}
-                <div
-                  className={`relative z-10 flex h-28 w-28 items-center justify-center rounded-2xl border ${
-                    modelWireframe
-                      ? "border-dashed border-[var(--accent-primary)] bg-transparent"
-                      : "border-[var(--border-strong)] bg-[var(--bg-surface)]/85 shadow-lg backdrop-blur-sm"
-                  } transition duration-500 ${modelAutoRotate ? "hover:rotate-12" : ""}`}
-                >
-                  <Box
-                    className={`h-12 w-12 ${
-                      modelLighting === "museum" ? "text-[#E6E3D6]" : "text-[var(--accent-primary)]"
-                    }`}
-                  />
-                </div>
-
-                <h3
-                  className={`relative z-10 mt-5 font-display text-xl font-semibold ${
-                    modelLighting === "museum" ? "text-[#FAF8F2]" : "text-[var(--ink-primary)]"
-                  }`}
-                >
-                  {displayName} — Interactive 3D Specimen
-                </h3>
-                <p
-                  className={`relative z-10 mt-1.5 max-w-md text-xs leading-relaxed ${
-                    modelLighting === "museum" ? "text-[#E6E3D6]/80" : "text-[var(--ink-secondary)]"
-                  }`}
-                >
-                  No verified 3D scan (<code className="font-mono">.glb</code> / <code className="font-mono">.gltf</code>) is linked for{" "}
-                  <span className="scientific-name">{animal.scientificName}</span> yet. This stage is ready to wire up Three.js / Sketchfab / MorphoSource museum scans.
-                </p>
-
-                <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-2 text-[0.7rem]">
-                  <span className="tag-chip">Format: glTF 2.0 / GLB</span>
-                  <span className="tag-chip">Orbit + Zoom Ready</span>
-                  <span className="tag-chip">True-Scale Reference</span>
-                </div>
-              </div>
-
-              {/* Right Specimen Morphometrics & Wiring Specs */}
-              <aside className="border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4">
-                <div>
-                  <p className="text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                    Specimen Scale Calibration
-                  </p>
-                  <dl className="mt-3 divide-y divide-[var(--border-hairline)] text-xs">
-                    <div className="flex items-center justify-between py-2">
-                      <dt className="text-[var(--ink-muted)]">Taxon</dt>
-                      <dd className="scientific-name font-semibold text-[var(--ink-primary)]">
-                        {animal.scientificName}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between py-2">
-                      <dt className="text-[var(--ink-muted)]">Body Length</dt>
-                      <dd className="font-medium text-[var(--ink-primary)]">
-                        {animal.size?.lengthCm ? `${animal.size.lengthCm} cm` : "Unmeasured"}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between py-2">
-                      <dt className="text-[var(--ink-muted)]">Height / Wingspan</dt>
-                      <dd className="font-medium text-[var(--ink-primary)]">
-                        {animal.size?.wingspanCm
-                          ? `${animal.size.wingspanCm} cm wingspan`
-                          : animal.size?.heightCm
-                            ? `${animal.size.heightCm} cm height`
-                            : "Unmeasured"}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between py-2">
-                      <dt className="text-[var(--ink-muted)]">Mass</dt>
-                      <dd className="font-medium text-[var(--ink-primary)]">
-                        {animal.weightKg ? `${animal.weightKg} kg` : "Unmeasured"}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 text-xs leading-relaxed text-[var(--ink-muted)]">
-                  Planned sources: open-access natural history photogrammetry and CT osteology scans from MorphoSource, Smithsonian 3D Digitization, and Sketchfab CC-BY collections.
-                </div>
-              </aside>
-            </div>
-          </section>
-        </div>
-      )}
-
-      <AddToFolderModal
-        animal={animal}
-        isOpen={isFolderModalOpen}
-        onClose={() => setIsFolderModalOpen(false)}
-      />
-    </div>
+      <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
+    </article>
   );
 }

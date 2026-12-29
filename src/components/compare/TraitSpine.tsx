@@ -1,25 +1,6 @@
 import type { Animal } from "../../types/animal";
 import { displayNameOf } from "../../utils/lineage";
-
-type NumericTrait = {
-  label: string;
-  value: (animal: Animal) => number | null | undefined;
-  format: (value: number) => string;
-  more: string;
-};
-
-const round = (value: number) => (value >= 100 ? Math.round(value) : Number(value.toPrecision(2)));
-const formatLength = (cm: number) => (cm >= 100 ? `${Number((cm / 100).toFixed(2))} m` : cm >= 1 ? `${round(cm)} cm` : `${round(cm * 10)} mm`);
-const formatMass = (kg: number) => (kg >= 1000 ? `${Number((kg / 1000).toFixed(1))} t` : kg >= 1 ? `${round(kg)} kg` : `${round(kg * 1000)} g`);
-
-const NUMERIC: NumericTrait[] = [
-  { label: "Weight", value: (a) => a.weightKg, format: formatMass, more: "heavier" },
-  { label: "Length", value: (a) => a.size.lengthCm, format: formatLength, more: "longer" },
-  { label: "Height", value: (a) => a.size.heightCm, format: formatLength, more: "taller" },
-  { label: "Wingspan", value: (a) => a.size.wingspanCm, format: formatLength, more: "wider" },
-  { label: "Lifespan", value: (a) => a.averageLifespanYears, format: (years) => `${round(years)} years`, more: "longer lived" },
-  { label: "Top speed", value: (a) => a.topSpeedKmh, format: (speed) => `${Math.round(speed)} km/h`, more: "faster" },
-];
+import { knownNumber, listOut, MEASURES, type Measure } from "../../utils/measures";
 
 const NAMED: { label: string; value: (animal: Animal) => string[] }[] = [
   { label: "Diet", value: (a) => [a.diet] },
@@ -29,13 +10,12 @@ const NAMED: { label: string; value: (animal: Animal) => string[] }[] = [
   { label: "Status", value: (a) => [a.conservationStatus] },
 ];
 
-const known = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null);
 
 function ratioNote(mine: number | null, other: number | null, more: string): string | null {
   if (!mine || !other || mine <= other) return null;
   const ratio = mine / other;
   if (ratio < 1.05) return `slightly ${more}`;
-  return ratio < 2 ? `${Math.round((ratio - 1) * 100)}% ${more}` : `${round(ratio).toLocaleString()} times ${more}`;
+  return ratio < 2 ? `${Math.round((ratio - 1) * 100)}% ${more}` : `${Number(ratio.toPrecision(ratio >= 100 ? 3 : 2)).toLocaleString()} times ${more}`;
 }
 
 function Vertebra({ label }: { label: string }) {
@@ -68,7 +48,7 @@ function Rib({ share, side }: { share: number; side: "left" | "right" }) {
   );
 }
 
-function NumericSide({ trait, mine, other, side }: { trait: NumericTrait; mine: number | null; other: number | null; side: "left" | "right" }) {
+function NumericSide({ trait, mine, other, side }: { trait: Measure; mine: number | null; other: number | null; side: "left" | "right" }) {
   const edge = side === "left" ? "text-right" : "text-left";
   if (!mine) return <p className={`self-center text-[0.9rem] text-[#EDE4D0]/50 ${edge}`}>Not recorded</p>;
   const note = ratioNote(mine, other, trait.more);
@@ -108,7 +88,7 @@ const ROW = "grid grid-cols-[minmax(0,1fr)_11rem_minmax(0,1fr)] gap-x-6";
 
 /** Traits strung along a backbone: numbers reach out as ribs, words sit either side. */
 export function TraitSpine({ left, right }: { left: Animal; right: Animal }) {
-  const numeric = NUMERIC.map((trait) => ({ trait, a: known(trait.value(left)), b: known(trait.value(right)) }));
+  const numeric = MEASURES.map((trait) => ({ trait, a: knownNumber(trait.value(left)), b: knownNumber(trait.value(right)) }));
   const shown = numeric.filter(({ a, b }) => a || b);
   const missing = numeric.filter(({ a, b }) => !a && !b).map(({ trait }) => trait.label.toLowerCase());
 
@@ -130,7 +110,7 @@ export function TraitSpine({ left, right }: { left: Animal; right: Animal }) {
       ))}
       <p className="mx-auto mt-8 max-w-[38rem] text-center text-[0.84rem] leading-relaxed text-[#EDE4D0]/60">
         Traits they share are dimmed, so the differences stand out.
-        {missing.length > 0 && ` Neither record gives ${missing.join(", ").replace(/, ([^,]*)$/, " or $1")}, and Biblos does not estimate.`}
+        {missing.length > 0 && ` Neither record gives ${listOut(missing)}, and Biblos does not estimate.`}
       </p>
     </div>
   );

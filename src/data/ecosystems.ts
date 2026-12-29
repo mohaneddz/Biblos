@@ -1,5 +1,5 @@
 import { animalMap, animals } from "./animals";
-import type { Continent } from "../types/animal";
+import type { Animal, Continent } from "../types/animal";
 
 export type BiomeIcon =
   | "savanna"
@@ -394,7 +394,7 @@ const HABITAT_EVIDENCE: Record<string, RegExp> = {
   "temperate-forest": /deciduous|broadleaf|temperate (?:forest|woodland)|\boak\b|\bbeech\b/i,
   taiga: /taiga|boreal|conifer|spruce/i,
   alpine: /alpine|himalaya|\bandes\b|mountain|highland/i,
-  desert: /\bdeserts?\b|sahara|\barid\b/i,
+  desert: /\bdeserts?\b|\bsahara\b|\barid\b/i,
   "mediterranean-scrub": /mediterranean|chaparral|maquis|fynbos/i,
   "freshwater-wetland": /wetland|marsh|swamp|\bbogs?\b|\bponds?\b/i,
   "river-floodplain": /\brivers?\b|floodplain|\bstreams?\b/i,
@@ -411,4 +411,18 @@ const HABITAT_EVIDENCE: Record<string, RegExp> = {
 
 export function describesHabitat(ecosystemId: string, description: string | null | undefined): boolean {
   return Boolean(description && HABITAT_EVIDENCE[ecosystemId]?.test(description));
+}
+
+/**
+ * The habitat a profile is set in. `confirmed` is false when only an inferred tag
+ * supports it: fine for scenery, not for telling the reader where the species lives.
+ */
+export function habitatOf(animal: Animal): { ecosystem: Ecosystem; confirmed: boolean } {
+  const featured = ecosystems.find((ecosystem) => ecosystem.featuredSpeciesIds.includes(animal.id));
+  if (featured) return { ecosystem: featured, confirmed: true };
+
+  const text = `${animal.shortDescription} ${animal.detailedDescription}`;
+  const guess = findMatchingEcosystem(animal);
+  if (describesHabitat(guess.id, text)) return { ecosystem: guess, confirmed: true };
+  return { ecosystem: guess, confirmed: false };
 }

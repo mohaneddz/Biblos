@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Animal } from "../../types/animal";
 import { displayNameOf, lineageShapeOf } from "../../utils/lineage";
+import { formatLength } from "../../utils/measures";
 import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
 
@@ -18,8 +19,8 @@ function Human({ height }: { height: number }) {
   );
 }
 
-/** Both animals and a person drawn to one scale. Nothing is drawn for an unrecorded length. */
-export function ScaleStrip({ left, right }: { left: Animal; right: Animal }) {
+/** Animals and a person drawn to one scale. Nothing is drawn for an unrecorded length. */
+export function ScaleStrip({ animals, title }: { animals: Animal[]; title: string }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
 
@@ -31,7 +32,7 @@ export function ScaleStrip({ left, right }: { left: Animal; right: Animal }) {
     return () => observer.disconnect();
   }, []);
 
-  const subjects = [left, right].map((animal) => {
+  const subjects = animals.map((animal) => {
     const length = animal.size.lengthCm && animal.size.lengthCm > 0 ? animal.size.lengthCm : null;
     return { animal, length, height: length ? animal.size.heightCm || length * FRAME_RATIO : null };
   });
@@ -54,15 +55,15 @@ export function ScaleStrip({ left, right }: { left: Animal; right: Animal }) {
     ) : null;
 
   const caption = ({ animal, length }: (typeof subjects)[number]) =>
-    length ? `${displayNameOf(animal)} is ${length >= 100 ? `${length / 100} m` : `${length} cm`} long.` : `The length of ${displayNameOf(animal)} is not recorded.`;
+    length ? `${displayNameOf(animal)} is ${formatLength(length)} long.` : `The length of ${displayNameOf(animal)} is not recorded.`;
 
   return (
     <section>
-      <h2 className="section-heading text-center">Side by side, to scale</h2>
+      <h2 className="section-heading text-center">{title}</h2>
       <div ref={stageRef} className="mt-8 flex items-end justify-center gap-14 border-b-2 border-[var(--ink-secondary)]" style={{ minHeight: STAGE_HEIGHT * 0.5 }}>
         {figure(subjects[0])}
         <Human height={HUMAN_CM * pxPerCm} />
-        {figure(subjects[1])}
+        {subjects.slice(1).map(figure)}
       </div>
       <p className="mx-auto mt-4 max-w-[46rem] text-center text-[0.88rem] leading-relaxed text-[var(--ink-secondary)]">
         {subjects.map(caption).join(" ")} The person stands {HUMAN_CM} cm.

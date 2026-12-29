@@ -152,7 +152,7 @@ export default function Compare() {
       <SoilEdge color={DIG_SITE} seed={12} toward="above" />
 
       <div className="mx-auto grid max-w-[1200px] gap-20 px-6 pb-20 pt-12 sm:px-10">
-        <ScaleStrip left={left} right={right} />
+        <ScaleStrip animals={same ? [left] : [left, right]} title="Side by side, to scale" />
         {getSettings().aiEnabled && !same && <NaturalistNotes key={`${left.id}-${right.id}`} left={left} right={right} />}
         <p className="flex flex-wrap justify-center gap-x-8 gap-y-2">
           {[left, right].map((animal, side) => (
