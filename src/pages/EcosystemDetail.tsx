@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ComposableMap, Geographies, Geography, Sphere, ZoomableGroup } from "react-simple-maps";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Minus, Plus, RotateCcw } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
+import { continentOfGeography } from "../components/InteractiveEarthGlobe";
 import { HabitatPorthole } from "../components/living/HabitatPorthole";
 import { HabitatStage } from "../components/living/HabitatStage";
 import { SoilEdge } from "../components/living/SoilEdge";
@@ -15,27 +16,12 @@ import type { Animal } from "../types/animal";
 const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 const RESIDENT_LIMIT = 12;
 
-/** ISO numeric country codes for the major countries of each continent. */
-const CONTINENT_COUNTRIES: Record<string, Set<number>> = {
-  Africa: new Set([12, 24, 72, 86, 108, 120, 132, 140, 144, 148, 174, 175, 178, 180, 204, 226, 231, 232, 260, 262, 266, 270, 288, 324, 384, 404, 426, 430, 434, 450, 454, 466, 478, 504, 508, 516, 562, 566, 624, 638, 646, 678, 686, 694, 706, 710, 716, 728, 729, 732, 788, 800, 818, 834, 854, 894]),
-  Asia: new Set([4, 31, 48, 50, 64, 96, 104, 116, 142, 156, 158, 268, 356, 360, 364, 368, 376, 392, 398, 400, 408, 410, 414, 417, 418, 422, 458, 462, 496, 512, 524, 586, 608, 626, 634, 643, 682, 703, 704, 760, 762, 764, 784, 792, 795, 860, 887]),
-  Europe: new Set([8, 20, 40, 56, 70, 100, 112, 191, 203, 208, 233, 246, 250, 276, 300, 348, 352, 372, 380, 428, 438, 440, 442, 470, 492, 498, 499, 528, 578, 616, 620, 630, 642, 643, 688, 703, 705, 724, 752, 756, 804, 826]),
-  "North America": new Set([28, 44, 52, 84, 124, 188, 192, 214, 222, 304, 320, 332, 340, 388, 484, 558, 591, 659, 662, 670, 780, 840]),
-  "South America": new Set([32, 68, 76, 152, 170, 218, 238, 328, 600, 604, 740, 858, 862]),
-  Australia: new Set([36, 90, 242, 540, 548, 554, 598]),
-  Antarctica: new Set([10]),
-  Oceans: new Set([]),
-};
-
-function getContinentRelevance(numericId: number, continents: string[]): number {
-  let maxScore = 0;
-  for (const continent of continents) {
-    const set = CONTINENT_COUNTRIES[continent];
-    if (set && set.has(numericId)) {
-      maxScore = 1;
-    }
-  }
-  return maxScore;
+function getContinentRelevance(
+  geo: { id?: string | number; properties?: { name?: string } },
+  continents: string[],
+): number {
+  const continent = continentOfGeography(geo);
+  return continent && continents.includes(continent) ? 1 : 0;
 }
 
 const DEFAULT_CENTER: [number, number] = [0, 12];
@@ -72,7 +58,7 @@ function RangeMap({ ecosystem }: { ecosystem: Ecosystem }) {
           <Geographies geography={GEO_URL}>
             {({ geographies }: { geographies: any[] }) =>
               geographies.map((geo: any) => {
-                const present = getContinentRelevance(Number(geo.id), ecosystem.continents) > 0;
+                const present = getContinentRelevance(geo, ecosystem.continents) > 0;
                 const track = (event: React.MouseEvent) =>
                   setHovered({ name: geo.properties.name, x: event.clientX, y: event.clientY });
                 return (

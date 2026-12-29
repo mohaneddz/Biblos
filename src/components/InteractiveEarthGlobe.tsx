@@ -7,14 +7,32 @@ import type { Continent } from "../types/animal";
 const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 
 export const CONTINENT_COUNTRY_IDS: Record<string, Set<number>> = {
-  Africa: new Set([12, 24, 72, 108, 120, 132, 140, 144, 148, 174, 175, 178, 180, 204, 226, 231, 232, 260, 262, 266, 270, 288, 324, 384, 404, 426, 430, 434, 450, 454, 466, 478, 504, 508, 516, 562, 566, 624, 638, 646, 678, 686, 694, 706, 710, 716, 729, 732, 788, 800, 818, 834, 894]),
-  Asia: new Set([4, 31, 48, 50, 64, 96, 104, 116, 142, 156, 158, 268, 356, 360, 364, 368, 376, 392, 398, 400, 408, 410, 414, 417, 418, 422, 458, 462, 496, 524, 512, 586, 608, 634, 643, 682, 703, 704, 784, 760, 762, 764, 792, 860]),
-  Europe: new Set([8, 20, 40, 56, 70, 100, 112, 191, 203, 208, 233, 246, 250, 276, 300, 348, 352, 372, 380, 428, 438, 440, 442, 470, 492, 498, 499, 528, 578, 616, 620, 642, 688, 703, 705, 724, 752, 756, 804, 826]),
-  "North America": new Set([28, 44, 52, 84, 124, 188, 192, 214, 222, 320, 332, 340, 388, 484, 558, 591, 659, 662, 670, 780]),
-  "South America": new Set([32, 68, 76, 152, 170, 218, 328, 600, 604, 740, 858, 862]),
-  Australia: new Set([36, 540, 548, 598]),
+  Africa: new Set([12, 24, 72, 108, 120, 132, 140, 148, 174, 175, 178, 180, 204, 226, 231, 232, 260, 262, 266, 270, 288, 324, 384, 404, 426, 430, 434, 450, 454, 466, 478, 504, 508, 516, 562, 566, 624, 638, 646, 678, 686, 694, 706, 710, 716, 728, 729, 732, 748, 768, 788, 800, 818, 834, 854, 894]),
+  Asia: new Set([4, 31, 48, 50, 51, 64, 96, 104, 116, 142, 144, 156, 158, 196, 268, 275, 356, 360, 364, 368, 376, 392, 398, 400, 408, 410, 414, 417, 418, 422, 458, 462, 496, 512, 524, 586, 608, 626, 634, 643, 682, 704, 760, 762, 764, 784, 792, 795, 860, 887]),
+  Europe: new Set([8, 20, 40, 56, 70, 100, 112, 191, 203, 208, 233, 246, 250, 276, 300, 348, 352, 372, 380, 428, 438, 440, 442, 470, 492, 498, 499, 528, 578, 616, 620, 642, 688, 703, 705, 724, 752, 756, 804, 807, 826]),
+  "North America": new Set([28, 44, 52, 84, 124, 188, 192, 214, 222, 304, 320, 332, 340, 388, 484, 558, 591, 630, 659, 662, 670, 780, 840]),
+  "South America": new Set([32, 68, 76, 152, 170, 218, 238, 328, 600, 604, 740, 858, 862]),
+  Australia: new Set([36, 90, 242, 540, 548, 554, 598]),
   Antarctica: new Set([10]),
 };
+
+/** Fallback for world-atlas territories that ship without a numeric ISO id. */
+const TERRITORY_NAME_CONTINENT: Record<string, Continent> = {
+  Somaliland: "Africa",
+  Kosovo: "Europe",
+  "N. Cyprus": "Asia",
+};
+
+export function continentOfGeography(geo: { id?: string | number; properties?: { name?: string } }): Continent | null {
+  const numId = Number(geo.id);
+  if (Number.isFinite(numId)) {
+    for (const [continent, set] of Object.entries(CONTINENT_COUNTRY_IDS)) {
+      if (set.has(numId)) return continent as Continent;
+    }
+  }
+  const name = geo.properties?.name;
+  return name ? (TERRITORY_NAME_CONTINENT[name] ?? null) : null;
+}
 
 /** Camera target [rotateLon, rotateLat] for smoothly rotating the 3D globe to each continent */
 const CONTINENT_ROTATIONS: Record<string, [number, number]> = {
@@ -102,8 +120,6 @@ export function InteractiveEarthGlobe({
     return () => window.cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedContinent, viewProjection]);
-
-  const activeCountrySet = CONTINENT_COUNTRY_IDS[selectedContinent] ?? null;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (viewProjection !== "globe" || e.button !== 0) return;
@@ -215,9 +231,9 @@ export function InteractiveEarthGlobe({
             }>;
           }) =>
             geographies.map((geo) => {
-              const numId = Number(geo.id);
+              const geoContinent = continentOfGeography(geo);
               const isHighlighted =
-                selectedContinent !== "Oceans" && Boolean(activeCountrySet?.has(numId));
+                selectedContinent !== "Oceans" && geoContinent === selectedContinent;
               return (
                 <Geography
                   key={geo.rsmKey}
@@ -226,12 +242,7 @@ export function InteractiveEarthGlobe({
                   onMouseLeave={() => setHoveredCountry(null)}
                   onClick={() => {
                     if (dragRef.current?.moved) return;
-                    for (const [cont, set] of Object.entries(CONTINENT_COUNTRY_IDS)) {
-                      if (set.has(numId)) {
-                        onSelectContinent(cont as Continent);
-                        break;
-                      }
-                    }
+                    if (geoContinent) onSelectContinent(geoContinent);
                   }}
                   style={{
                     default: {
