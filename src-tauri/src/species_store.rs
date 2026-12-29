@@ -3256,15 +3256,39 @@ fn save_profile(connection: &Connection, gbif_taxon_key: i64, animal: &Value) ->
     Ok(())
 }
 
+/// Earlier catalogues invented a GBIF key for unmatched species by adding this to the iNaturalist
+/// id. Saved favourites and notes still carry those ids.
+const LEGACY_INAT_KEY_OFFSET: i64 = 9_000_000;
+
 fn get_index_record(connection: &Connection, gbif_taxon_key: i64) -> Result<Option<IndexRecord>> {
+    if let Some(record) = find_index_record(connection, "gbif_taxon_key", gbif_taxon_key)? {
+        return Ok(Some(record));
+    }
+    if gbif_taxon_key <= LEGACY_INAT_KEY_OFFSET {
+        return Ok(None);
+    }
+    find_index_record(
+        connection,
+        "inat_taxon_id",
+        gbif_taxon_key - LEGACY_INAT_KEY_OFFSET,
+    )
+}
+
+fn find_index_record(
+    connection: &Connection,
+    key_column: &str,
+    key: i64,
+) -> Result<Option<IndexRecord>> {
     connection
         .query_row(
-            "
+            &format!(
+                "
             SELECT gbif_taxon_key, scientific_name, canonical_name, common_name, aliases, inat_taxon_id, popularity_score, rank, kingdom, phylum, class_name, order_name, family, genus, habitat, diet, activity_pattern, conservation_status, continents, source, updated_at
             FROM species_index
-            WHERE gbif_taxon_key = ?1
-            ",
-            params![gbif_taxon_key],
+            WHERE {key_column} = ?1
+            "
+            ),
+            params![key],
             row_to_record,
         )
         .optional()
@@ -4061,6 +4085,30 @@ mod tests {
         let (mammal_hits, mammal_total) = local_fts_search(&conn, "", 10, 0, Some(&filter)).unwrap();
         assert_eq!(mammal_total, 2);
         assert!(mammal_hits.iter().all(|h| h.class_name.as_deref() == Some("Mammalia")));
+
+        drop(conn);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn legacy_synthetic_ids_resolve_to_the_same_species() {
+        let path = std::env::temp_dir().join(format!("biblos_legacy_id_{}.sqlite3", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let conn = open_connection(&path).unwrap();
+        conn.execute(
+            "INSERT INTO species_index (id, gbif_taxon_key, scientific_name, canonical_name, rank, inat_taxon_id, source, updated_at)
+             VALUES ('gbif-5220111', 5220111, 'Diceros bicornis (Linnaeus, 1758)', 'Diceros bicornis', 'SPECIES', 43350, 'test', 'now')",
+            [],
+        )
+        .unwrap();
+
+        for key in [5220111, 9043350] {
+            let record = get_index_record(&conn, key).unwrap().unwrap();
+            assert_eq!(record.canonical_name, "Diceros bicornis");
+            assert_eq!(record.gbif_taxon_key, 5220111);
+        }
+        assert!(get_index_record(&conn, 43350).unwrap().is_none());
+        assert!(get_index_record(&conn, 9000001).unwrap().is_none());
 
         drop(conn);
         let _ = fs::remove_file(&path);
