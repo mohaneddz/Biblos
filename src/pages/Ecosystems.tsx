@@ -1,212 +1,149 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, Compass, Globe, Search, Thermometer, X } from "lucide-react";
-import { EcosystemCard } from "../components/EcosystemCard";
-import { PageHeader } from "../components/PageHeader";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowRight, Search, X } from "lucide-react";
+import { HabitatStage } from "../components/living/HabitatStage";
+import { HabitatTransect } from "../components/living/HabitatTransect";
+import { LineageFrame } from "../components/living/LineageFrame";
 import { SpeciesImage } from "../components/SpeciesImage";
-import { ecosystems, getFeaturedEcosystemSpecies } from "../data/ecosystems";
-import { getHabitatAssetUrl } from "../services/assetPackLoader";
+import { sceneFor } from "../data/biomeScenes";
+import { ecosystems, getEcosystemById, getFeaturedEcosystemSpecies } from "../data/ecosystems";
+import { lineageShapeOf } from "../utils/lineage";
 
-type BiomeCategory = "All" | "Terrestrial" | "Aquatic" | "Coastal" | "Polar" | "Arid";
+const ZONES = {
+  "On land": new Set(["african-savanna", "tropical-rainforest", "temperate-forest", "taiga", "alpine", "mediterranean-scrub", "desert", "tundra"]),
+  "Fresh water": new Set(["freshwater-wetland", "river-floodplain", "estuary"]),
+  Coast: new Set(["mangrove", "estuary", "seagrass", "coral-reef", "kelp-forest"]),
+  "Open sea": new Set(["open-ocean", "deep-ocean", "polar-sea-ice"]),
+  Frozen: new Set(["tundra", "polar-sea-ice", "alpine", "taiga"]),
+} as const;
 
-const CATEGORY_MAP: Record<Exclude<BiomeCategory, "All">, Set<string>> = {
-  Terrestrial: new Set(["african-savanna", "tropical-rainforest", "temperate-forest", "taiga", "alpine", "mediterranean-scrub"]),
-  Aquatic: new Set(["freshwater-wetland", "river-floodplain", "coral-reef", "kelp-forest", "open-ocean", "deep-ocean"]),
-  Coastal: new Set(["mangrove", "estuary", "seagrass", "coral-reef", "kelp-forest"]),
-  Polar: new Set(["tundra", "polar-sea-ice", "alpine", "taiga"]),
-  Arid: new Set(["desert", "african-savanna", "mediterranean-scrub"]),
-};
+type Zone = keyof typeof ZONES;
+const ZONE_NAMES = Object.keys(ZONES) as Zone[];
+const DEFAULT_HABITAT = "tropical-rainforest";
 
 export default function Ecosystems() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<BiomeCategory>("All");
-  const [spotlightId, setSpotlightId] = useState<string>("tropical-rainforest");
+  const [zone, setZone] = useState<Zone | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return ecosystems.filter((eco) => {
-      if (category !== "All" && !CATEGORY_MAP[category].has(eco.id)) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        eco.title.toLowerCase().includes(q) ||
-        eco.subtitle.toLowerCase().includes(q) ||
-        eco.region.toLowerCase().includes(q) ||
-        eco.climate.toLowerCase().includes(q) ||
-        eco.habitatFilters.some((h) => h.toLowerCase().includes(q))
-      );
-    });
-  }, [query, category]);
+  const selected = getEcosystemById(searchParams.get("view") ?? DEFAULT_HABITAT) ?? ecosystems[0];
+  const scene = sceneFor(selected.id);
+  const residents = useMemo(() => getFeaturedEcosystemSpecies(selected).slice(0, 4), [selected]);
 
-  const spotlight = useMemo(
-    () => ecosystems.find((e) => e.id === spotlightId) ?? ecosystems[0],
-    [spotlightId],
-  );
-  const spotlightImg = getHabitatAssetUrl(spotlight.id);
-  const spotlightSpecies = useMemo(() => getFeaturedEcosystemSpecies(spotlight), [spotlight]);
+  const select = (id: string) => setSearchParams({ view: id }, { replace: true });
+
+  const matches = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return new Set(
+      ecosystems
+        .filter((eco) => !zone || ZONES[zone].has(eco.id))
+        .filter(
+          (eco) =>
+            !term ||
+            [eco.title, eco.subtitle, eco.region, eco.climate, ...eco.habitatFilters].some((text) =>
+              text.toLowerCase().includes(term),
+            ),
+        )
+        .map((eco) => eco.id),
+    );
+  }, [query, zone]);
+
+  useEffect(() => {
+    if (matches.size > 0 && !matches.has(selected.id)) {
+      select([...matches][0]);
+    }
+    // Only a change of filter should move the selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matches]);
 
   return (
-    <div className="page-frame">
-      <PageHeader
-        eyebrow="BIOMES & ECOSYSTEMS"
-        title="Habitats"
-        description={`Explore ${ecosystems.length} terrestrial, freshwater, coastal, polar, and marine biomes with representative species and climate profiles.`}
-        storageKey="ecosystems"
-      />
+    <div className="flex min-h-full flex-col">
+      <HabitatStage ecosystemId={selected.id} title={selected.title} className="min-h-[34rem] flex-1">
+        <div key={selected.id} className="reveal-in flex h-full max-w-[31rem] flex-col justify-center px-6 pt-8 pb-44 sm:px-10 lg:pl-14 lg:pr-0">
+          <h1 className="font-display text-[clamp(2.6rem,4.7vw,4.6rem)] font-medium leading-[0.98] tracking-[-0.025em] text-balance">
+            {selected.title}
+          </h1>
+          <p className="scientific-name mt-4 max-w-[25rem] text-[1.08rem] leading-relaxed text-[var(--ink-secondary)]">
+            {selected.subtitle}
+          </p>
 
-      {/* ── EDITORIAL HABITAT SPOTLIGHT (matches 06_Habitats.png) ──────────────── */}
-      <section className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-panel)]">
-        {/* Panoramic Banner */}
-        <div className="relative h-56 sm:h-64 w-full overflow-hidden bg-[#101814]">
-          <img
-            src={spotlightImg}
-            alt={`${spotlight.title} (illustrative biome artwork)`}
-            className="h-full w-full object-cover"
-          />
-          <span className="absolute top-3 right-4 z-10 rounded bg-black/55 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#E6E3D6]/85 backdrop-blur-sm">
-            Illustrative biome artwork
-          </span>
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0D1410]/90 via-[#0D1410]/35 to-transparent" />
-          <div className="absolute bottom-5 left-6 right-6 text-[#F2F0E6]">
-            <span className="text-[0.68rem] font-bold uppercase tracking-[0.2em] text-[#A5B8A2]">
-              Habitats · {spotlight.atlasLabel}
-            </span>
-            <h2 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-[-0.03em]">
-              {spotlight.title}
-            </h2>
-            <p className="mt-1.5 max-w-2xl text-sm text-[#E6E3D6]/90">{spotlight.subtitle}</p>
-          </div>
-        </div>
+          <dl className="mt-5 grid max-w-[24rem] grid-cols-[5.5rem_1fr] gap-x-3 gap-y-1.5 text-[0.84rem] leading-snug">
+            <dt className="text-[var(--ink-muted)]">Found in</dt>
+            <dd className="font-medium">{selected.region}</dd>
+            <dt className="text-[var(--ink-muted)]">Climate</dt>
+            <dd className="font-medium">{selected.climate}</dd>
+          </dl>
 
-        {/* 3-Column Habitat Dossier */}
-        <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-[1.25fr_1fr_1fr]">
-          <div>
-            <h3 className="text-base font-extrabold text-[var(--ink-primary)]">Ecological Structure</h3>
-            <p className="mt-2 text-sm leading-7 text-[var(--ink-secondary)]">
-              {spotlight.description}
-            </p>
-            <ul className="mt-3 space-y-1.5 text-xs text-[var(--ink-secondary)]">
-              {spotlight.fieldNotes.map((note) => (
-                <li key={note} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
-                  <span>{note}</span>
+          {residents.length > 0 && (
+            <ul className="mt-6 flex gap-4">
+              {residents.map((animal) => (
+                <li key={animal.id} className="w-[5.2rem]">
+                  <Link to={`/species/${animal.id}`} className="group block text-center">
+                    <LineageFrame shape={lineageShapeOf(animal)} className="h-[4.4rem] w-[5.2rem]">
+                      <SpeciesImage animal={animal} className="h-full w-full" fitClassName="h-full w-full object-cover" />
+                    </LineageFrame>
+                    <span className="mt-2 block text-[0.74rem] font-medium leading-tight text-[var(--ink-secondary)] group-hover:text-[var(--accent-primary)]">
+                      {animal.commonName}
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>
-          </div>
-
-          <div className="border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] pt-4 lg:pt-0 lg:pl-6">
-            <h3 className="text-base font-extrabold text-[var(--ink-primary)]">Notable Species</h3>
-            <p className="text-xs text-[var(--ink-muted)]">Representative life forms from this habitat.</p>
-            <div className="mt-3 space-y-2">
-              {spotlightSpecies.slice(0, 4).map((sp) => (
-                <Link
-                  key={sp.id}
-                  to={`/species/${sp.id}`}
-                  className="flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2 hover:border-[var(--accent-primary)] transition"
-                >
-                  <div className="h-10 w-12 shrink-0 overflow-hidden rounded-md bg-[var(--bg-surface-muted)]">
-                    <SpeciesImage animal={sp} className="h-full w-full" fitClassName="h-full w-full object-cover" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-[var(--ink-primary)]">{sp.commonName}</p>
-                    <p className="truncate text-[0.7rem] scientific-name text-[var(--ink-muted)]">
-                      {sp.scientificName}
-                    </p>
-                  </div>
-                  <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)] shrink-0" />
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] pt-4 lg:pt-0 lg:pl-6 flex flex-col justify-between">
-            <div>
-              <h3 className="text-base font-extrabold text-[var(--ink-primary)]">Habitat Overview</h3>
-              <dl className="mt-3 space-y-2.5 text-xs">
-                <div className="flex items-start gap-2">
-                  <Globe className="h-3.5 w-3.5 mt-0.5 text-[var(--accent-primary)] shrink-0" />
-                  <div>
-                    <dt className="font-bold text-[var(--ink-muted)]">Distribution</dt>
-                    <dd className="text-[var(--ink-primary)]">{spotlight.region}</dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Thermometer className="h-3.5 w-3.5 mt-0.5 text-[var(--accent-primary)] shrink-0" />
-                  <div>
-                    <dt className="font-bold text-[var(--ink-muted)]">Climate</dt>
-                    <dd className="text-[var(--ink-primary)]">{spotlight.climate}</dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Compass className="h-3.5 w-3.5 mt-0.5 text-[var(--accent-primary)] shrink-0" />
-                  <div>
-                    <dt className="font-bold text-[var(--ink-muted)]">Key Characteristics</dt>
-                    <dd className="text-[var(--ink-secondary)]">{spotlight.highlights.join(" · ")}</dd>
-                  </div>
-                </div>
-              </dl>
-            </div>
-
-            <Link
-              to={`/ecosystems/${spotlight.id}`}
-              className="primary-button !rounded-lg mt-5 w-full text-xs"
-            >
-              Explore habitat dossier <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Filter Bar */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(["All", "Terrestrial", "Aquatic", "Coastal", "Polar", "Arid"] as const).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-                category === cat
-                  ? "bg-[var(--accent-primary)] text-white"
-                  : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full md:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search habitats, regions, climate..."
-            className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-1.5 pl-8 pr-8 text-xs"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
           )}
-        </div>
-      </div>
 
-      {/* All Habitats Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((eco) => (
-          <div key={eco.id} onMouseEnter={() => setSpotlightId(eco.id)}>
-            <EcosystemCard ecosystem={eco} />
+          <Link to={`/ecosystems/${selected.id}`} className="primary-button mt-7 w-fit !px-6 !text-[0.9rem]">
+            {scene.callToAction} <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </HabitatStage>
+
+      <section
+        aria-label="Choose a habitat"
+        className="relative shrink-0 transition-colors duration-1000"
+        style={{ backgroundColor: scene.ground }}
+      >
+        <div className="relative z-10 flex flex-wrap items-center justify-end gap-x-5 gap-y-2 px-6 pt-3 text-[#F2F0E6] sm:px-10 lg:px-14">
+          <div role="group" aria-label="Filter habitats" className="flex flex-wrap gap-x-4 gap-y-1 text-[0.82rem]">
+            {[null, ...ZONE_NAMES].map((name) => (
+              <button
+                key={name ?? "all"}
+                type="button"
+                aria-pressed={zone === name}
+                onClick={() => setZone(name)}
+                className={`cursor-pointer border-b-2 py-1 transition ${
+                  zone === name ? "font-semibold text-white" : "border-transparent text-[#F2F0E6]/65 hover:text-white"
+                }`}
+                style={zone === name ? { borderColor: scene.accent } : undefined}
+              >
+                {name ?? `All ${ecosystems.length}`}
+              </button>
+            ))}
           </div>
-        ))}
-      </div>
+          <label className="flex h-9 w-60 items-center gap-2 rounded-full bg-white/10 px-3.5 focus-within:bg-white/18">
+            <Search className="h-3.5 w-3.5 shrink-0 opacity-70" />
+            <span className="sr-only">Find a habitat</span>
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Region, climate, terrain"
+              className="w-full bg-transparent text-[0.82rem] text-white placeholder:text-[#F2F0E6]/55"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="cursor-pointer">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </label>
+        </div>
+
+        <HabitatTransect selectedId={selected.id} matches={matches} onSelect={select} />
+
+        <p role="status" className="absolute bottom-2.5 left-6 text-[0.72rem] text-[#F2F0E6]/60 sm:left-10 lg:left-14">
+          {matches.size === 0
+            ? "No habitat matches that. Clear the search to see all of them."
+            : "From mountain peak to ocean trench. Schematic, not to scale."}
+        </p>
+      </section>
     </div>
   );
 }
