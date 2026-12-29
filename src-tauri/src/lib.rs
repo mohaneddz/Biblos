@@ -1,4 +1,5 @@
 mod species_store;
+mod tripo;
 
 use reqwest::Client;
 use serde::Deserialize;
@@ -300,24 +301,16 @@ async fn fetch_image_base64(url: String) -> Result<String, String> {
     Ok(format!("data:{};base64,{}", content_type, b64))
 }
 
-/// Writes a cut-out to the Downloads folder without replacing an earlier one.
-#[tauri::command]
-async fn save_cutout_png(
-    app: tauri::AppHandle,
-    file_name: String,
-    base64: String,
-) -> Result<String, String> {
-    use base64::Engine;
+/// A path in Downloads that no file uses yet.
+fn free_download_path(
+    app: &tauri::AppHandle,
+    file_name: &str,
+    extension: &str,
+) -> Result<std::path::PathBuf, String> {
     use tauri::Manager;
 
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(base64)
-        .map_err(|error| error.to_string())?;
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("The cut-out is not a PNG image.".to_string());
-    }
     let stem: String = file_name
-        .trim_end_matches(".png")
+        .trim_end_matches(&format!(".{extension}"))
         .chars()
         .filter(|character| character.is_alphanumeric() || *character == ' ')
         .take(80)
@@ -326,13 +319,54 @@ async fn save_cutout_png(
         .path()
         .download_dir()
         .map_err(|error| error.to_string())?;
-    let target = (1..1000)
+    (1..1000)
         .map(|copy| match copy {
-            1 => folder.join(format!("{}.png", stem.trim())),
-            _ => folder.join(format!("{} {}.png", stem.trim(), copy)),
+            1 => folder.join(format!("{}.{extension}", stem.trim())),
+            _ => folder.join(format!("{} {}.{extension}", stem.trim(), copy)),
         })
         .find(|path| !path.exists())
-        .ok_or_else(|| "Too many copies of this cut-out are in Downloads.".to_string())?;
+        .ok_or_else(|| "Too many copies of this file are in Downloads.".to_string())
+}
+
+/// Writes a cut-out to the Downloads folder without replacing an earlier one.
+#[tauri::command]
+async fn save_cutout_png(
+    app: tauri::AppHandle,
+    file_name: String,
+    base64: String,
+) -> Result<String, String> {
+    use base64::Engine;
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .map_err(|error| error.to_string())?;
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("The cut-out is not a PNG image.".to_string());
+    }
+    let target = free_download_path(&app, &file_name, "png")?;
+    std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    Ok(target.display().to_string())
+}
+
+/// Writes a model to the Downloads folder. The file is the raw body, because models can be large.
+#[tauri::command]
+async fn save_model_glb(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The model did not arrive as a file.".to_string());
+    };
+    if !bytes.starts_with(b"glTF") {
+        return Err("The model is not a GLB file.".to_string());
+    }
+    let file_name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| urlencoding::decode(value).ok())
+        .ok_or_else(|| "The model has no file name.".to_string())?;
+    let target = free_download_path(&app, &file_name, "glb")?;
     std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
     Ok(target.display().to_string())
 }
@@ -357,6 +391,11 @@ pub fn run() {
             has_groq_env_key,
             fetch_image_base64,
             save_cutout_png,
+            save_model_glb,
+            tripo::tripo_balance,
+            tripo::tripo_start,
+            tripo::tripo_task,
+            tripo::tripo_model,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
