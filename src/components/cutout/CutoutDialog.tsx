@@ -6,6 +6,7 @@ import { reportError } from "../../services/errorReporter";
 import {
   creditLine,
   CutoutError,
+  editablePhotos,
   exportCutout,
   makeCutout,
   removeCutout,
@@ -17,7 +18,6 @@ import {
 import { toastService } from "../../services/toastService";
 import type { Animal } from "../../types/animal";
 import type { CutoutIssue } from "../../utils/cutoutMask";
-import { cutoutRight } from "../../utils/imageRights";
 import { displayNameOf } from "../../utils/lineage";
 import { Dialog } from "../Dialog";
 
@@ -46,16 +46,7 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
   const [attempt, setAttempt] = useState(0);
   const exporting = useRef(false);
 
-  const { photos, withheld } = useMemo(() => {
-    const hero = animal.heroImage ?? animal.images[0];
-    const all: CutoutPhoto[] = [
-      ...(hero ? [{ url: hero, credit: animal.imageCredit ?? "", license: animal.imageLicense ?? "" }] : []),
-      ...gallery.map((asset) => ({ url: asset.url, credit: asset.attribution ?? "", license: asset.license ?? "", sourceUrl: asset.sourceUrl })),
-    ];
-    const known = all.filter((photo, i) => all.findIndex(({ url }) => url === photo.url) === i);
-    const usable = known.filter((photo) => cutoutRight(photo.license) === "allowed");
-    return { photos: usable.slice(0, 12), withheld: known.length - usable.length };
-  }, [animal, gallery]);
+  const { photos, withheld } = useMemo(() => editablePhotos(animal, gallery), [animal, gallery]);
 
   const photo = chosen ?? photos[0] ?? null;
   const photoUrl = photo?.url;

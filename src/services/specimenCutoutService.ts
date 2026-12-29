@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Animal } from "../types/animal";
+import type { SpeciesImageAsset } from "../types/media";
 import type { CutoutIssue } from "../utils/cutoutMask";
+import { cutoutRight } from "../utils/imageRights";
 import { withPngText } from "../utils/pngText";
 import type { CutoutReply } from "../workers/cutoutWorker";
 
@@ -117,10 +120,22 @@ function runWorker(photo: ImageBitmap): Promise<CutoutReply> {
   });
 }
 
+/** Photos whose licence allows an edited version, the main one first, and how many were left out. */
+export function editablePhotos(animal: Animal, gallery: SpeciesImageAsset[]): { photos: CutoutPhoto[]; withheld: number } {
+  const hero = animal.heroImage ?? animal.images[0];
+  const all: CutoutPhoto[] = [
+    ...(hero ? [{ url: hero, credit: animal.imageCredit ?? "", license: animal.imageLicense ?? "" }] : []),
+    ...gallery.map((asset) => ({ url: asset.url, credit: asset.attribution ?? "", license: asset.license ?? "", sourceUrl: asset.sourceUrl })),
+  ];
+  const known = all.filter((photo, i) => all.findIndex(({ url }) => url === photo.url) === i);
+  const usable = known.filter((photo) => cutoutRight(photo.license) === "allowed");
+  return { photos: usable.slice(0, 12), withheld: known.length - usable.length };
+}
+
 /** iNaturalist keeps larger copies of the photo beside the medium one that is indexed. */
 const sizesOf = (url: string) => (/inaturalist.*\/medium\.(jpe?g|png)/i.test(url) ? [url.replace("/medium.", "/large."), url] : [url]);
 
-async function loadPhoto(url: string): Promise<ImageBitmap> {
+export async function loadPhoto(url: string): Promise<ImageBitmap> {
   for (const candidate of sizesOf(url)) {
     try {
       const source = inTauri() ? await invoke<string>("fetch_image_base64", { url: candidate }) : candidate;
@@ -134,15 +149,18 @@ async function loadPhoto(url: string): Promise<ImageBitmap> {
   throw new CutoutError("photoUnavailable");
 }
 
-/** Cuts the animal out of its photo on this computer. The photo is not sent anywhere. */
-export async function makeCutout(photo: CutoutPhoto): Promise<MadeCutout> {
-  const reply = await runWorker(await loadPhoto(photo.url));
+/** Cuts the animal out on this computer. The bitmap is used up. */
+export async function cutOutBitmap(bitmap: ImageBitmap): Promise<MadeCutout> {
+  const reply = await runWorker(bitmap);
   if (reply.status === "done") {
     const { png, width, height, issues } = reply;
     return { png, width, height, issues };
   }
   throw new CutoutError(reply.status, reply.status === "failed" ? reply.message : undefined);
 }
+
+/** Cuts the animal out of its photo. The photo is not sent anywhere. */
+export const makeCutout = async (photo: CutoutPhoto) => cutOutBitmap(await loadPhoto(photo.url));
 
 function store<T>(mode: IDBTransactionMode, act: (cutouts: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
