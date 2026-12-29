@@ -680,3 +680,44 @@ export function HeightIcon(props: IconProps) {
     </IconBase>
   );
 }
+
+export function CactusIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M10 20V6a2 2 0 0 1 4 0v14" />
+      <path d="M10 14H8a2 2 0 0 1-2-2V9" />
+      <path d="M14 12h2a2 2 0 0 0 2-2V8" />
+      <path d="M7 20h10" />
+    </IconBase>
+  );
+}
+
+export function MushroomIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M3.5 12a8.5 7.5 0 0 1 17 0Z" />
+      <path d="M10 12c0 3-.8 5-.8 6.5 0 1 .8 1.5 2.8 1.5s2.8-.5 2.8-1.5c0-1.5-.8-3.5-.8-6.5" />
+    </IconBase>
+  );
+}
+
+/** Rough coastlines on a 24 unit square, enough to tell the continents apart at icon size. */
+const CONTINENT_SHAPES = {
+  Africa: "M4 4.5 10 3l4 1.5 3-.5 2 5 3 .5-4 5-.5 4-3.5 4.5-2.5-.5-1.5-5-.5-3.5-5-.5L2 10Z",
+  Asia: "M3 7 7 4l5 1 4-2.5 6 3-2 3 .5 4-3 1 1 4-3-2.5-2 1-1.5 5-3-6-4 1.5L3 12l3-2Z",
+  Europe: "M4 20l1-5 4-.5-.5-3L5 11l3-3 4-.5L11 4l4-2 1 4 5-1v11l-4 1-1.5 4-2-4-2.5 1-1.5-2-3 1.5-1.5 3Z",
+  "North America": "M2 7l4-3 6 .5 3-2 5 1.5-3 3 4 3-4 2-2 4-2.5 1 .5 3 2.5 2-4-1.5-2.5-4.5-3-3-.5-3.5L2 9Z",
+  "South America": "M7 3l5 .5 3 2.5 5 2.5-2.5 4-.5 3.5-4 2-2 5-1.5-1 .5-7-4-4 .5-5Z",
+  Australia: "M3 11l5-3 2-3 3 1.5 3-.5.5-3 2.5 5 3 4-1 4-3 3.5-3-.5-2-2.5-5 1.5-4 .5Z",
+  Antarctica: "M3 13c0-3 3-5 6-5l1-3 2 3c5 0 9 2 9 5s-2 3-2 5-4 2-7 1-7 0-8-2-1-2-1-4Z",
+};
+
+export const isContinentShape = (name: string): name is keyof typeof CONTINENT_SHAPES => name in CONTINENT_SHAPES;
+
+export function ContinentIcon({ continent, ...props }: IconProps & { continent: keyof typeof CONTINENT_SHAPES }) {
+  return (
+    <IconBase {...props}>
+      <path d={CONTINENT_SHAPES[continent]} fill="currentColor" strokeWidth="0.8" />
+    </IconBase>
+  );
+}
