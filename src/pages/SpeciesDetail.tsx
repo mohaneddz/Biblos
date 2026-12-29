@@ -11,6 +11,8 @@ import {
   ExternalLink,
   FolderPlus,
   GitCompare,
+  GitFork,
+  Globe,
   Heart,
   Image as ImageIcon,
   KeyRound,
@@ -19,9 +21,12 @@ import {
   Play,
   RefreshCw,
   RotateCw,
+  Ruler,
   Shield,
   Sparkles,
   Sun,
+  Trees,
+  Utensils,
 } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
 import { ClassificationTree } from "../components/ClassificationTree";
@@ -528,27 +533,28 @@ export default function SpeciesDetail() {
         <div role="tablist" aria-label="Species profile sections" className="flex flex-wrap gap-1.5">
           {(
             [
-              ["overview", "Overview"],
-              ["characteristics", "Characteristics & Scale"],
-              ["evolution", "Taxonomy & Relatives"],
-              ["gallery", `Gallery (${gallery.length})`],
-              ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos"],
-              ["model3d", "3D Model"],
+              ["overview", "Overview", BookOpen],
+              ["characteristics", "Characteristics & Scale", Ruler],
+              ["evolution", "Taxonomy & Relatives", GitFork],
+              ["gallery", `Gallery (${gallery.length})`, ImageIcon],
+              ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos", Play],
+              ["model3d", "3D Model", Box],
             ] as const
-          ).map(([tabKey, tabLabel]) => (
+          ).map(([tabKey, tabLabel, TabIcon]) => (
             <button
               key={tabKey}
               type="button"
               role="tab"
               aria-selected={activeTab === tabKey}
               onClick={() => setActiveTab(tabKey)}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
                 activeTab === tabKey
-                  ? "bg-[var(--accent-primary)] text-white"
+                  ? "bg-[var(--accent-primary)] text-white shadow-sm"
                   : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              {tabLabel}
+              <TabIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{tabLabel}</span>
             </button>
           ))}
         </div>
@@ -719,19 +725,76 @@ export default function SpeciesDetail() {
       {activeTab === "characteristics" && (
         <div className="relative z-10 space-y-6">
           <FactGrid animal={animal} />
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 text-xs text-[var(--ink-muted)]">
-            Measurements marked &ldquo;Unknown&rdquo; are absent from currently verified datasets and are intentionally never estimated.
+
+          {/* Ecological & Behavioral Profile */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                <Utensils className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Dietary Profile
+              </div>
+              <p className="mt-2 text-base font-extrabold text-[var(--ink-primary)]">
+                {animal.diet || "—"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Activity Rhythm
+              </div>
+              <p className="mt-2 text-base font-extrabold text-[var(--ink-primary)]">
+                {animal.activityPattern || "—"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                <Trees className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Habitats
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(animal.habitat.length > 0 ? animal.habitat : ["—"]).map((h) => (
+                  <span key={h} className="tag-chip text-[0.72rem]">
+                    {h}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                <Globe className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Geographic Range
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(animal.continents.length > 0 ? animal.continents : ["—"]).map((c) => (
+                  <span key={c} className="tag-chip text-[0.72rem]">
+                    {c}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}
 
       {activeTab === "evolution" && (
         <div className="relative z-10 grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.4fr] items-start">
-          <ClassificationTree animal={animal} />
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="inline-flex items-center gap-2 text-xl font-extrabold text-[var(--ink-primary)]">
+                <GitFork className="h-4.5 w-4.5 text-[var(--accent-primary)]" />
+                Classification Lineage
+              </h2>
+              <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                7-rank hierarchy
+              </span>
+            </div>
+            <ClassificationTree animal={animal} />
+          </div>
 
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold text-[var(--ink-primary)]">
+              <h2 className="inline-flex items-center gap-2 text-xl font-extrabold text-[var(--ink-primary)]">
+                <Layers className="h-4.5 w-4.5 text-[var(--accent-primary)]" />
                 Taxonomically Related Species
               </h2>
               <Link

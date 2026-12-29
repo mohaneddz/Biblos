@@ -2,15 +2,34 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
+  Bird,
+  Bone,
   Bookmark,
+  Bug,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Droplets,
+  Fish,
   GitCompare,
+  Globe,
+  Layers,
   LayoutGrid,
+  Leaf,
   List,
+  Microscope,
+  PawPrint,
   RotateCcw,
   Search,
+  Shell,
+  ShieldAlert,
+  SlidersHorizontal,
+  Sprout,
+  Sun,
+  Trees,
+  Turtle,
+  Utensils,
+  Waves,
   X,
 } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
@@ -40,25 +59,25 @@ import { isLatinText } from "../services/gbifService";
 const PAGE_SIZE = 36;
 
 const REALM_TABS = [
-  { id: "Animals", label: "Animals" },
-  { id: "Plants", label: "Plants" },
-  { id: "Fungi", label: "Fungi" },
-  { id: "Prehistoric", label: "Prehistoric" },
-  { id: "DeepSea", label: "Deep Sea" },
-  { id: "Microcosmos", label: "Microcosmos" },
-  { id: "All", label: "All Life" },
+  { id: "Animals", label: "Animals", Icon: PawPrint },
+  { id: "Plants", label: "Plants", Icon: Leaf },
+  { id: "Fungi", label: "Fungi", Icon: Sprout },
+  { id: "Prehistoric", label: "Prehistoric", Icon: Bone },
+  { id: "DeepSea", label: "Deep Sea", Icon: Waves },
+  { id: "Microcosmos", label: "Microcosmos", Icon: Microscope },
+  { id: "All", label: "All Life", Icon: Globe },
 ] as const;
 
 const ANIMAL_CLASSES = [
-  "Mammalia",
-  "Aves",
-  "Reptilia",
-  "Amphibia",
-  "Actinopterygii",
-  "Chondrichthyes",
-  "Insecta",
-  "Arachnida",
-  "Cephalopoda",
+  { name: "Mammalia", Icon: PawPrint },
+  { name: "Aves", Icon: Bird },
+  { name: "Reptilia", Icon: Turtle },
+  { name: "Amphibia", Icon: Droplets },
+  { name: "Actinopterygii", Icon: Fish },
+  { name: "Chondrichthyes", Icon: Waves },
+  { name: "Insecta", Icon: Bug },
+  { name: "Arachnida", Icon: Bug },
+  { name: "Cephalopoda", Icon: Shell },
 ] as const;
 
 const IUCN_TIERS = [
@@ -83,7 +102,16 @@ const HABITAT_OPTIONS = [
   "Tundra",
 ] as const;
 
-const DIET_OPTIONS = ["Carnivore", "Herbivore", "Omnivore", "Insectivore", "Filter Feeder"] as const;
+const DIET_OPTIONS = [
+  "Carnivore",
+  "Herbivore",
+  "Omnivore",
+  "Insectivore",
+  "Piscivore",
+  "Filter Feeder",
+  "Photosynthetic",
+  "Saprotrophic",
+] as const;
 
 function displayName(animal: Animal) {
   return isLatinText(animal.commonName)
@@ -340,7 +368,8 @@ export default function Species() {
         {/* ── LEFT PANE: COMPACT FILTER RAIL ──────────────────────────────────── */}
         <aside className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 lg:sticky lg:top-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
-            <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.16em] text-[var(--ink-primary)]">
+            <span className="inline-flex items-center gap-1.5 text-[0.7rem] font-extrabold uppercase tracking-[0.16em] text-[var(--ink-primary)]">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Filters
             </span>
             <button
@@ -354,22 +383,30 @@ export default function Species() {
 
           {/* Realms & Taxonomy */}
           <div className="mt-4">
-            <p className="text-xs font-bold text-[var(--ink-primary)] mb-2">Taxonomy & Realm</p>
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-2">
+              <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              Taxonomy & Realm
+            </p>
             <div className="grid gap-1">
-              {REALM_TABS.map((tab) => {
-                const active = filters.realm === tab.id;
+              {REALM_TABS.map(({ id, label, Icon }) => {
+                const active = filters.realm === id;
                 return (
                   <button
-                    key={tab.id}
+                    key={id}
                     type="button"
-                    onClick={() => switchRealm(tab.id)}
-                    className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition cursor-pointer ${
+                    onClick={() => switchRealm(id)}
+                    className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition cursor-pointer ${
                       active
                         ? "bg-[var(--accent-eucalyptus-soft)] font-bold text-[var(--ink-primary)] border-l-2 border-[var(--accent-primary)]"
                         : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
                     }`}
                   >
-                    <span>{tab.label}</span>
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        active ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"
+                      }`}
+                    />
+                    <span>{label}</span>
                   </button>
                 );
               })}
@@ -377,20 +414,21 @@ export default function Species() {
 
             {filters.realm === "Animals" && (
               <div className="mt-2.5 ml-2 border-l border-[var(--border-hairline)] pl-2.5 grid gap-0.5">
-                {ANIMAL_CLASSES.map((cls) => {
+                {ANIMAL_CLASSES.map(({ name: cls, Icon }) => {
                   const active = filters.className === cls;
                   return (
                     <button
                       key={cls}
                       type="button"
                       onClick={() => updateParam("class", active ? "" : cls)}
-                      className={`rounded px-2 py-1 text-left text-[0.74rem] transition cursor-pointer ${
+                      className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[0.74rem] transition cursor-pointer ${
                         active
                           ? "bg-[var(--accent-primary)] text-white font-semibold"
                           : "text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
                       }`}
                     >
-                      {cls}
+                      <Icon className={`h-3 w-3 shrink-0 ${active ? "text-white" : "opacity-70"}`} />
+                      <span>{cls}</span>
                     </button>
                   );
                 })}
@@ -400,7 +438,8 @@ export default function Species() {
 
           {/* Conservation Status (IUCN) */}
           <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
-            <p className="text-xs font-bold text-[var(--ink-primary)] mb-2">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-2">
+              <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Conservation status (IUCN)
             </p>
             <div className="grid gap-1">
@@ -439,7 +478,8 @@ export default function Species() {
 
           {/* Geographic Region */}
           <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
-            <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+              <Globe className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Geographic range
             </label>
             <select
@@ -458,7 +498,8 @@ export default function Species() {
 
           {/* Habitat */}
           <div className="mt-4">
-            <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+              <Trees className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Habitat
             </label>
             <select
@@ -478,7 +519,10 @@ export default function Species() {
           {/* Diet & Activity */}
           <div className="mt-4 grid grid-cols-1 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">Diet</label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+                <Utensils className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Diet
+              </label>
               <select
                 value={filters.diet}
                 onChange={(e) => updateParam("diet", e.target.value)}
@@ -493,7 +537,8 @@ export default function Species() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
+                <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 Activity pattern
               </label>
               <select
