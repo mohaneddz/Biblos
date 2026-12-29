@@ -124,16 +124,16 @@ export function ExplorePlanetComposition() {
           </div>
         </div>
 
-        {/* RIGHT: MASSIVE CLEAN ALPHA-MASKED EARTH HEMISPHERE (ZERO BLACK RING, ZERO SHADOW BOX!) */}
+        {/* RIGHT: MASSIVE AUTHENTIC NASA BLUE MARBLE EARTH HEMISPHERE (ZERO BLACK RING, ZERO SHADOW BOX!) */}
         <div className="relative flex justify-end overflow-visible lg:pr-0">
           <Link
             to="/explorer"
-            title="Open 3D Planetary Explorer"
-            className="group relative block h-[24rem] w-[24rem] sm:h-[31rem] sm:w-[31rem] lg:h-[37rem] lg:w-[37rem] -mr-20 sm:-mr-24 lg:-mr-28"
+            title="Open 3D Planetary Explorer (NASA Blue Marble)"
+            className="group relative block h-[26rem] w-[26rem] sm:h-[33rem] sm:w-[33rem] lg:h-[40rem] lg:w-[40rem] -mr-20 sm:-mr-24 lg:-mr-28"
           >
             <img
-              src="/asset-pack/planet/earth_globe.webp"
-              alt="Earth orbital observatory globe"
+              src="/asset-pack/planet/earth_globe.webp?v=nasa"
+              alt="NASA Blue Marble orbital view of Earth"
               loading="lazy"
               className="h-full w-full object-contain transition duration-700 group-hover:scale-[1.03]"
             />
@@ -147,7 +147,7 @@ export function ExplorePlanetComposition() {
         alt=""
         aria-hidden="true"
         loading="lazy"
-        className="pointer-events-none select-none hidden md:block absolute right-0 lg:right-[-2%] -bottom-6 z-30 w-[34rem] lg:w-[46rem] -scale-x-100 -rotate-[22deg] opacity-95 drop-shadow-[0_12px_20px_rgba(156,126,75,0.20)]"
+        className="pointer-events-none select-none hidden md:block absolute right-0 lg:right-[-2%] -bottom-8 z-30 w-[34rem] lg:w-[46rem] -scale-x-100 -rotate-[22deg] opacity-95 drop-shadow-[0_12px_20px_rgba(156,126,75,0.20)]"
       />
     </section>
   );

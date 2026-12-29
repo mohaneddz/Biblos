@@ -36,12 +36,17 @@ export type PhenomenonFeatureTemplate = {
   ctaLabel: string;
   ctaRoute: string;
   macroTextureAssetId: string;
+  macroTextureUrl?: string;
   habitatBackdropAssetId: string;
+  habitatBackdropUrl?: string;
   foregroundSpecimenAssetId: string;
+  /** When set, renders a pixel-aligned popout over habitatBackdropUrl at identical inset-0 object-cover bounds (zero floating-sticker seam). */
+  alignedPopoutUrl?: string;
   foregroundAlt: string;
   engravingAssetId: string;
   engravingCaption: string;
   annotations: [string, string, string];
+  photoCredit?: string;
 };
 
 /**
@@ -225,12 +230,16 @@ export const PHENOMENON_TEMPLATES: PhenomenonFeatureTemplate[] = [
     ctaLabel: "Explore Reptiles & Traits",
     ctaRoute: "/life-class/reptilia",
     macroTextureAssetId: "texture/chameleon",
+    macroTextureUrl: "/asset-pack/feature/chameleon_scales_macro_real.webp",
     habitatBackdropAssetId: "habitat/rainforest",
+    habitatBackdropUrl: "/asset-pack/feature/chameleon_scene_real.webp",
     foregroundSpecimenAssetId: "specimen/chameleon",
-    foregroundAlt: "Chameleon specimen crossing curved dermal texture and forest boundary",
+    alignedPopoutUrl: "/asset-pack/feature/chameleon_popout_aligned.webp",
+    foregroundAlt: "Panther chameleon (Furcifer pardalis) perched on branch crossing granular scale macro study",
     engravingAssetId: "engraving/lizard",
     engravingCaption: "Squamata morphological study (illustrative)",
     annotations: ["granular scales", "turreted eye orbit", "zygodactyl grip"],
+    photoCredit: "Furcifer pardalis photography · Piotr Lukasik (CC-BY) & iNaturalist CC0",
   },
   {
     id: "structural-color",

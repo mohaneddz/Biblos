@@ -44,20 +44,20 @@ export function PhenomenonFeatureComposition({
             className="absolute inset-0 overflow-hidden bg-[#142019]"
             style={{ clipPath: "url(#biblos-phenom-outer)" }}
           >
-            {/* Base layer: Lush habitat backdrop */}
+            {/* Base layer: Lush habitat / cohesive natural-history specimen photograph */}
             <img
-              key={feature.habitatBackdropAssetId}
-              src={assetUrl(feature.habitatBackdropAssetId)}
+              key={feature.habitatBackdropUrl ?? feature.habitatBackdropAssetId}
+              src={feature.habitatBackdropUrl ?? assetUrl(feature.habitatBackdropAssetId)}
               alt=""
               aria-hidden="true"
               loading="lazy"
-              className="h-full w-full object-cover object-center brightness-[0.84] animate-fade-in"
+              className="h-full w-full object-cover object-center animate-fade-in"
             />
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  "radial-gradient(circle at 60% 55%, rgba(16,28,20,0.08) 0%, rgba(10,18,14,0.48) 100%)",
+                  "radial-gradient(circle at 60% 55%, rgba(16,28,20,0.04) 0%, rgba(10,18,14,0.34) 100%)",
               }}
             />
 
@@ -67,25 +67,35 @@ export function PhenomenonFeatureComposition({
               style={{ clipPath: "url(#biblos-phenom-seam)" }}
             >
               <img
-                key={feature.macroTextureAssetId}
-                src={assetUrl(feature.macroTextureAssetId)}
+                key={feature.macroTextureUrl ?? feature.macroTextureAssetId}
+                src={feature.macroTextureUrl ?? assetUrl(feature.macroTextureAssetId)}
                 alt=""
                 aria-hidden="true"
                 loading="lazy"
-                className="h-full w-full object-cover scale-105 animate-fade-in"
+                className="h-full w-full object-cover scale-[1.04] animate-fade-in"
               />
-              <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-black/25" />
+              <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-black/22" />
             </div>
           </div>
 
-          {/* Foreground transparent specimen crossing right across the S-curve seam */}
-          <img
-            key={feature.foregroundSpecimenAssetId}
-            src={assetUrl(feature.foregroundSpecimenAssetId)}
-            alt={feature.foregroundAlt}
-            loading="lazy"
-            className="pointer-events-none select-none absolute left-[24%] sm:left-[26%] bottom-[3%] z-20 w-[60%] max-w-[30rem] object-contain drop-shadow-[0_22px_28px_rgba(10,18,14,0.52)] transition-transform duration-500 animate-fade-in"
-          />
+          {/* Foreground transparent specimen crossing right across the S-curve seam & right contour */}
+          {feature.alignedPopoutUrl ? (
+            <img
+              key={feature.alignedPopoutUrl}
+              src={feature.alignedPopoutUrl}
+              alt={feature.foregroundAlt}
+              loading="lazy"
+              className="pointer-events-none select-none absolute inset-0 z-20 h-full w-full object-cover object-center drop-shadow-[0_14px_22px_rgba(10,18,14,0.36)] animate-fade-in"
+            />
+          ) : (
+            <img
+              key={feature.foregroundSpecimenAssetId}
+              src={assetUrl(feature.foregroundSpecimenAssetId)}
+              alt={feature.foregroundAlt}
+              loading="lazy"
+              className="pointer-events-none select-none absolute left-[24%] sm:left-[26%] bottom-[3%] z-20 w-[60%] max-w-[30rem] object-contain drop-shadow-[0_22px_28px_rgba(10,18,14,0.52)] transition-transform duration-500 animate-fade-in"
+            />
+          )}
         </div>
 
         {/* RIGHT: EDITORIAL FEATURE COPY + ANNOTATED ENGRAVING */}
@@ -144,6 +154,11 @@ export function PhenomenonFeatureComposition({
               ))}
             </div>
           </div>
+          {feature.photoCredit && (
+            <p className="mt-4 text-[0.66rem] text-[var(--ink-muted)]/75">
+              {feature.photoCredit}
+            </p>
+          )}
         </div>
       </div>
     </section>
