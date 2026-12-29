@@ -6,7 +6,7 @@ Every response is stored unmodified in `scripts/cache/species_sources.sqlite3`, 
 
 Sources:
   - GBIF: name match, distributions, species profiles, IUCN category, record counts by continent
-  - Wikidata: diel cycle, habitat, taxon range, endemism
+  - Wikidata: diel cycle and habitat
   - Wikipedia: the full lead section
   - Paleobiology Database: fossil occurrences of extinct species
   - iNaturalist: ancestry, for ranks the GBIF Backbone leaves empty
@@ -44,12 +44,8 @@ INAT_TAXA = "https://api.inaturalist.org/v1/taxa"
 # A source that asks for a longer pause than this is left alone until the next run.
 LONGEST_WAIT_SECONDS = 120.0
 
-WIKIDATA_PROPERTIES = {
-    "P9566": "diel_cycle",
-    "P2974": "habitat",
-    "P9714": "taxon_range",
-    "P183": "endemic_to",
-}
+WIKIDATA_PROPERTIES = {"diel_cycle": "P9566", "habitat": "P2974"}
+WIKIDATA_PAUSE_SECONDS = 65.0
 
 
 class SourceUnavailable(Exception):
@@ -213,36 +209,26 @@ def fetch_gbif_occurrences(batch: list[str]) -> dict[str, object]:
     return out
 
 
-def query_wikidata(sparql: str) -> list[dict]:
-    time.sleep(1.0)
-    payload = get_json(f"{WIKIDATA_ENDPOINT}?{urllib.parse.urlencode({'format': 'json', 'query': sparql})}", timeout=60)
-    if not isinstance(payload, dict):
-        raise SourceUnavailable("wikidata")
-    return payload["results"]["bindings"]
+def fetch_wikidata_property(batch: list[str]) -> dict[str, object]:
+    """English labels a property gives to every taxon on Wikidata, as `{Q-id: [label]}`.
 
-
-def fetch_wikidata(batch: list[str]) -> dict[str, object]:
-    """Statement values for each Q-id, as `{property: [Q-id]}`."""
-    out: dict[str, object] = {item: {} for item in batch}
-    items = " ".join(f"wd:{item}" for item in batch)
-    for prop, name in WIKIDATA_PROPERTIES.items():
-        for row in query_wikidata(f"SELECT ?item ?value WHERE {{ VALUES ?item {{ {items} }} ?item wdt:{prop} ?value }}"):
-            item, value = (row[field]["value"].rsplit("/", 1)[-1] for field in ("item", "value"))
-            if value.startswith("Q"):
-                out[item].setdefault(name, []).append(value)
-    return out
-
-
-def fetch_wikidata_values(batch: list[str]) -> dict[str, object]:
-    """English label and, for countries, the ISO code of each statement value."""
-    out: dict[str, object] = {item: {"label": None, "country": None} for item in batch}
-    items = " ".join(f"wd:{item}" for item in batch)
-    for field, pattern in (
-        ("label", "?item rdfs:label ?value . FILTER(LANG(?value) = 'en')"),
-        ("country", "?item wdt:P297 ?value ."),
-    ):
-        for row in query_wikidata(f"SELECT ?item ?value WHERE {{ VALUES ?item {{ {items} }} {pattern} }}"):
-            out[row["item"]["value"].rsplit("/", 1)[-1]][field] = row["value"]["value"]
+    One request per property, because the query service may allow only one a minute.
+    """
+    out: dict[str, object] = {}
+    for prop in batch:
+        sparql = (
+            "SELECT ?item ?label WHERE { "
+            f"?item wdt:{prop} ?value ; wdt:P225 ?name . ?value rdfs:label ?label . FILTER(LANG(?label) = 'en') }}"
+        )
+        query = urllib.parse.urlencode({"format": "json", "query": sparql})
+        payload = get_json(f"{WIKIDATA_ENDPOINT}?{query}", timeout=90)
+        if not isinstance(payload, dict):
+            raise SourceUnavailable("wikidata")
+        labels: dict[str, list[str]] = {}
+        for row in payload["results"]["bindings"]:
+            labels.setdefault(row["item"]["value"].rsplit("/", 1)[-1], []).append(row["label"]["value"])
+        out[prop] = labels
+        time.sleep(WIKIDATA_PAUSE_SECONDS)
     return out
 
 
@@ -366,12 +352,7 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
                 unsettled.append(taxon)
         harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=3)
     if wanted("wikidata"):
-        items = [row["wikidata_id"] for row in rows if row["wikidata_id"]]
-        harvest(cache, "wikidata", items, fetch_wikidata, batch_size=250, workers=1)
-        values = {
-            value for facts in cache.load("wikidata").values() for listed in facts.values() for value in listed
-        }
-        harvest(cache, "wikidata_value", sorted(values), fetch_wikidata_values, batch_size=250, workers=1)
+        harvest(cache, "wikidata", WIKIDATA_PROPERTIES.values(), fetch_wikidata_property, workers=1)
 
 
 def main() -> int:

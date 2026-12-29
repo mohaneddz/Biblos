@@ -26,7 +26,7 @@ import sqlite3
 import urllib.parse
 
 import places
-from species_sources import SOURCE_CACHE_PATH, SourceCache, accepted_key, match_key
+from species_sources import SOURCE_CACHE_PATH, WIKIDATA_PROPERTIES, SourceCache, accepted_key, match_key
 
 
 RANKS = {"phylum": "phylum", "class_name": "class", "order_name": "order", "family": "family", "genus": "genus"}
@@ -336,7 +336,6 @@ class Evidence:
         self.occurrences = cache.load("gbif_occurrences")
         self.leads = {**cached_summaries(), **cache.load("wikipedia_lead")}
         self.wikidata = cache.load("wikidata")
-        self.wikidata_values = cache.load("wikidata_value")
         self.ancestry = cache.load("inat_ancestry")
         self.fossils = cache.load("pbdb")
         self.usual_order = self.usual_parent("family", "order")
@@ -373,8 +372,7 @@ class Evidence:
         return ""
 
     def wikidata_labels(self, item: str | None, prop: str) -> list[str]:
-        values = (self.wikidata.get(item or "") or {}).get(prop) or []
-        return [(self.wikidata_values.get(value) or {}).get("label") or "" for value in values]
+        return (self.wikidata.get(WIKIDATA_PROPERTIES[prop]) or {}).get(item or "", [])
 
 
 def normalize_ranks(ranks: dict[str, str | None]) -> dict[str, str | None]:
