@@ -18,6 +18,7 @@ const VIEWS: { id: View; label: string }[] = [
 
 const VIEW_KEY = "biblos.tree-of-life.view";
 const START_OPEN = ["life", "eukaryota", "metazoa", "chordata"];
+const START_SELECTED = "metazoa";
 
 function storedView(): View {
   const saved = window.localStorage.getItem(VIEW_KEY);
@@ -74,8 +75,8 @@ function OutlineBranch({ node, expandedIds, selectedId, onToggle, onSelect }: Ou
 
 export default function TreeOfLife() {
   const [expandedIds, setExpandedIds] = useState(() => new Set(START_OPEN));
-  const [selectedId, setSelectedId] = useState<string | null>("metazoa");
-  const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(START_SELECTED);
+  const [focusRequest, setFocusRequest] = useState<{ id: string | null; nonce: number }>({ id: null, nonce: 0 });
   const [query, setQuery] = useState("");
   const [showImages, setShowImages] = useState(true);
   const [showRanks, setShowRanks] = useState(false);
@@ -92,21 +93,38 @@ export default function TreeOfLife() {
     window.localStorage.setItem(VIEW_KEY, next);
   };
 
-  const toggle = useCallback((id: string) => {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }, []);
+  const frame = useCallback((id: string | null) => setFocusRequest((last) => ({ id, nonce: last.nonce + 1 })), []);
 
-  const goTo = useCallback((id: string) => {
-    const path = findNodePath(treeOfLife, id) ?? [];
-    setExpandedIds((current) => new Set([...current, ...path.slice(0, -1).map((step) => step.id)]));
-    setSelectedId(id);
-    setFocusRequest({ id, nonce: Date.now() });
+  const toggle = useCallback(
+    (id: string) => {
+      setExpandedIds((current) => {
+        const next = new Set(current);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      });
+      frame(id);
+    },
+    [frame],
+  );
+
+  /** Selects a branch, unfolds it along with the path to it, and brings it into frame. */
+  const open = useCallback(
+    (id: string) => {
+      const path = findNodePath(treeOfLife, id) ?? [];
+      setExpandedIds((current) => new Set([...current, ...path.filter((step) => step.children?.length).map((step) => step.id)]));
+      setSelectedId(id);
+      setQuery("");
+      frame(id);
+    },
+    [frame],
+  );
+
+  const reset = () => {
+    setExpandedIds(new Set(START_OPEN));
+    setSelectedId(START_SELECTED);
     setQuery("");
-  }, []);
+    frame(null);
+  };
 
   const displayOptions: [string, boolean, (next: boolean) => void][] = [
     ["Photographs", showImages, setShowImages],
@@ -119,7 +137,7 @@ export default function TreeOfLife() {
       {view === "outline" ? (
         <div className="absolute inset-0 overflow-y-auto pb-16 pl-6 pr-6 pt-7 sm:pl-10 lg:pl-[27rem] lg:pr-14">
           <ul className="max-w-[56rem]">
-            <OutlineBranch node={treeOfLife} expandedIds={expandedIds} selectedId={selectedId} onToggle={toggle} onSelect={setSelectedId} />
+            <OutlineBranch node={treeOfLife} expandedIds={expandedIds} selectedId={selectedId} onToggle={toggle} onSelect={open} />
           </ul>
         </div>
       ) : (
@@ -132,8 +150,9 @@ export default function TreeOfLife() {
           showRanks={showRanks}
           highlightLineage={highlightLineage}
           focusRequest={focusRequest}
-          onSelect={setSelectedId}
+          onOpen={open}
           onToggle={toggle}
+          onReset={reset}
         />
       )}
 
@@ -149,7 +168,7 @@ export default function TreeOfLife() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && results[0]) goTo(results[0].id);
+                  if (event.key === "Enter" && results[0]) open(results[0].id);
                   if (event.key === "Escape") setQuery("");
                 }}
                 placeholder="Find a branch, like Felidae"
@@ -165,7 +184,7 @@ export default function TreeOfLife() {
               <ul className="absolute inset-x-0 top-full z-30 mt-2 rounded-lg bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-panel)] ring-1 ring-[var(--border-strong)]">
                 {results.map((match) => (
                   <li key={match.id}>
-                    <button type="button" onClick={() => goTo(match.id)} className="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-[var(--bg-surface-muted)]">
+                    <button type="button" onClick={() => open(match.id)} className="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-[var(--bg-surface-muted)]">
                       <span className="font-semibold">{match.label}</span>
                       <span className="text-[0.8rem] text-[var(--ink-muted)]">{match.rank}</span>
                     </button>
@@ -177,7 +196,7 @@ export default function TreeOfLife() {
           </div>
 
           {selected && (
-            <section key={selected.id} aria-label="Selected branch" className="reveal-in mt-6 max-w-[19rem]">
+            <section key={selected.id} aria-label="Selected branch" className="reveal-in -mx-3 mt-3 max-w-[20.5rem] rounded-lg bg-[var(--bg-canvas)] p-3">
               <h2 className="tree-label font-display text-[1.7rem] font-medium leading-tight">
                 {selected.label}
                 <span className="ml-3 text-[0.9rem] text-[var(--ink-muted)]">{selected.rank}</span>
@@ -200,7 +219,7 @@ export default function TreeOfLife() {
 
       <div
         className={`absolute z-20 flex flex-wrap items-center gap-x-6 gap-y-1 text-[0.88rem] ${
-          view === "cladogram" ? "bottom-[1.35rem] right-40 text-[#F2F0E6]" : "bottom-4 left-6 rounded-md bg-[var(--bg-canvas)] px-2 py-1 sm:left-10 lg:left-12"
+          view === "cladogram" ? "bottom-[1.35rem] right-48 text-[#F2F0E6]" : "bottom-4 left-6 rounded-md bg-[var(--bg-canvas)] px-2 py-1 sm:left-10 lg:left-12"
         }`}
       >
         <div role="group" aria-label="View" className="flex gap-x-4">
@@ -210,9 +229,17 @@ export default function TreeOfLife() {
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => setExpandedIds(new Set(allOpen ? START_OPEN : expandableIds))} className="cursor-pointer opacity-80 hover:opacity-100">
+        <button type="button" onClick={() => {
+            setExpandedIds(new Set(allOpen ? START_OPEN : expandableIds));
+            frame(null);
+          }} className="cursor-pointer opacity-80 hover:opacity-100">
           {allOpen ? "Fold back" : "Unfold everything"}
         </button>
+        {view === "outline" && (
+          <button type="button" onClick={reset} className="cursor-pointer opacity-80 hover:opacity-100">
+            Back to default
+          </button>
+        )}
         {view !== "outline" &&
           displayOptions.map(([label, checked, set]) => (
             <label key={label} className="flex cursor-pointer items-center gap-1.5 opacity-80 hover:opacity-100">
