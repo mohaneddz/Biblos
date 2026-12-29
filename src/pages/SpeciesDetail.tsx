@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, ArrowUpRight, Link2, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
@@ -29,6 +28,7 @@ import {
   previewAnimalFromHit,
   searchSpeciesLocal,
 } from "../services/speciesStore";
+import { openExternal } from "../services/openExternal";
 import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeService";
 import type { Animal, SpeciesVideo } from "../types/animal";
 import type { SpeciesImageAsset } from "../types/media";
@@ -36,6 +36,9 @@ import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
 import { binomialOf, displayNameOf } from "../utils/lineage";
 import { knownList, knownText, listOut, measuresOf, TRAIT_ICONS, type TraitIcon } from "../utils/measures";
+
+// three.js is large, so it loads only when the tab is opened.
+const ScanTab = lazy(() => import("../components/models/ScanTab"));
 
 type ProfileTab = "overview" | "measurements" | "lineage" | "gallery" | "videos" | "scan";
 
@@ -315,18 +318,6 @@ export default function SpeciesDetail() {
     }
   }
 
-  async function handleOpenExternal(url: string) {
-    try {
-      if ("__TAURI_INTERNALS__" in window) {
-        await openUrl(url);
-      } else {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-    } catch {
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
-  }
-
   if (loading && !animal) return <ProfileSkeleton />;
 
   if (!animal || !habitat) {
@@ -353,7 +344,7 @@ export default function SpeciesDetail() {
     ["lineage", "Family tree"],
     ["gallery", gallery.length > 0 ? `Gallery (${gallery.length})` : "Gallery"],
     ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos"],
-    ["scan", "3D scan"],
+    ["scan", "3D model"],
   ];
 
   const traits: [string, TraitIcon, string | null][] = [
@@ -406,7 +397,7 @@ export default function SpeciesDetail() {
                 <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.84rem] text-[var(--ink-muted)]">
                   <span>Compiled from{!animal.sourceUrls?.length && " the local species index"}</span>
                   {(animal.sourceUrls ?? []).slice(0, 4).map((url) => (
-                    <button key={url} type="button" onClick={() => void handleOpenExternal(url)} className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4 hover:text-[var(--accent-primary)]">
+                    <button key={url} type="button" onClick={() => void openExternal(url)} className="inline-flex cursor-pointer items-center gap-1 underline underline-offset-4 hover:text-[var(--accent-primary)]">
                       {hostOf(url)} <ArrowUpRight className="h-3 w-3" />
                     </button>
                   ))}
@@ -521,7 +512,7 @@ export default function SpeciesDetail() {
                     <img src={asset.url} alt={asset.alt || name} loading="lazy" className="w-full" style={{ clipPath: "var(--shape-open)" }} />
                     <button
                       type="button"
-                      onClick={() => void handleOpenExternal(sourcePageOf(asset))}
+                      onClick={() => void openExternal(sourcePageOf(asset))}
                       aria-label={`Open the source of this photograph on ${hostOf(sourcePageOf(asset))}`}
                       title={sourcePageOf(asset)}
                       className="group/link absolute right-3 top-3 inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
@@ -543,29 +534,13 @@ export default function SpeciesDetail() {
           ))}
 
         {activeTab === "videos" && (
-          <ProfileVideos animal={animal} videos={localVideos} loading={loadingVideos} hasKey={hasYtKey} onOpen={(url) => void handleOpenExternal(url)} />
+          <ProfileVideos animal={animal} videos={localVideos} loading={loadingVideos} hasKey={hasYtKey} onOpen={(url) => void openExternal(url)} />
         )}
 
         {activeTab === "scan" && (
-          <div className="mx-auto flex max-w-[36rem] flex-col items-center py-8 text-center">
-            <img src={assetUrl("fossil/vertebra")} alt="" className="h-52" />
-            <h2 className="section-heading mt-6">No scan linked yet</h2>
-            <p className="mt-3 text-[0.96rem] leading-relaxed text-[var(--ink-secondary)]">
-              Biblos cannot show 3D models yet. Museums publish open scans of many species, and you can look for this one there.
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              {(
-                [
-                  ["MorphoSource", `https://www.morphosource.org/catalog/media?q=${encodeURIComponent(binomialOf(animal))}`],
-                  ["Sketchfab", `https://sketchfab.com/search?q=${encodeURIComponent(binomialOf(animal))}&type=models`],
-                ] as const
-              ).map(([label, url]) => (
-                <button key={label} type="button" onClick={() => void handleOpenExternal(url)} className="ghost-button">
-                  Search {label} <ArrowUpRight className="h-4 w-4" />
-                </button>
-              ))}
-            </div>
-          </div>
+          <Suspense fallback={<div role="status" aria-label="Loading the 3D view" className="mx-auto h-[min(38rem,64vh)] max-w-[64rem] animate-pulse rounded-lg bg-[var(--bg-surface-muted)]" />}>
+            <ScanTab key={animal.id} animal={animal} />
+          </Suspense>
         )}
       </div>
 

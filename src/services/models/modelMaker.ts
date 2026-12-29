@@ -6,12 +6,12 @@ import { modelWithTripo } from "./tripo";
 
 export type EngineId = "quick" | "detailed" | "tripo";
 
-export type Engine = { id: EngineId; name: string; maker: string; note: string };
+export type Engine = { id: EngineId; name: string; maker: string; note: string; /** Degrees around the result at which it matches the photo. */ front: number };
 
 export const ENGINES: Engine[] = [
-  { id: "quick", name: "Quick", maker: "Stable Fast 3D", note: "About ten seconds. Free, no account." },
-  { id: "detailed", name: "Detailed", maker: "TRELLIS", note: "A minute or two. Free, but it needs a Hugging Face token most days." },
-  { id: "tripo", name: "Tripo", maker: "Tripo H3.5", note: "The finest result. Uses credits from your own Tripo account." },
+  { id: "quick", name: "Quick", maker: "Stable Fast 3D", note: "About ten seconds. Free, no account.", front: 90 },
+  { id: "detailed", name: "Detailed", maker: "TRELLIS", note: "A minute or two. Free, but it needs a Hugging Face token most days.", front: 0 },
+  { id: "tripo", name: "Tripo", maker: "Tripo H3.5", note: "The finest result. Uses credits from your own Tripo account.", front: 0 },
 ];
 
 export type MakingStep =

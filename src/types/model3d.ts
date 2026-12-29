@@ -28,6 +28,8 @@ export type SavedModel = ModelCredit & {
   speciesId: string;
   origin: ModelOrigin;
   title: string;
+  /** Degrees to walk around the model to reach its front. */
+  front?: number;
   bytes: number;
   savedAt: string;
 };
