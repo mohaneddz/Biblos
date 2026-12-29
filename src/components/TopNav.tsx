@@ -97,10 +97,10 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
       className="z-50 flex h-13 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)]/95 pl-2.5 sm:pl-4 pr-0 text-[var(--ink-primary)] backdrop-blur-md select-none"
     >
       {/* Left: Editorial Branch-Cell Emblem + BIBLOS ZOES Serif Wordmark + History + Nav */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2 xl:gap-3">
         <Link
           to="/"
-          className="flex shrink-0 items-center gap-2 sm:gap-2.5 pr-2 sm:pr-3 border-r border-[var(--border-hairline)] group"
+          className="flex shrink-0 items-center gap-2 pr-2 sm:pr-2.5 border-r border-[var(--border-hairline)] group"
           title="Biblos Zoes — Discover"
         >
           {brandImgFailed ? (
@@ -114,7 +114,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
               className="h-7 w-7 object-contain transition-transform duration-200 group-hover:scale-105"
             />
           )}
-          <span className="hidden xl:inline font-display text-[1.1rem] font-semibold tracking-[0.14em] uppercase text-[var(--ink-primary)]">
+          <span className="hidden xl:inline font-display text-[1.02rem] font-semibold tracking-[0.12em] uppercase text-[var(--ink-primary)]">
             Biblos Zoes
           </span>
         </Link>
@@ -144,7 +144,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
         {/* Clean Editorial Navigation Tabs with Understated Bottom Rule */}
         <nav
           aria-label="Primary navigation"
-          className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1 lg:gap-2 overflow-x-auto"
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1 xl:gap-1.5 overflow-x-auto"
         >
           {NAV_ITEMS.map((item) => (
             <NavLink
@@ -153,9 +153,9 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
               end={item.end}
               className={({ isActive }) =>
                 [
-                  "relative shrink-0 whitespace-nowrap px-2 py-2 text-[0.82rem] font-medium tracking-[-0.005em] transition",
+                  "relative shrink-0 whitespace-nowrap px-1.5 2xl:px-2.5 py-2 text-[0.8rem] font-medium tracking-[-0.005em] transition",
                   isActive
-                    ? "font-bold text-[var(--ink-primary)] after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--ink-primary)]"
+                    ? "font-bold text-[var(--ink-primary)] after:absolute after:inset-x-1.5 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--ink-primary)]"
                     : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                 ].join(" ")
               }
@@ -173,7 +173,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
           onClick={onOpenGlobalSearch}
           aria-label="Global search (Ctrl+K)"
           title="Search life... (Ctrl+K)"
-          className="flex h-8 w-8 xl:w-52 items-center justify-center xl:justify-start gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-0 xl:px-3 text-xs text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer"
+          className="flex h-8 w-8 xl:w-44 2xl:w-52 items-center justify-center xl:justify-start gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-0 xl:px-3 text-xs text-[var(--ink-muted)] hover:border-[var(--ink-primary)] hover:text-[var(--ink-primary)] transition cursor-pointer"
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
           <span className="hidden xl:inline truncate flex-1 text-left scientific-name text-[0.82rem]">Search life...</span>

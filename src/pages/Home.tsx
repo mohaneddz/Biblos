@@ -73,6 +73,8 @@ export default function Home() {
       {/* 3. Featured Biological Phenomenon — Layered Macro Texture, Curved Mask & Engraving */}
       <PhenomenonFeatureComposition
         feature={PHENOMENON_TEMPLATES[phenomIndex]}
+        index={phenomIndex}
+        total={PHENOMENON_TEMPLATES.length}
         onCycle={() => setPhenomOffset((n) => n + 1)}
       />
 
