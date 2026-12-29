@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ComposableMap, Geographies, Geography, Graticule, Sphere } from "react-simple-maps";
-import { Globe, Map as MapIcon, Minus, Plus, RotateCcw } from "lucide-react";
+import { Globe, Map as MapIcon, Minus, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { PlanetaryEarthGlobe, type GlobeHotspot } from "./PlanetaryEarthGlobe";
 import type { Continent } from "../types/animal";
 
 const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
@@ -27,21 +28,39 @@ const CONTINENT_ROTATIONS: Record<string, [number, number]> = {
   Oceans: [155, -8],
 };
 
+/** Geographic [lat, lon] centers for the NASA Satellite 3D WebGL Globe */
+const CONTINENT_LAT_LON: Record<string, { lat: number; lon: number }> = {
+  Africa: { lat: 4, lon: 20 },
+  Asia: { lat: 32, lon: 92 },
+  Europe: { lat: 50, lon: 14 },
+  "North America": { lat: 42, lon: -98 },
+  "South America": { lat: -16, lon: -60 },
+  Australia: { lat: -25, lon: 134 },
+  Antarctica: { lat: -74, lon: 0 },
+  Oceans: { lat: -6, lon: -145 },
+};
+
+const CONTINENT_HOTSPOTS: GlobeHotspot[] = Object.entries(CONTINENT_LAT_LON).map(([label, coords]) => ({
+  id: label.toLowerCase().replace(/\s+/g, "-"),
+  label,
+  lat: coords.lat,
+  lon: coords.lon,
+}));
+
 type InteractiveEarthGlobeProps = {
   selectedContinent: Continent;
   onSelectContinent: (continent: Continent) => void;
 };
 
 /**
- * Interactive 3D Orthographic Planetary Observatory with drag-to-spin,
- * smooth animated continent fly-to, atmospheric limb shading, zoom,
- * and an instant 3D Globe <-> 2D Atlas toggle.
+ * Interactive 3D Planetary Observatory with reusable NASA Satellite 3D WebGL Globe,
+ * clickable Vector Globe, smooth animated continent fly-to, and 2D Atlas toggle.
  */
 export function InteractiveEarthGlobe({
   selectedContinent,
   onSelectContinent,
 }: InteractiveEarthGlobeProps) {
-  const [viewProjection, setViewProjection] = useState<"globe" | "flat">("globe");
+  const [viewProjection, setViewProjection] = useState<"satellite" | "globe" | "flat">("satellite");
   const [rotation, setRotation] = useState<[number, number]>(
     () => CONTINENT_ROTATIONS[selectedContinent] ?? [-20, -4],
   );
@@ -148,17 +167,29 @@ export function InteractiveEarthGlobe({
         }}
       />
 
-      <ComposableMap
-        projection={viewProjection === "globe" ? "geoOrthographic" : "geoEqualEarth"}
-        projectionConfig={
-          viewProjection === "globe"
-            ? { rotate: [rotation[0], rotation[1], 0], scale }
-            : { scale: Math.round(scale * 0.72) }
-        }
-        width={800}
-        height={540}
-        className="relative z-10 h-full w-full"
-      >
+      {viewProjection === "satellite" ? (
+        <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
+          <PlanetaryEarthGlobe
+            focusTarget={CONTINENT_LAT_LON[selectedContinent] ?? CONTINENT_LAT_LON.Africa}
+            hotspots={CONTINENT_HOTSPOTS.filter((h) => h.label === selectedContinent)}
+            highlightColor="#CB5A42"
+            idleSpinSpeed={0.04}
+            className="h-[26rem] w-[26rem] sm:h-[30rem] sm:w-[30rem]"
+            ariaLabel={`3D NASA Satellite Earth focused on ${selectedContinent}`}
+          />
+        </div>
+      ) : (
+        <ComposableMap
+          projection={viewProjection === "globe" ? "geoOrthographic" : "geoEqualEarth"}
+          projectionConfig={
+            viewProjection === "globe"
+              ? { rotate: [rotation[0], rotation[1], 0], scale }
+              : { scale: Math.round(scale * 0.72) }
+          }
+          width={800}
+          height={540}
+          className="relative z-10 h-full w-full"
+        >
         <defs>
           <radialGradient id="biblos-ocean-sphere" cx="38%" cy="35%" r="65%">
             <stop offset="0%" stopColor="#1D4347" />
@@ -234,11 +265,23 @@ export function InteractiveEarthGlobe({
             })
           }
         </Geographies>
-      </ComposableMap>
+        </ComposableMap>
+      )}
 
-      {/* Top-right 3D Globe / 2D Atlas toggle + Zoom Controls */}
+      {/* Top-right 3D Satellite / Vector Globe / 2D Atlas toggle + Zoom Controls */}
       <div className="absolute right-3.5 top-3.5 z-20 flex items-center gap-2">
         <div className="inline-flex rounded-full border border-white/15 bg-[#0B110E]/85 p-0.5 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setViewProjection("satellite")}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.7rem] font-semibold transition cursor-pointer ${
+              viewProjection === "satellite"
+                ? "bg-[#CB5A42] text-white"
+                : "text-[#C7CBC2] hover:text-white"
+            }`}
+          >
+            <Sparkles className="h-3 w-3" /> 3D Earth
+          </button>
           <button
             type="button"
             onClick={() => setViewProjection("globe")}
@@ -248,7 +291,7 @@ export function InteractiveEarthGlobe({
                 : "text-[#C7CBC2] hover:text-white"
             }`}
           >
-            <Globe className="h-3 w-3" /> 3D Globe
+            <Globe className="h-3 w-3" /> Vector
           </button>
           <button
             type="button"
