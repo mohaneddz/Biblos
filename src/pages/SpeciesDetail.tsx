@@ -563,6 +563,12 @@ export default function SpeciesDetail() {
                 </figure>
               ))}
             </div>
+          ) : fetching || loadingPhotos ? (
+            <div aria-hidden="true" className="grid items-start gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2].map((tile) => (
+                <div key={tile} className="aspect-[4/3] animate-pulse bg-[var(--bg-surface-muted)]" style={{ clipPath: "var(--shape-open)", animationDelay: `${tile * 180}ms` }} />
+              ))}
+            </div>
           ) : (
             <div className="flex flex-col items-center py-10 text-center">
               <img src={assetUrl("engraving/butterfly_wing")} alt="" className="engraving-ink h-40" />
