@@ -1085,21 +1085,28 @@ def extract_ecology_from_summary(summary: str | None, is_extinct: bool) -> dict[
     if found_habitats:
         out["habitat"] = ", ".join(found_habitats[:3])
 
-    # Diet
-    if any(k in low for k in ("frugivor", "fruit-eating", "feeds primarily on fruit")):
+    # Diet (exclude passive prey phrasing like "predators include wolves" so deer/rabbits never become Carnivore)
+    cleaned_diet_txt = re.sub(
+        r"\b(?:predators?\s+(?:include|are|of|such\s+as)|natural\s+predators?|primary\s+predators?|"
+        r"avoid(?:ing|s)?\s+predators?|escap(?:e|ing|es)\s+predators?|prey(?:ed)?\s+(?:upon|on)\s+by|"
+        r"prey\s+(?:for|of|to)|vulnerable\s+to\s+predators?)\b",
+        " ",
+        low,
+    )
+    if any(k in cleaned_diet_txt for k in ("frugivor", "fruit-eating", "feeds primarily on fruit")):
         out["diet"] = "Frugivore"
-    elif any(k in low for k in ("piscivor", "fish-eating", "feeds primarily on fish")):
+    elif any(k in cleaned_diet_txt for k in ("piscivor", "fish-eating", "feeds primarily on fish")):
         out["diet"] = "Piscivore"
-    elif any(k in low for k in ("insectivor", "feeds on insects", "preys on insects")):
+    elif any(k in cleaned_diet_txt for k in ("insectivor", "feeds on insects", "preys on insects")):
         out["diet"] = "Insectivore"
-    elif any(k in low for k in ("filter feeder", "filter-feeding", "plankton")):
+    elif any(k in cleaned_diet_txt for k in ("filter feeder", "filter-feeding", "feeds on plankton")):
         out["diet"] = "Filter Feeder"
-    elif any(k in low for k in ("herbivor", "plant-eating", "grazer", "browser", "feeds on plants", "folivor")):
+    elif any(k in cleaned_diet_txt for k in ("herbivor", "plant-eating", "grazer", "browser", "feeds on plants", "folivor")):
         out["diet"] = "Herbivore"
-    elif any(k in low for k in ("carnivor", "predator", "preys on", "apex predator", "flesh-eating", "theropod")):
-        out["diet"] = "Carnivore"
-    elif any(k in low for k in ("omnivor",)):
+    elif any(k in cleaned_diet_txt for k in ("omnivor",)):
         out["diet"] = "Omnivore"
+    elif any(k in cleaned_diet_txt for k in ("carnivor", "preys on", "apex predator", "top predator", "flesh-eating", "theropod")):
+        out["diet"] = "Carnivore"
 
     # Activity pattern
     if "nocturnal" in low:
@@ -1111,17 +1118,16 @@ def extract_ecology_from_summary(summary: str | None, is_extinct: bool) -> dict[
     elif "cathemeral" in low:
         out["activity_pattern"] = "Cathemeral"
 
-    # Conservation status
-    if is_extinct or "extinct" in low:
-        if is_extinct:
-            out["conservation_status"] = "Extinct"
-    elif "critically endangered" in low:
+    # Conservation status (ONLY explicit IUCN phrasing — never stray prose mentions of "endangered")
+    if is_extinct:
+        out["conservation_status"] = "Extinct"
+    elif re.search(r"\b(?:listed|classified|assessed|rated)\s+as\s+critically\s+endangered\b", low):
         out["conservation_status"] = "Critically Endangered"
-    elif "endangered" in low:
+    elif re.search(r"\b(?:listed|classified|assessed|rated)\s+as\s+endangered\b", low):
         out["conservation_status"] = "Endangered"
-    elif "vulnerable" in low:
+    elif re.search(r"\b(?:listed|classified|assessed|rated)\s+as\s+vulnerable\b", low):
         out["conservation_status"] = "Vulnerable"
-    elif "near threatened" in low:
+    elif re.search(r"\b(?:listed|classified|assessed|rated)\s+as\s+near\s+threatened\b", low):
         out["conservation_status"] = "Near Threatened"
 
     # Geological era (for extinct / prehistoric taxa)
@@ -1173,11 +1179,11 @@ def load_existing_gbif_lookup() -> dict[str, dict]:
     con = sqlite3.connect(str(db_path))
     con.row_factory = sqlite3.Row
     cur = con.cursor()
+    # Never harvest legacy ecology columns (diet/habitat/status) from old backup DBs — only taxonomy keys
     rows = cur.execute(
         """
         SELECT gbif_taxon_key, scientific_name, canonical_name, common_name, aliases,
-               phylum, class_name, order_name, family, genus,
-               habitat, diet, activity_pattern, conservation_status, continents
+               phylum, class_name, order_name, family, genus
         FROM species_index
         WHERE lower(kingdom) = 'animalia'
           AND gbif_taxon_key > 1
