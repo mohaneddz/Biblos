@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { TRAIT_SECTIONS, TRAITS, traitScope, type TraitCategory } from "../../data/traits";
 import { assetUrl } from "../../services/assetPackLoader";
@@ -6,6 +6,7 @@ import { getHiddenSpecies } from "../../services/cache";
 import { previewAnimalFromHit, searchSpeciesLocal } from "../../services/speciesStore";
 import type { Animal } from "../../types/animal";
 import { SpeciesImage } from "../SpeciesImage";
+import { SkyScenery, SoilScenery } from "./TraitScenery";
 
 type TraitRecord = { total: number; faces: Animal[] };
 
@@ -39,6 +40,8 @@ function useTraitRecord(category: TraitCategory, key: string) {
 function TraitPebble({ category, traitKey, beside }: { category: TraitCategory; traitKey: string; beside: boolean }) {
   const trait = TRAITS[traitKey];
   const record = useTraitRecord(category, traitKey);
+  // The sky behind the waking hours is already each trait's own colour, so those stones go darker, not lighter.
+  const [top, bottom] = category === "activity" ? [trait.sky, trait.ground] : [trait.haze, trait.sky];
 
   return (
     <li className={beside ? "flex items-start gap-5" : "flex flex-col items-center text-center"}>
@@ -47,7 +50,7 @@ function TraitPebble({ category, traitKey, beside }: { category: TraitCategory; 
         aria-hidden="true"
         tabIndex={-1}
         className={`trait-pebble group block ${beside ? "w-[9.5rem] shrink-0" : "w-full max-w-[14rem]"}`}
-        style={{ "--sky": trait.sky, "--soil": trait.ground } as CSSProperties}
+        style={{ "--sky": top, "--soil": bottom } as CSSProperties}
       >
         <span className="trait-stone flex aspect-square items-center justify-center">
           <img src={assetUrl(trait.art)} alt="" loading="lazy" className="trait-engraving h-[58%] w-[62%] object-contain" />
@@ -62,7 +65,7 @@ function TraitPebble({ category, traitKey, beside }: { category: TraitCategory; 
         <ul className="mt-3 flex min-h-[2.75rem] -space-x-2">
           {record?.faces.map((animal) => (
             <li key={animal.id} className="relative transition-transform hover:z-10 hover:-translate-y-1">
-              <Link to={`/species/${animal.id}`} title={animal.commonName} aria-label={animal.commonName} className="block rounded-full ring-2 ring-[var(--bg-canvas)]">
+              <Link to={`/species/${animal.id}`} title={animal.commonName} aria-label={animal.commonName} className="block rounded-full ring-2 ring-[#F2F0E6]/75">
                 <SpeciesImage animal={animal} className="h-11 w-11 rounded-full" />
               </Link>
             </li>
@@ -79,19 +82,30 @@ const GRID: Record<TraitCategory, string> = {
   status: "grid-cols-2 sm:grid-cols-3 xl:grid-cols-6",
 };
 
+/** The page descends: forest canopy, then open sky, then the soil under it. */
+const SCENE: Record<TraitCategory, { className: string; Scenery?: () => ReactNode }> = {
+  diet: { className: "pb-16 pt-10" },
+  activity: { className: "trait-sky pb-44 pt-28", Scenery: SkyScenery },
+  status: { className: "trait-soil pb-48 pt-12", Scenery: SoilScenery },
+};
+
 export function TraitExplorer() {
   return (
-    <div className="grid gap-14 px-6 pb-20 pt-10 sm:px-10 lg:px-14">
-      {TRAIT_SECTIONS.map(({ category, title, keys }) => (
-        <section key={category}>
-          <h2 className="section-heading mb-6">{title}</h2>
-          <ul className={`grid gap-x-6 gap-y-10 ${GRID[category]}`}>
-            {keys.map((key) => (
-              <TraitPebble key={key} category={category} traitKey={key} beside={category === "activity"} />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <>
+      {TRAIT_SECTIONS.map(({ category, title, keys }) => {
+        const { className, Scenery } = SCENE[category];
+        return (
+          <section key={category} className={`relative isolate px-6 sm:px-10 lg:px-14 ${className}`}>
+            {Scenery && <Scenery />}
+            <h2 className="section-heading mb-6">{title}</h2>
+            <ul className={`grid gap-x-6 gap-y-10 ${GRID[category]}`}>
+              {keys.map((key) => (
+                <TraitPebble key={key} category={category} traitKey={key} beside={category === "activity"} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </>
   );
 }

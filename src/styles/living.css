@@ -682,6 +682,102 @@
   color: var(--ink-primary);
 }
 
+/* The trait page is one long descent, dark in both themes. */
+.trait-world {
+  --ink-secondary: rgba(242, 240, 230, 0.86);
+  --ink-muted: rgba(242, 240, 230, 0.86);
+  --accent-primary: #f0a58f;
+  background:
+    linear-gradient(to bottom, rgba(11, 26, 18, 0.58), rgba(11, 26, 18, 0.4) 9rem, rgba(11, 26, 18, 0.5) 17rem, rgba(11, 26, 18, 0.86) 27rem, #0b1a12 38rem) 0 0 / 100% 100% no-repeat,
+    url("/asset-pack/hero/botanical_canopy.webp") 100% 0 / max(100%, 100rem) auto no-repeat,
+    #0b1a12;
+}
+
+.trait-world .ground-tab {
+  color: rgba(242, 240, 230, 0.9);
+  text-shadow: 0 1px 8px rgba(11, 26, 18, 0.9);
+}
+
+.trait-world .ground-tab[aria-selected="true"] {
+  color: #fff;
+}
+
+/* Stacked columns read downwards, so the day does too until all four sit side by side. */
+.trait-sky {
+  background: linear-gradient(to bottom, #84491a, #6b3440 38%, #17203b 72%, #35294a);
+}
+
+.trait-sun {
+  position: absolute;
+  left: 12%;
+  top: 48%;
+  width: 46rem;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(circle, rgba(255, 205, 120, 0.24), rgba(255, 170, 80, 0.12) 34%, transparent 68%);
+}
+
+.trait-night {
+  position: absolute;
+  inset: 50% 0 0;
+  mask-image: linear-gradient(to bottom, transparent, #000 40%);
+}
+
+.trait-moon {
+  display: none;
+}
+
+.trait-sky .trait-pebble {
+  filter: drop-shadow(0 0 1px rgba(242, 240, 230, 0.55)) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35));
+}
+
+.trait-hanging {
+  filter: brightness(0.5) saturate(0.85);
+}
+
+.trait-soil {
+  background: #17201a;
+}
+
+/* Green where life holds on, ash where it has gone. */
+.trait-strata {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(to bottom, transparent, #000 60%);
+}
+
+.trait-strata::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, #24382a, #38301c 32%, #40291c 64%, #2b2723);
+}
+
+.trait-fossil {
+  filter: brightness(0.72) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+}
+
+@media (min-width: 80rem) {
+  .trait-sky {
+    background: linear-gradient(to right, #8c5019, #7f4424 20%, #5b3145 40%, #151d38 62%, #17203b 76%, #3d2c4d);
+  }
+
+  .trait-night {
+    inset: 0 0 0 42%;
+    mask-image: linear-gradient(to right, transparent, #000 35%);
+  }
+
+  .trait-moon {
+    display: block;
+    position: absolute;
+    left: 66%;
+    top: 5.5rem;
+    width: 4.2rem;
+    filter: drop-shadow(0 0 22px rgba(244, 235, 208, 0.55));
+  }
+}
+
 .trait-stone {
   background: linear-gradient(to bottom, var(--sky), var(--soil));
   clip-path: var(--shape-microbe);
