@@ -379,7 +379,7 @@ export default function LifeClass() {
         </Link>
         {path.map((item) => (
           <span key={item.id} className="inline-flex items-center gap-2">
-            <span className="text-white/20">›</span>
+            <span className="text-[var(--ink-muted)]/50">›</span>
             {item.id === node.id ? (
               <span className="font-bold text-app-accent">{item.label}</span>
             ) : (
@@ -489,11 +489,11 @@ export default function LifeClass() {
                   <StatIcon className="h-5 w-5" />
                 </span>
                 <div>
-                  <p className="text-2xl font-bold text-white leading-tight">{value as number}</p>
+                  <p className="text-2xl font-extrabold text-[var(--ink-primary)] leading-tight">{value as number}</p>
                   <p className="text-xs uppercase tracking-[0.14em] text-app-muted font-medium mt-0.5">{label as string}</p>
                 </div>
               </div>
-              <p className="mt-3 text-[11px] text-app-soft border-t border-white/6 pt-2">{desc as string}</p>
+              <p className="mt-3 text-[11px] text-[var(--ink-muted)] border-t border-[var(--border-hairline)] pt-2">{desc as string}</p>
             </div>
           );
         })}
@@ -672,76 +672,76 @@ export default function LifeClass() {
         <SearchBar value={query} onChange={setQuery} placeholder={`Search ${node.label.toLowerCase()} species by common or scientific name...`} />
 
         {/* Filter Controls Row */}
-        <div className="page-card rounded-[1.4rem] p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 border border-white/10 bg-black/40 backdrop-blur-md">
+        <div className="page-card rounded-xl p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {/* Status Filter */}
           <div>
-            <label className={`text-[11px] font-semibold uppercase tracking-wider mb-1.5 block transition-colors ${selectedStatus !== "All" ? "text-app-accent" : "text-app-soft"}`}>Conservation Status</label>
+            <label className={`text-[11px] font-bold uppercase tracking-wider mb-1.5 block transition-colors ${selectedStatus !== "All" ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}>Conservation Status</label>
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className={`w-full rounded-xl border px-3 py-2 text-xs outline-none transition-all duration-200 cursor-pointer ${
+              className={`w-full rounded-lg border px-3 py-2 text-xs outline-none transition cursor-pointer ${
                 selectedStatus !== "All"
-                  ? "border-app-accent/70 bg-app-accent/10 text-app-accent font-medium shadow-[0_0_12px_rgba(221,191,135,0.18)] ring-1 ring-app-accent/30"
-                  : "border-white/10 bg-black/60 text-white focus:border-app-accent/40"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--ink-primary)] font-semibold"
+                  : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent-primary)]"
               }`}
             >
               {STATUS_OPTIONS.map((opt) => (
-                <option key={opt} value={opt} className="bg-stone-900 text-white">{opt}</option>
+                <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>
           </div>
 
           {/* Habitat Filter */}
           <div>
-            <label className={`text-[11px] font-semibold uppercase tracking-wider mb-1.5 block transition-colors ${selectedHabitat !== "All" ? "text-app-accent" : "text-app-soft"}`}>Habitat Environment</label>
+            <label className={`text-[11px] font-bold uppercase tracking-wider mb-1.5 block transition-colors ${selectedHabitat !== "All" ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}>Habitat Environment</label>
             <select
               value={selectedHabitat}
               onChange={(e) => setSelectedHabitat(e.target.value)}
-              className={`w-full rounded-xl border px-3 py-2 text-xs outline-none transition-all duration-200 cursor-pointer ${
+              className={`w-full rounded-lg border px-3 py-2 text-xs outline-none transition cursor-pointer ${
                 selectedHabitat !== "All"
-                  ? "border-app-accent/70 bg-app-accent/10 text-app-accent font-medium shadow-[0_0_12px_rgba(221,191,135,0.18)] ring-1 ring-app-accent/30"
-                  : "border-white/10 bg-black/60 text-white focus:border-app-accent/40"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--ink-primary)] font-semibold"
+                  : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent-primary)]"
               }`}
             >
               {HABITAT_OPTIONS.map((opt) => (
-                <option key={opt} value={opt} className="bg-stone-900 text-white">{opt}</option>
+                <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>
           </div>
 
           {/* Diet Filter */}
           <div>
-            <label className={`text-[11px] font-semibold uppercase tracking-wider mb-1.5 block transition-colors ${selectedDiet !== "All" ? "text-app-accent" : "text-app-soft"}`}>Dietary Profile</label>
+            <label className={`text-[11px] font-bold uppercase tracking-wider mb-1.5 block transition-colors ${selectedDiet !== "All" ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}>Dietary Profile</label>
             <select
               value={selectedDiet}
               onChange={(e) => setSelectedDiet(e.target.value)}
-              className={`w-full rounded-xl border px-3 py-2 text-xs outline-none transition-all duration-200 cursor-pointer ${
+              className={`w-full rounded-lg border px-3 py-2 text-xs outline-none transition cursor-pointer ${
                 selectedDiet !== "All"
-                  ? "border-app-accent/70 bg-app-accent/10 text-app-accent font-medium shadow-[0_0_12px_rgba(221,191,135,0.18)] ring-1 ring-app-accent/30"
-                  : "border-white/10 bg-black/60 text-white focus:border-app-accent/40"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--ink-primary)] font-semibold"
+                  : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent-primary)]"
               }`}
             >
               {DIET_OPTIONS.map((opt) => (
-                <option key={opt} value={opt} className="bg-stone-900 text-white">{opt}</option>
+                <option key={opt} value={opt}>{opt}</option>
               ))}
             </select>
           </div>
 
           {/* Family Filter */}
           <div>
-            <label className={`text-[11px] font-semibold uppercase tracking-wider mb-1.5 block transition-colors ${selectedFamilyFilter !== "All" ? "text-app-accent" : "text-app-soft"}`}>Taxonomic Family</label>
+            <label className={`text-[11px] font-bold uppercase tracking-wider mb-1.5 block transition-colors ${selectedFamilyFilter !== "All" ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}>Taxonomic Family</label>
             <select
               value={selectedFamilyFilter}
               onChange={(e) => setSelectedFamilyFilter(e.target.value)}
-              className={`w-full rounded-xl border px-3 py-2 text-xs outline-none transition-all duration-200 cursor-pointer ${
+              className={`w-full rounded-lg border px-3 py-2 text-xs outline-none transition cursor-pointer ${
                 selectedFamilyFilter !== "All"
-                  ? "border-app-accent/70 bg-app-accent/10 text-app-accent font-medium shadow-[0_0_12px_rgba(221,191,135,0.18)] ring-1 ring-app-accent/30"
-                  : "border-white/10 bg-black/60 text-white focus:border-app-accent/40"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--ink-primary)] font-semibold"
+                  : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] focus:border-[var(--accent-primary)]"
               }`}
             >
-              <option value="All" className="bg-stone-900 text-white">All Families</option>
+              <option value="All">All Families</option>
               {families.map((fam) => (
-                <option key={fam} value={fam} className="bg-stone-900 text-white">{fam}</option>
+                <option key={fam} value={fam}>{fam}</option>
               ))}
             </select>
           </div>
@@ -776,8 +776,8 @@ export default function LifeClass() {
               ))}
             </div>
           ) : (
-            <div className="page-card rounded-[1.7rem] p-10 text-center border border-white/10 bg-black/30">
-              <p className="text-xl font-semibold text-white">No species match these filter criteria</p>
+            <div className="page-card rounded-2xl p-10 text-center">
+              <p className="text-xl font-bold text-[var(--ink-primary)]">No species match these filter criteria</p>
               <p className="mt-2 text-sm text-app-muted">Try clearing some filters or searching for a different scientific name.</p>
               <button
                 type="button"

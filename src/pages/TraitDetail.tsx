@@ -312,9 +312,9 @@ export default function TraitDetail({ traitCategory }: { traitCategory?: TraitCa
           <BinocularsIcon className="h-3.5 w-3.5 text-app-accent" />
           Explorer
         </Link>
-        <span className="text-white/20">›</span>
+        <span className="text-[var(--ink-muted)]/50">›</span>
         <span className="capitalize">{config.category}</span>
-        <span className="text-white/20">›</span>
+        <span className="text-[var(--ink-muted)]/50">›</span>
         <span className="font-bold text-app-accent">{config.title}</span>
       </div>
 
@@ -401,7 +401,7 @@ export default function TraitDetail({ traitCategory }: { traitCategory?: TraitCa
             </div>
           ) : (
             <div className="page-card rounded-[1.7rem] p-10 text-center border border-white/10 bg-black/30">
-              <p className="text-xl font-semibold text-white">No species match search query</p>
+              <p className="text-xl font-bold text-[var(--ink-primary)]">No species match search query</p>
               <p className="mt-2 text-sm text-app-muted">Try a different search term or view all species in directory.</p>
             </div>
           )}

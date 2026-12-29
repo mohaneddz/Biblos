@@ -183,7 +183,7 @@ export default function Settings() {
                 ["cached", "Cached first", "Prefer local cached profiles when available and refresh only when asked."],
                 ["live", "Live refresh", "Allow manual species hydration and remote biodiversity lookups on demand."],
               ].map(([value, label, description]) => (
-                <label key={value} className="rounded-[1.2rem] border border-white/8 bg-white/[0.03] px-4 py-4 text-app-text">
+                <label key={value} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3.5 text-[var(--ink-primary)] cursor-pointer hover:border-[var(--border-strong)] transition">
                   <input
                     type="radio"
                     name="dataMode"
@@ -208,7 +208,7 @@ export default function Settings() {
               <ApiStatusIndicator />
             </div>
             <div className="mt-4 grid gap-4">
-              <label className="flex items-center justify-between rounded-[1.2rem] border border-white/8 bg-white/[0.03] px-4 py-4">
+              <label className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3.5">
                 <span className="text-app-text">Enable AI Naturalist</span>
                 <input type="checkbox" checked={settings.aiEnabled} onChange={(event) => apply({ aiEnabled: event.target.checked })} />
               </label>
@@ -218,7 +218,7 @@ export default function Settings() {
                 <select
                   value={settings.aiModel}
                   onChange={(event) => apply({ aiModel: event.target.value })}
-                  className="appearance-none rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text cursor-pointer"
+                  className="appearance-none rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[var(--ink-primary)] cursor-pointer"
                 >
                   <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Recommended)</option>
                   <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Fast)</option>
@@ -241,7 +241,7 @@ export default function Settings() {
                       setGroqTest({ status: "idle", message: "" });
                     }}
                     placeholder="Uses .env GROQ_API_KEY when left blank"
-                    className="min-w-0 flex-1 rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text placeholder:text-app-muted"
+                    className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                   />
                   <button
                     type="button"
@@ -282,7 +282,7 @@ export default function Settings() {
                       setYoutubeTest({ status: "idle", message: "" });
                     }}
                     placeholder="Required for species video search"
-                    className="min-w-0 flex-1 rounded-[1rem] border border-white/8 bg-black/25 px-4 py-3 text-app-text placeholder:text-app-muted"
+                    className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                   />
                   <button
                     type="button"
@@ -318,7 +318,7 @@ export default function Settings() {
               <GlobeGridIcon className="h-5 w-5" />
               <span className="text-xs uppercase tracking-[0.22em]">Media + Source Mode</span>
             </div>
-            <div className="mt-4 rounded-[1.2rem] border border-white/8 bg-white/[0.03] p-4">
+            <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
               <p className="text-sm leading-7 text-app-muted">Biome cards now resolve real imagery from Wikipedia page summaries. This keeps the ecosystem library image-backed without shipping bundled placeholder SVG scenes.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="tag-chip">{settings.ecosystemMediaSource}</span>
@@ -334,7 +334,7 @@ export default function Settings() {
               <span className="text-xs uppercase tracking-[0.22em]">Logs & Notifications</span>
             </div>
             <div className="mt-4 grid gap-3">
-              <label className="flex items-center justify-between rounded-[1.2rem] border border-white/8 bg-white/[0.03] px-4 py-4 cursor-pointer hover:bg-white/[0.05] transition">
+              <label className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3.5 cursor-pointer hover:border-[var(--border-strong)] transition">
                 <div className="flex flex-col gap-1 pr-4">
                   <span className="text-app-text font-medium">Enable Error Toasts</span>
                   <span className="text-xs text-app-muted">Show error notifications in the bottom-right corner</span>
@@ -346,7 +346,7 @@ export default function Settings() {
                 />
               </label>
 
-              <label className="flex items-center justify-between rounded-[1.2rem] border border-white/8 bg-white/[0.03] px-4 py-4 cursor-pointer hover:bg-white/[0.05] transition">
+              <label className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-3.5 cursor-pointer hover:border-[var(--border-strong)] transition">
                 <div className="flex flex-col gap-1 pr-4">
                   <span className="text-app-text font-medium">Enable Console Logging</span>
                   <span className="text-xs text-app-muted">Print error messages to the browser developer tools console</span>
