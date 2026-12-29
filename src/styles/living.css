@@ -114,7 +114,6 @@
 
 .flora-stencil {
   position: absolute;
-  bottom: 0.4rem;
   display: block;
   background: currentColor;
   mask-repeat: no-repeat;
@@ -145,7 +144,7 @@
 
 @keyframes flora-rise {
   from {
-    transform: translateY(35%) scaleY(0.4);
+    transform: translateY(80%);
   }
 }
 
@@ -433,7 +432,7 @@
 
 .profile-sprig {
   position: absolute;
-  top: -7%;
+  top: max(-7%, -0.5rem);
   right: -3%;
   width: 34%;
   max-width: 17rem;

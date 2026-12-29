@@ -26,6 +26,9 @@ type ProfileHeroProps = {
   children: ReactNode;
 };
 
+/** Px the plants may reach. The columns keep clear of it, so nothing grows over the buttons. */
+const PLANT_RISE = 112;
+
 export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, children }: ProfileHeroProps) {
   const navigate = useNavigate();
   const lineage = lineageOf(animal);
@@ -58,7 +61,7 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
     <>
       <header className="relative overflow-clip">
         <div className="absolute inset-0">
-          <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={scene.ground} haze={scene.haze} className="h-40" stature={0.6} soil={20} />
+          <FloraBand kind={scene.flora} seed={scene.floraSeed} ground={scene.ground} haze={scene.haze} rise={PLANT_RISE} low={0.5} soil={12} />
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 text-[0.84rem] sm:px-10 lg:px-14">
@@ -77,8 +80,8 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
           </nav>
         </div>
 
-        <div className="relative z-10 grid items-center gap-x-[clamp(2rem,4vw,4.5rem)] gap-y-8 px-6 pb-16 pt-5 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14">
-          <div className="relative">
+        <div className="relative z-10 grid items-center gap-x-[clamp(2rem,4vw,4.5rem)] gap-y-8 px-6 pt-5 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14" style={{ paddingBottom: PLANT_RISE + 12 }}>
+          <div className="relative md:-mb-12">
             <img src={assetUrl(lineage.sprig)} alt="" aria-hidden="true" className="profile-sprig" />
             <LineageFrame shape={lineage.shape} className="h-[clamp(17rem,52vh,31rem)] w-full">
               <SpeciesImage key={animal.id} animal={animal} allowLiveFetch className="h-full w-full" fitClassName="h-full w-full object-cover" />

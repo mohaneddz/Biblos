@@ -10,6 +10,9 @@ type RealmShelfProps = {
   children: ReactNode;
 };
 
+/** Px the plants may reach at the tall end. On the low side, under the title, they stay below 0.46 of it. */
+const PLANT_RISE = 104;
+
 /** Pick a realm by picking up its specimen. The ground they stand on changes with the choice. */
 export function RealmShelf({ realmId, onSelect, children }: RealmShelfProps) {
   const realm = realmById(realmId);
@@ -18,9 +21,9 @@ export function RealmShelf({ realmId, onSelect, children }: RealmShelfProps) {
     <>
       <header className="relative overflow-clip pt-6">
         <div className="relative z-10 flex items-end justify-between gap-x-8 px-6 sm:px-10 lg:px-14">
-          <div key={realm.id} className="reveal-in shrink-0 self-start pb-16 pt-1 max-md:hidden">
+          <div key={realm.id} className="reveal-in shrink-0 self-start pb-[5.6rem] pt-1 max-md:hidden">
             <h1 className="font-display text-[clamp(2.4rem,4.4vw,4.4rem)] font-medium leading-[0.96] tracking-[-0.028em]">{realm.label}</h1>
-            <p className="scientific-name mt-2.5 max-w-[17rem] 2xl:max-w-[24rem] text-[1.04rem] leading-snug text-[var(--ink-secondary)]">{realm.description}</p>
+            <p className="scientific-name mt-2.5 max-w-[17rem] xl:max-w-[24rem] text-[1.04rem] leading-snug text-[var(--ink-secondary)]">{realm.description}</p>
           </div>
           <div role="group" aria-label="Realms" className="no-scrollbar -mr-6 flex min-w-0 items-end overflow-x-auto overflow-y-hidden px-6">
             {REALMS.map((option) => (
@@ -38,7 +41,7 @@ export function RealmShelf({ realmId, onSelect, children }: RealmShelfProps) {
           </div>
         </div>
         <div className="absolute inset-x-0 bottom-9 top-0 z-0">
-          <FloraBand kind={realm.flora} seed={realm.floraSeed} ground={realm.ground} haze={realm.haze} className="h-24" soil={16} stature={0.42} />
+          <FloraBand kind={realm.flora} seed={realm.floraSeed} ground={realm.ground} haze={realm.haze} rise={PLANT_RISE} low={0.34} soil={8} />
         </div>
         <div className="absolute inset-x-0 bottom-0 z-0 h-9 transition-colors duration-700" style={{ backgroundColor: realm.ground }} />
       </header>

@@ -251,7 +251,7 @@ export const biomeScenes: Record<string, BiomeScene> = {
     ground: "#1C2B22",
     haze: "#5D7A54",
     accent: "#93B76E",
-    flora: "roots",
+    flora: "mangroves",
     floraSeed: 9,
     particles: "bubbles",
     sprites: [
