@@ -43,6 +43,8 @@ INAT_TAXA = "https://api.inaturalist.org/v1/taxa"
 
 # A source that asks for a longer pause than this is left alone until the next run.
 LONGEST_WAIT_SECONDS = 120.0
+# GBIF limits occurrence searches far more than species lookups.
+OCCURRENCE_PAUSE_SECONDS = 3.0
 
 WIKIDATA_PROPERTIES = {"diel_cycle": "P9566", "habitat": "P2974"}
 WIKIDATA_PAUSE_SECONDS = 65.0
@@ -152,7 +154,7 @@ def harvest(
                 break
             except SourceUnavailable:
                 failed += len(futures[future])
-            if len(pending) >= 200:
+            if len(pending) >= 50:
                 cache.store(kind, pending)
                 pending = {}
             if done % max(1, len(batches) // 20) == 0:
@@ -200,6 +202,7 @@ def fetch_gbif_occurrences(batch: list[str]) -> dict[str, object]:
     """Number of present, georeferenced records per continent and country."""
     out: dict[str, object] = {}
     for key in batch:
+        time.sleep(OCCURRENCE_PAUSE_SECONDS)
         query = [("taxonKey", key), ("occurrenceStatus", "PRESENT"), ("hasGeospatialIssue", "false"), ("limit", 0)]
         query += [("facet", "continent"), ("facet", "country"), ("facetLimit", 300)]
         payload = get_json(f"{GBIF_OCCURRENCES}?{urllib.parse.urlencode(query)}")
@@ -350,7 +353,7 @@ def harvest_sources(rows: list[dict], cache: SourceCache, only: set[str] | None 
             is_plant = "Plantae" in (row["kingdom"], (matches.get(key) or {}).get("kingdom"))
             if taxon and not row["is_extinct"] and needs_record_counts(row["canonical_name"], taxon, is_plant, evidence):
                 unsettled.append(taxon)
-        harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=2)
+        harvest(cache, "gbif_occurrences", unsettled, fetch_gbif_occurrences, workers=1)
     if wanted("wikidata"):
         harvest(cache, "wikidata", WIKIDATA_PROPERTIES.values(), fetch_wikidata_property, workers=1)
 

@@ -468,7 +468,7 @@ def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, fac
         facts.state("continents", ", ".join(places.in_region_order(published.botanical)), "World Checklist of Vascular Plants")
         return
 
-    if not stated and (published.on_remote_islands or is_island_endemic(lead)):
+    if published.on_remote_islands or (not stated and is_island_endemic(lead)):
         return
 
     records = records_by_region(evidence.occurrences.get(taxon))
