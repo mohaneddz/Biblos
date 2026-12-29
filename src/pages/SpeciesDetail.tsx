@@ -6,18 +6,22 @@ import {
   ArrowRight,
   Bookmark,
   BookOpen,
+  Box,
   Compass,
   ExternalLink,
   FolderPlus,
   GitCompare,
   Heart,
   Image as ImageIcon,
+  KeyRound,
   Layers,
   MapPin,
   Play,
   RefreshCw,
+  RotateCw,
   Shield,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
 import { ClassificationTree } from "../components/ClassificationTree";
@@ -46,13 +50,13 @@ import {
   previewAnimalFromHit,
   searchSpeciesLocal,
 } from "../services/speciesStore";
-import { searchSpeciesVideos } from "../services/youtubeService";
+import { hasYouTubeApiKey, searchSpeciesVideos } from "../services/youtubeService";
 import type { Animal, SpeciesVideo } from "../types/animal";
 import { toastService } from "../services/toastService";
 import { reportError } from "../services/errorReporter";
 import { isLatinText } from "../services/gbifService";
 
-type ProfileTab = "overview" | "characteristics" | "evolution" | "media";
+type ProfileTab = "overview" | "characteristics" | "evolution" | "gallery" | "videos" | "model3d";
 
 function hasUnknownClassification(animal: Animal | null): boolean {
   if (!animal || !animal.classification) return true;
@@ -145,7 +149,11 @@ export default function SpeciesDetail() {
   const [localVideos, setLocalVideos] = useState<SpeciesVideo[]>(() => animal?.videos ?? []);
   const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
   const [loadingVideos, setLoadingVideos] = useState(false);
+  const [modelWireframe, setModelWireframe] = useState(false);
+  const [modelAutoRotate, setModelAutoRotate] = useState(true);
+  const [modelLighting, setModelLighting] = useState<"studio" | "museum">("studio");
   const [similarSpecies, setSimilarSpecies] = useState<Animal[]>([]);
+  const [hasYtKey, setHasYtKey] = useState(() => hasYouTubeApiKey());
 
   const { gallery } = useSpeciesMedia(animal, "full");
 
@@ -153,6 +161,7 @@ export default function SpeciesDetail() {
     const sync = () => {
       setFavorites(getFavorites());
       setBookmarks(getBookmarkedSpecies());
+      setHasYtKey(hasYouTubeApiKey());
     };
     window.addEventListener("biblos-cache-updated", sync);
     return () => window.removeEventListener("biblos-cache-updated", sync);
@@ -224,8 +233,13 @@ export default function SpeciesDetail() {
   }, [animal]);
 
   useEffect(() => {
-    if (activeTab !== "media" || !animal) return;
+    if (activeTab !== "videos" || !animal) return;
     if (localVideos.length > 0 || (animal.videos && animal.videos.length > 0)) return;
+    // Never show a loading state or query YouTube when no YouTube Data API key is configured
+    if (!hasYouTubeApiKey()) {
+      setLoadingVideos(false);
+      return;
+    }
     let active = true;
     setLoadingVideos(true);
     void searchSpeciesVideos(animal.commonName, animal.scientificName)
@@ -244,7 +258,7 @@ export default function SpeciesDetail() {
     return () => {
       active = false;
     };
-  }, [activeTab, animal, localVideos.length]);
+  }, [activeTab, animal, hasYtKey, localVideos.length]);
 
   const primaryEcosystem = useMemo(
     () => (animal ? findMatchingEcosystem(animal) : null),
@@ -517,7 +531,9 @@ export default function SpeciesDetail() {
               ["overview", "Overview"],
               ["characteristics", "Characteristics & Scale"],
               ["evolution", "Taxonomy & Relatives"],
-              ["media", `Gallery & Media (${gallery.length + localVideos.length})`],
+              ["gallery", `Gallery (${gallery.length})`],
+              ["videos", localVideos.length > 0 ? `Videos (${localVideos.length})` : "Videos"],
+              ["model3d", "3D Model"],
             ] as const
           ).map(([tabKey, tabLabel]) => (
             <button
@@ -734,7 +750,7 @@ export default function SpeciesDetail() {
         </div>
       )}
 
-      {activeTab === "media" && (
+      {activeTab === "gallery" && (
         <div className="relative z-10 space-y-6">
           {/* Open-license Reference Gallery */}
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
@@ -768,17 +784,34 @@ export default function SpeciesDetail() {
               </p>
             )}
           </section>
+        </div>
+      )}
 
-          {/* Natural History Documentary Videos */}
-          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
-            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--ink-primary)] mb-4">
-              <Play className="h-4 w-4 text-[var(--accent-primary)]" /> Natural History Videos
-            </h2>
-            {loadingVideos ? (
-              <p className="text-sm text-[var(--ink-muted)]">Searching documentary clips...</p>
-            ) : activeVideo ? (
-              <div className="space-y-3">
-                <div className="aspect-video w-full max-w-3xl overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-black">
+      {activeTab === "videos" && (
+        <div className="relative z-10 space-y-6">
+          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--ink-primary)]">
+                <Play className="h-4 w-4 text-[var(--accent-primary)]" /> Natural History Videos
+              </h2>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleOpenExternal(
+                    `https://www.youtube.com/results?search_query=${encodeURIComponent(
+                      `${displayName} ${animal.scientificName} wildlife documentary`,
+                    )}`,
+                  )
+                }
+                className="ghost-button !min-h-8 !px-3 text-xs"
+              >
+                Search on YouTube <ExternalLink className="h-3 w-3" />
+              </button>
+            </div>
+
+            {activeVideo ? (
+              <div className="space-y-4">
+                <div className="aspect-video w-full max-w-4xl overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-black">
                   <iframe
                     src={`https://www.youtube.com/embed/${activeVideo.youtubeId}`}
                     title={activeVideo.title}
@@ -787,11 +820,12 @@ export default function SpeciesDetail() {
                     allowFullScreen
                   />
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 max-w-3xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 max-w-4xl">
                   <div>
                     <p className="text-sm font-bold text-[var(--ink-primary)]">{activeVideo.title}</p>
                     <p className="text-xs text-[var(--ink-muted)]">
-                      {activeVideo.channelName || "Natural History Documentary"} · {activeVideo.duration}
+                      {activeVideo.channelName || "Natural History Documentary"}
+                      {activeVideo.duration ? ` · ${activeVideo.duration}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -806,6 +840,9 @@ export default function SpeciesDetail() {
                         >
                           Prev
                         </button>
+                        <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+                          {currentVideoIndex + 1} / {localVideos.length}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setCurrentVideoIndex((i) => (i + 1) % localVideos.length)}
@@ -826,12 +863,233 @@ export default function SpeciesDetail() {
                     </button>
                   </div>
                 </div>
+
+                {localVideos.length > 1 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-w-4xl pt-2 border-t border-[var(--border-hairline)]">
+                    {localVideos.map((vid, idx) => (
+                      <button
+                        key={vid.youtubeId}
+                        type="button"
+                        onClick={() => setCurrentVideoIndex(idx)}
+                        className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition cursor-pointer ${
+                          idx === currentVideoIndex
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        <Play className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[var(--accent-primary)]" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[var(--ink-primary)] line-clamp-2">
+                            {vid.title}
+                          </p>
+                          <p className="mt-0.5 text-[0.7rem] text-[var(--ink-muted)] truncate">
+                            {vid.channelName || vid.type || "Documentary"}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+            ) : !hasYtKey ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] p-6">
+                <div className="flex items-start gap-3.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]">
+                    <KeyRound className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--ink-primary)]">
+                      YouTube Data API key not configured
+                    </h3>
+                    <p className="mt-1 max-w-xl text-xs leading-relaxed text-[var(--ink-secondary)]">
+                      Embedded wildlife documentary search is paused until you add a free YouTube Data API v3 key in Settings. You can also search YouTube directly in your browser anytime.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/settings"
+                  className="primary-button shrink-0 !rounded-lg !min-h-9 !px-4 text-xs"
+                >
+                  Open Settings <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            ) : loadingVideos ? (
+              <p className="text-sm text-[var(--ink-muted)]">Searching documentary clips for {displayName}...</p>
             ) : (
               <p className="text-sm text-[var(--ink-muted)]">
-                No videos loaded. Configure a YouTube API key in Settings for live natural history clips.
+                No verified documentary clips were returned for <span className="scientific-name">{animal.scientificName}</span>. Try opening a YouTube search in your browser above.
               </p>
             )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === "model3d" && (
+        <div className="relative z-10 space-y-6">
+          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
+            {/* Viewer Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <Box className="h-4 w-4 text-[var(--accent-primary)]" />
+                <h2 className="text-base font-extrabold text-[var(--ink-primary)]">
+                  3D Specimen Stage
+                </h2>
+                <span className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  Preview Shell · Not Wired Yet
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModelAutoRotate((v) => !v)}
+                  className={`ghost-button !rounded-lg !min-h-8 !px-3 text-xs ${
+                    modelAutoRotate ? "!border-[var(--accent-primary)] !text-[var(--accent-primary)]" : ""
+                  }`}
+                >
+                  <RotateCw className="h-3.5 w-3.5" /> Turntable {modelAutoRotate ? "On" : "Off"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModelWireframe((v) => !v)}
+                  className={`ghost-button !rounded-lg !min-h-8 !px-3 text-xs ${
+                    modelWireframe ? "!border-[var(--accent-primary)] !text-[var(--accent-primary)]" : ""
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" /> {modelWireframe ? "Wireframe" : "Solid"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModelLighting((m) => (m === "studio" ? "museum" : "studio"))}
+                  className="ghost-button !rounded-lg !min-h-8 !px-3 text-xs"
+                >
+                  <Sun className="h-3.5 w-3.5" /> {modelLighting === "studio" ? "Studio Light" : "Museum Spot"}
+                </button>
+              </div>
+            </div>
+
+            {/* Museum Turntable Viewport Placeholder */}
+            <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_0.85fr]">
+              <div
+                className="relative flex min-h-[24rem] flex-col items-center justify-center overflow-hidden p-8 text-center"
+                style={{
+                  background:
+                    modelLighting === "studio"
+                      ? "radial-gradient(circle at 50% 42%, var(--bg-surface-muted) 0%, var(--bg-canvas) 75%)"
+                      : "radial-gradient(circle at 50% 38%, rgba(24, 33, 31, 0.92) 0%, #101814 80%)",
+                }}
+              >
+                {/* Perspective specimen grid */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 420 220"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-44 opacity-30"
+                >
+                  <ellipse
+                    cx="210"
+                    cy="152"
+                    rx="165"
+                    ry="40"
+                    fill="none"
+                    stroke="var(--accent-primary)"
+                    strokeWidth="1.2"
+                    strokeDasharray={modelWireframe ? "3 3" : "none"}
+                  />
+                  <ellipse
+                    cx="210"
+                    cy="152"
+                    rx="110"
+                    ry="26"
+                    fill="none"
+                    stroke="var(--ink-muted)"
+                    strokeWidth="0.9"
+                    strokeDasharray="4 4"
+                  />
+                  <line x1="45" y1="152" x2="375" y2="152" stroke="var(--ink-muted)" strokeWidth="0.8" />
+                  <line x1="210" y1="112" x2="210" y2="192" stroke="var(--ink-muted)" strokeWidth="0.8" />
+                </svg>
+
+                {/* Stylized wireframe/solid specimen cube emblem */}
+                <div
+                  className={`relative z-10 flex h-28 w-28 items-center justify-center rounded-2xl border ${
+                    modelWireframe
+                      ? "border-dashed border-[var(--accent-primary)] bg-transparent"
+                      : "border-[var(--border-strong)] bg-[var(--bg-surface)]/85 shadow-lg backdrop-blur-sm"
+                  } transition duration-500 ${modelAutoRotate ? "hover:rotate-12" : ""}`}
+                >
+                  <Box
+                    className={`h-12 w-12 ${
+                      modelLighting === "museum" ? "text-[#E6E3D6]" : "text-[var(--accent-primary)]"
+                    }`}
+                  />
+                </div>
+
+                <h3
+                  className={`relative z-10 mt-5 font-display text-xl font-semibold ${
+                    modelLighting === "museum" ? "text-[#FAF8F2]" : "text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {displayName} — Interactive 3D Specimen
+                </h3>
+                <p
+                  className={`relative z-10 mt-1.5 max-w-md text-xs leading-relaxed ${
+                    modelLighting === "museum" ? "text-[#E6E3D6]/80" : "text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  No verified 3D scan (<code className="font-mono">.glb</code> / <code className="font-mono">.gltf</code>) is linked for{" "}
+                  <span className="scientific-name">{animal.scientificName}</span> yet. This stage is ready to wire up Three.js / Sketchfab / MorphoSource museum scans.
+                </p>
+
+                <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-2 text-[0.7rem]">
+                  <span className="tag-chip">Format: glTF 2.0 / GLB</span>
+                  <span className="tag-chip">Orbit + Zoom Ready</span>
+                  <span className="tag-chip">True-Scale Reference</span>
+                </div>
+              </div>
+
+              {/* Right Specimen Morphometrics & Wiring Specs */}
+              <aside className="border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4">
+                <div>
+                  <p className="text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                    Specimen Scale Calibration
+                  </p>
+                  <dl className="mt-3 divide-y divide-[var(--border-hairline)] text-xs">
+                    <div className="flex items-center justify-between py-2">
+                      <dt className="text-[var(--ink-muted)]">Taxon</dt>
+                      <dd className="scientific-name font-semibold text-[var(--ink-primary)]">
+                        {animal.scientificName}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between py-2">
+                      <dt className="text-[var(--ink-muted)]">Body Length</dt>
+                      <dd className="font-medium text-[var(--ink-primary)]">
+                        {animal.size?.lengthCm ? `${animal.size.lengthCm} cm` : "Unmeasured"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between py-2">
+                      <dt className="text-[var(--ink-muted)]">Height / Wingspan</dt>
+                      <dd className="font-medium text-[var(--ink-primary)]">
+                        {animal.size?.wingspanCm
+                          ? `${animal.size.wingspanCm} cm wingspan`
+                          : animal.size?.heightCm
+                            ? `${animal.size.heightCm} cm height`
+                            : "Unmeasured"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between py-2">
+                      <dt className="text-[var(--ink-muted)]">Mass</dt>
+                      <dd className="font-medium text-[var(--ink-primary)]">
+                        {animal.weightKg ? `${animal.weightKg} kg` : "Unmeasured"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+                  Planned sources: open-access natural history photogrammetry and CT osteology scans from MorphoSource, Smithsonian 3D Digitization, and Sketchfab CC-BY collections.
+                </div>
+              </aside>
+            </div>
           </section>
         </div>
       )}

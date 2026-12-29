@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { askNaturalist, isTauriRuntime } from "./aiNaturalist";
 import { getSettings } from "./cache";
 import { reportError } from "./errorReporter";
-import { searchSpeciesVideos } from "./youtubeService";
+import { hasYouTubeApiKey, searchSpeciesVideos } from "./youtubeService";
 import type { Animal } from "../types/animal";
 import type { StructuredFilters } from "../types/speciesStore";
 
@@ -163,8 +163,10 @@ Example (for Panthera leo):
     }
     const data = JSON.parse(text.trim());
 
-    // Search for real YouTube videos in parallel (don't block on this)
-    const videosPromise = searchSpeciesVideos(animal.commonName, animal.scientificName);
+    // Only search YouTube videos when the user has configured a YouTube API key
+    const videosPromise = hasYouTubeApiKey()
+      ? searchSpeciesVideos(animal.commonName, animal.scientificName)
+      : Promise.resolve([]);
 
     const result: Animal = {
       ...animal,
