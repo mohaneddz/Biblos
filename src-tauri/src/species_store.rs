@@ -1046,8 +1046,95 @@ fn dedupe_search_hits(hits: Vec<SpeciesSearchHit>) -> Vec<SpeciesSearchHit> {
 
 pub fn initialize_database(app: Option<&AppHandle>) -> Result<PathBuf> {
     let path = db_path_for_app(app)?;
-    with_cached_connection(&path, |_| Ok(()))?;
+    with_cached_connection(&path, merge_period_fossils)?;
     Ok(path)
+}
+
+/// Built by scripts/import_period_fossils.py.
+const PERIOD_FOSSILS_JSON: &str = include_str!("../data/period_fossils.json");
+
+#[derive(Deserialize)]
+struct PeriodFossil {
+    id: String,
+    gbif_taxon_key: i64,
+    scientific_name: String,
+    canonical_name: String,
+    common_name: String,
+    phylum: Option<String>,
+    class_name: Option<String>,
+    order_name: Option<String>,
+    family: Option<String>,
+    genus: String,
+    habitat: String,
+    diet: String,
+    continents: Option<String>,
+    geological_era: String,
+    popularity_score: f64,
+    summary: String,
+    wikipedia_url: Option<String>,
+    image_url: Option<String>,
+    image_license: Option<String>,
+    image_credit: Option<String>,
+    image_source: Option<String>,
+    image_commercial_ok: i64,
+    source: String,
+    updated_at: String,
+}
+
+/// Adds the bundled fossils to a catalogue that lacks them, which an app update
+/// cannot do by replacing the database. A record already there only gains a
+/// missing geological period.
+fn merge_period_fossils(connection: &Connection) -> Result<()> {
+    let fossils: Vec<PeriodFossil> = serde_json::from_str(PERIOD_FOSSILS_JSON)?;
+    let transaction = connection.unchecked_transaction()?;
+    for fossil in &fossils {
+        let known = transaction.execute(
+            "UPDATE species_index
+             SET geological_era = coalesce(nullif(trim(geological_era), ''), ?1), is_extinct = 1
+             WHERE gbif_taxon_key = ?2 OR canonical_name = ?3",
+            params![fossil.geological_era, fossil.gbif_taxon_key, fossil.canonical_name],
+        )?;
+        if known > 0 {
+            continue;
+        }
+        transaction.execute(
+            "INSERT INTO species_index (
+               id, gbif_taxon_key, scientific_name, canonical_name, common_name, rank, realm, kingdom,
+               phylum, class_name, order_name, family, genus, habitat, diet, conservation_status, continents,
+               is_extinct, geological_era, popularity_score, summary, wikipedia_url,
+               image_url, image_license, image_credit, image_source, image_commercial_ok, source, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, 'SPECIES', 'Animals', 'Animalia', ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+                       'Extinct', ?13, 1, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+            params![
+                fossil.id,
+                fossil.gbif_taxon_key,
+                fossil.scientific_name,
+                fossil.canonical_name,
+                fossil.common_name,
+                fossil.phylum,
+                fossil.class_name,
+                fossil.order_name,
+                fossil.family,
+                fossil.genus,
+                fossil.habitat,
+                fossil.diet,
+                fossil.continents,
+                fossil.geological_era,
+                fossil.popularity_score,
+                fossil.summary,
+                fossil.wikipedia_url,
+                fossil.image_url,
+                fossil.image_license,
+                fossil.image_credit,
+                fossil.image_source,
+                fossil.image_commercial_ok,
+                fossil.source,
+                fossil.updated_at,
+            ],
+        )?;
+    }
+    transaction.commit()?;
+    Ok(())
 }
 
 fn upsert_species_index(connection: &Connection, record: &IndexRecord) -> Result<()> {
@@ -4097,6 +4184,25 @@ mod tests {
         assert!(total > 0);
         assert!(hits.iter().all(|hit| hit.geological_era.as_deref().is_some_and(|era| era.contains("Jurassic"))));
         assert!(hits.iter().any(|hit| hit.geological_era.as_deref() == Some("Late Jurassic")));
+    }
+
+    #[test]
+    fn period_fossils_merge_once_into_an_existing_catalogue() {
+        let path = temp_db_path("periodFossils");
+        let conn = open_connection(&path).unwrap();
+        let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap();
+
+        merge_period_fossils(&conn).unwrap();
+        let first = count("SELECT COUNT(*) FROM species_index");
+        merge_period_fossils(&conn).unwrap();
+
+        assert_eq!(count("SELECT COUNT(*) FROM species_index"), first);
+        assert_eq!(count("SELECT COUNT(*) FROM species_index_fts"), first);
+        for period in ["Cambrian", "Ordovician", "Silurian", "Carboniferous"] {
+            assert!(count(&format!("SELECT COUNT(*) FROM species_index WHERE geological_era = '{period}'")) > 0);
+        }
+        drop(conn);
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

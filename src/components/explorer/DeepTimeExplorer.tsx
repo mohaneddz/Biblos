@@ -11,7 +11,7 @@ import { LineageFrame } from "../living/LineageFrame";
 import { SpeciesImage } from "../SpeciesImage";
 
 const POOL_PAGE = 200;
-const POOL_PAGES = 5;
+const POOL_PAGES = 8;
 /** Youngest first, the way rock is laid down. */
 const LAYERS = [...GEOLOGICAL_PERIODS].reverse();
 
