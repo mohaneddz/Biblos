@@ -300,6 +300,43 @@ async fn fetch_image_base64(url: String) -> Result<String, String> {
     Ok(format!("data:{};base64,{}", content_type, b64))
 }
 
+/// Writes a cut-out to the Downloads folder without replacing an earlier one.
+#[tauri::command]
+async fn save_cutout_png(
+    app: tauri::AppHandle,
+    file_name: String,
+    base64: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    use tauri::Manager;
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .map_err(|error| error.to_string())?;
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("The cut-out is not a PNG image.".to_string());
+    }
+    let stem: String = file_name
+        .trim_end_matches(".png")
+        .chars()
+        .filter(|character| character.is_alphanumeric() || *character == ' ')
+        .take(80)
+        .collect();
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|error| error.to_string())?;
+    let target = (1..1000)
+        .map(|copy| match copy {
+            1 => folder.join(format!("{}.png", stem.trim())),
+            _ => folder.join(format!("{} {}.png", stem.trim(), copy)),
+        })
+        .find(|path| !path.exists())
+        .ok_or_else(|| "Too many copies of this cut-out are in Downloads.".to_string())?;
+    std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    Ok(target.display().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -319,6 +356,7 @@ pub fn run() {
             ask_ai_naturalist,
             has_groq_env_key,
             fetch_image_base64,
+            save_cutout_png,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
