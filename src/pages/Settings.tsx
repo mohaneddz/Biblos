@@ -10,6 +10,7 @@ import {
   normalizeGroqModel,
 } from "../data/groqModels";
 import type { AppSettings } from "../types/animal";
+import { ServiceKey } from "../components/models/ServiceKey";
 import { confirmService } from "../services/confirmService";
 import { toastService } from "../services/toastService";
 import { FloraBand } from "../components/living/FloraBand";
@@ -293,6 +294,14 @@ export default function Settings() {
             }}
             onTest={() => void testYoutubeKey()}
           />
+        </Section>
+
+        <Section title="3D models" note="Scans from open collections, and models built from photos.">
+          <div className="grid gap-9">
+            <ServiceKey service="sketchfab" />
+            <ServiceKey service="huggingFace" />
+            <ServiceKey service="tripo" />
+          </div>
         </Section>
 
         <Section title="When something breaks" note="Helpful if you are reporting a problem.">
