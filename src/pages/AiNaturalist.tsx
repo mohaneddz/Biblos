@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { HelpCircle, X } from "lucide-react";
 import { AiNaturalistPanel } from "../components/AiNaturalistPanel";
-import { PageHeader } from "../components/PageHeader";
+import { assetUrl } from "../services/assetPackLoader";
 import { getSettings } from "../services/cache";
 
 export default function AiNaturalist() {
@@ -13,21 +13,42 @@ export default function AiNaturalist() {
 
   return (
     <div className="page-frame h-full min-h-0 flex flex-col gap-4 overflow-hidden">
-      <PageHeader
-        eyebrow="LOCAL NATURALIST COMPANION"
-        title="AI Naturalist"
-        description="Ask biological, taxonomic, or ecological questions grounded in your local Biblos Zoes species index. Model suggestions are distinguished from verified catalog records."
-        storageKey="ai-naturalist"
-        actions={
+      {/* Compact Nocturnal Microcosm Header (per slots.json ai_naturalist.header) */}
+      <section className="relative overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#101814] px-6 py-4 text-[#F2F0E6] shrink-0">
+        <img
+          src={assetUrl("hero/microcosm")}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-55"
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, #101814 0%, rgba(16,24,20,0.92) 45%, rgba(16,24,20,0.25) 100%)",
+          }}
+        />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-[#A5B8A2]">
+              Local Naturalist Companion
+            </span>
+            <h1 className="mt-0.5 text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] text-[#F2F0E6]">
+              AI Naturalist
+            </h1>
+            <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#E6E3D6]/80">
+              Ask biological, taxonomic, or ecological questions grounded in your local Biblos Zoes species index.
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => setShowHelp(true)}
-            className="ghost-button !rounded-lg !min-h-8 !px-3 text-xs"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/35 px-3 py-1.5 text-xs font-semibold text-[#F2F0E6] backdrop-blur-sm hover:bg-white/12 transition cursor-pointer"
           >
             <HelpCircle className="h-3.5 w-3.5" /> How it works
           </button>
-        }
-      />
+        </div>
+      </section>
 
       {settings.aiEnabled ? (
         <div className="flex-1 min-h-0 flex flex-col">
@@ -75,16 +96,8 @@ export default function AiNaturalist() {
               <div>
                 <span className="eyebrow-label block mb-1">Local Grounded Retrieval</span>
                 <p>
-                  Before answering, Biblos searches your local species catalog, taxonomy tree, and biome records and attaches the matched entries as grounding context.
+                  Before answering, Biblos searches your local species catalog, taxonomy tree, and biome records and attaches matched entries as grounding context.
                 </p>
-              </div>
-              <div>
-                <span className="eyebrow-label block mb-1">Example Questions</span>
-                <ul className="list-disc pl-4 space-y-1">
-                  <li>Compare adaptations between Snow Leopard and African Lion.</li>
-                  <li>Which prehistoric marine reptiles lived during the Jurassic?</li>
-                  <li>Explain how octopus chromatophores work and cite local records.</li>
-                </ul>
               </div>
             </div>
           </div>

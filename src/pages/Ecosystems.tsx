@@ -5,7 +5,7 @@ import { EcosystemCard } from "../components/EcosystemCard";
 import { PageHeader } from "../components/PageHeader";
 import { SpeciesImage } from "../components/SpeciesImage";
 import { ecosystems, getFeaturedEcosystemSpecies } from "../data/ecosystems";
-import { useWikipediaSummaries } from "../services/wikipedia";
+import { getHabitatAssetUrl } from "../services/assetPackLoader";
 
 type BiomeCategory = "All" | "Terrestrial" | "Aquatic" | "Coastal" | "Polar" | "Arid";
 
@@ -15,15 +15,6 @@ const CATEGORY_MAP: Record<Exclude<BiomeCategory, "All">, Set<string>> = {
   Coastal: new Set(["mangrove", "estuary", "seagrass", "coral-reef", "kelp-forest"]),
   Polar: new Set(["tundra", "polar-sea-ice", "alpine", "taiga"]),
   Arid: new Set(["desert", "african-savanna", "mediterranean-scrub"]),
-};
-
-const FALLBACK_COVERS: Record<string, string> = {
-  "tropical-rainforest": "/images/home/ecosystem-tropical-rainforest.jpg",
-  "coral-reef": "/images/home/ecosystem-coral-reef.jpg",
-  "african-savanna": "/images/home/ecosystem-african-savanna.jpg",
-  tundra: "/images/home/ecosystem-arctic-tundra.jpg",
-  "open-ocean": "/images/home/species-blue-whale.jpg",
-  "deep-ocean": "/images/home/species-giant-pacific-octopus.jpg",
 };
 
 export default function Ecosystems() {
@@ -52,11 +43,7 @@ export default function Ecosystems() {
     () => ecosystems.find((e) => e.id === spotlightId) ?? ecosystems[0],
     [spotlightId],
   );
-  const spotlightSummaries = useWikipediaSummaries([spotlight.articleTitle]);
-  const spotlightImg =
-    spotlightSummaries[spotlight.articleTitle]?.thumbnailUrl ||
-    FALLBACK_COVERS[spotlight.id] ||
-    "/images/home/ecosystem-tropical-rainforest.jpg";
+  const spotlightImg = getHabitatAssetUrl(spotlight.id);
   const spotlightSpecies = useMemo(() => getFeaturedEcosystemSpecies(spotlight), [spotlight]);
 
   return (
@@ -74,9 +61,12 @@ export default function Ecosystems() {
         <div className="relative h-56 sm:h-64 w-full overflow-hidden bg-[#101814]">
           <img
             src={spotlightImg}
-            alt={spotlight.title}
+            alt={`${spotlight.title} (illustrative biome artwork)`}
             className="h-full w-full object-cover"
           />
+          <span className="absolute top-3 right-4 z-10 rounded bg-black/55 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-[#E6E3D6]/85 backdrop-blur-sm">
+            Illustrative biome artwork
+          </span>
           <div className="absolute inset-0 bg-gradient-to-t from-[#0D1410]/90 via-[#0D1410]/35 to-transparent" />
           <div className="absolute bottom-5 left-6 right-6 text-[#F2F0E6]">
             <span className="text-[0.68rem] font-bold uppercase tracking-[0.2em] text-[#A5B8A2]">

@@ -266,31 +266,49 @@
     border-color: var(--border-hairline);
   }
 
-  /* Organic Botanical Asset Blending */
+  /* Real-Alpha Botanical & Engraving Ornament Blending (Asset Pack v2) */
+  .asset-alpha-ornament {
+    pointer-events: none;
+    user-select: none;
+    opacity: 0.34;
+  }
+
+  .asset-alpha-ornament-subtle {
+    pointer-events: none;
+    user-select: none;
+    opacity: 0.22;
+  }
+
+  [data-theme="dark"] .asset-alpha-ornament {
+    opacity: 0.24;
+  }
+
+  [data-theme="dark"] .asset-alpha-ornament-subtle {
+    opacity: 0.16;
+  }
+
+  /* Engravings preserve tonal detail on both light and dark surfaces (integration.md §3) */
+  .asset-engraving-ornament {
+    pointer-events: none;
+    user-select: none;
+    opacity: 0.24;
+  }
+
+  [data-theme="dark"] .asset-engraving-ornament {
+    filter: invert(0.92) sepia(0.18) brightness(0.92);
+    opacity: 0.18;
+  }
+
   .botanical-plate {
     pointer-events: none;
     user-select: none;
-    mix-blend-mode: multiply;
-    opacity: 0.88;
-  }
-
-  [data-theme="dark"] .botanical-plate {
-    mix-blend-mode: screen;
-    filter: invert(1) sepia(0.28) hue-rotate(15deg) brightness(0.85) contrast(1.05);
     opacity: 0.28;
   }
 
   .botanical-plate-subtle {
     pointer-events: none;
     user-select: none;
-    mix-blend-mode: multiply;
-    opacity: 0.52;
-  }
-
-  [data-theme="dark"] .botanical-plate-subtle {
-    mix-blend-mode: screen;
-    filter: invert(1) sepia(0.25) brightness(0.75);
-    opacity: 0.16;
+    opacity: 0.2;
   }
 
   /* Organic Image Clips */

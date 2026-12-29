@@ -12,6 +12,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { BiblosEmblem } from "./BiblosEmblem";
 import { CloseIcon, MaximizeIcon, MinimizeIcon } from "./icons";
+import { getBrandMarkUrl } from "../services/assetPackLoader";
 import { getStoredTheme, subscribeTheme, toggleTheme, type BiblosTheme } from "../services/themeService";
 import { getBookmarkedSpecies } from "../services/cache";
 
@@ -75,6 +76,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
   const navigate = useNavigate();
   const [theme, setTheme] = useState<BiblosTheme>(() => getStoredTheme());
   const [bookmarkCount, setBookmarkCount] = useState(() => getBookmarkedSpecies().length);
+  const [brandImgFailed, setBrandImgFailed] = useState(false);
 
   useEffect(() => {
     const unsub = subscribeTheme(setTheme);
@@ -98,7 +100,17 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
           className="flex shrink-0 items-center gap-2 pr-2.5 border-r border-white/12 group"
           title="Biblos Zoes — Discover"
         >
-          <BiblosEmblem className="h-7 w-7 text-[#F2F0E6] transition-transform duration-200 group-hover:scale-105" />
+          {brandImgFailed ? (
+            <BiblosEmblem className="h-7 w-7 text-[#F2F0E6] transition-transform duration-200 group-hover:scale-105" />
+          ) : (
+            <img
+              src={getBrandMarkUrl("dark")}
+              alt=""
+              aria-hidden="true"
+              onError={() => setBrandImgFailed(true)}
+              className="h-7 w-7 object-contain transition-transform duration-200 group-hover:scale-105"
+            />
+          )}
           <div className="flex flex-col leading-none">
             <span className="text-[0.95rem] font-extrabold tracking-[-0.02em] text-[#F2F0E6]">
               Biblos Zoes
@@ -134,7 +146,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
         {/* Primary Desktop Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="flex items-center gap-0.5 overflow-x-auto no-scrollbar"
+          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
         >
           {NAV_ITEMS.map((item) => (
             <NavLink
@@ -143,7 +155,7 @@ export function TopNav({ onOpenGlobalSearch }: TopNavProps) {
               end={item.end}
               className={({ isActive }) =>
                 [
-                  "relative shrink-0 rounded-md px-2.5 py-1.5 text-[0.8rem] font-semibold tracking-[-0.01em] transition",
+                  "relative shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[0.78rem] font-semibold tracking-[-0.01em] transition xl:px-2.5 xl:text-[0.8rem]",
                   isActive
                     ? "bg-[#CB5A42] text-white shadow-sm"
                     : "text-[#D7D8CE] hover:bg-white/8 hover:text-white",

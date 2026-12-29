@@ -1,0 +1,4201 @@
+[
+  {
+    "id": "engraving/ammonite",
+    "path": "engraving/ammonite.webp",
+    "category": "engraving",
+    "label": "Ammonite",
+    "width": 366,
+    "height": 388,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "deep-time",
+      "marine"
+    ],
+    "alt_text": "Illustrative artwork: ammonite",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      40,
+      26,
+      390,
+      398
+    ],
+    "transparent_fraction": 0.345,
+    "content_bounds_px": [
+      13,
+      13,
+      353,
+      375
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "55e81738fc310351dce4272d31d5cf10012cac882665a7f9615ff2147aab46c0",
+    "bytes": 78088
+  },
+  {
+    "id": "engraving/nautilus",
+    "path": "engraving/nautilus.webp",
+    "category": "engraving",
+    "label": "Nautilus",
+    "width": 367,
+    "height": 363,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: nautilus",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      439,
+      39,
+      790,
+      386
+    ],
+    "transparent_fraction": 0.354,
+    "content_bounds_px": [
+      13,
+      13,
+      354,
+      350
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "763cb58c6e619513ce95b10c9cbba7bcef9b8f162cea1fba4e4944a29ce73b92",
+    "bytes": 65548
+  },
+  {
+    "id": "engraving/feline_skull",
+    "path": "engraving/feline_skull.webp",
+    "category": "engraving",
+    "label": "Feline skull",
+    "width": 403,
+    "height": 351,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: feline skull",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      833,
+      49,
+      1220,
+      384
+    ],
+    "transparent_fraction": 0.453,
+    "content_bounds_px": [
+      13,
+      13,
+      390,
+      338
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "0cb87ff90e90906ca0b2c3a8f73d11fad0982c0a9e4634870366826184c2ec51",
+    "bytes": 69190
+  },
+  {
+    "id": "engraving/feather",
+    "path": "engraving/feather.webp",
+    "category": "engraving",
+    "label": "Feather",
+    "width": 368,
+    "height": 420,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: feather",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      51,
+      419,
+      403,
+      823
+    ],
+    "transparent_fraction": 0.613,
+    "content_bounds_px": [
+      13,
+      13,
+      355,
+      407
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "377aad86e411a523e71cb033efe93593c631a86fa272ce4aba4ccdfbd045e5cc",
+    "bytes": 62208
+  },
+  {
+    "id": "engraving/butterfly_wing",
+    "path": "engraving/butterfly_wing.webp",
+    "category": "engraving",
+    "label": "Butterfly wing",
+    "width": 322,
+    "height": 397,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: butterfly wing",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      463,
+      428,
+      769,
+      809
+    ],
+    "transparent_fraction": 0.454,
+    "content_bounds_px": [
+      13,
+      13,
+      309,
+      384
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "4cbb7f44464a51eb199c873fafcba2548cade1e6001c27bec1442632d0431712",
+    "bytes": 58892
+  },
+  {
+    "id": "engraving/dragonfly",
+    "path": "engraving/dragonfly.webp",
+    "category": "engraving",
+    "label": "Dragonfly",
+    "width": 454,
+    "height": 379,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: dragonfly",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      809,
+      439,
+      1247,
+      802
+    ],
+    "transparent_fraction": 0.693,
+    "content_bounds_px": [
+      13,
+      13,
+      441,
+      366
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a1d037c8a858dab083341567559660baaf40a3672b1663a5c8c285cb25494271",
+    "bytes": 60112
+  },
+  {
+    "id": "engraving/fern",
+    "path": "engraving/fern.webp",
+    "category": "engraving",
+    "label": "Fern",
+    "width": 374,
+    "height": 415,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "plantae",
+      "vegetation"
+    ],
+    "alt_text": "Illustrative artwork: fern",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      26,
+      820,
+      384,
+      1219
+    ],
+    "transparent_fraction": 0.683,
+    "content_bounds_px": [
+      13,
+      13,
+      361,
+      402
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "80a543f0c028a069fce66d72b38417f6af70b6c361d120495d7f5e2f1266a7b1",
+    "bytes": 81040
+  },
+  {
+    "id": "engraving/mushrooms",
+    "path": "engraving/mushrooms.webp",
+    "category": "engraving",
+    "label": "Mushrooms",
+    "width": 333,
+    "height": 400,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "fungi",
+      "forest"
+    ],
+    "alt_text": "Illustrative artwork: mushrooms",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      447,
+      834,
+      764,
+      1218
+    ],
+    "transparent_fraction": 0.414,
+    "content_bounds_px": [
+      13,
+      13,
+      320,
+      387
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "df5c6e24b85c079c4ad01e71679ee7091274efaa45706d45ade629a6862a2751",
+    "bytes": 81854
+  },
+  {
+    "id": "engraving/spiral_shell",
+    "path": "engraving/spiral_shell.webp",
+    "category": "engraving",
+    "label": "Spiral shell",
+    "width": 344,
+    "height": 414,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: spiral shell",
+    "source_sheet": "engravings_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      856,
+      821,
+      1184,
+      1219
+    ],
+    "transparent_fraction": 0.505,
+    "content_bounds_px": [
+      13,
+      13,
+      331,
+      401
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "18c5970d5e4933f604fa44a0386a4b49b63692e942de2798a6f42584afb65e38",
+    "bytes": 61278
+  },
+  {
+    "id": "engraving/tentacle",
+    "path": "engraving/tentacle.webp",
+    "category": "engraving",
+    "label": "Tentacle",
+    "width": 285,
+    "height": 324,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: tentacle",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      56,
+      38,
+      325,
+      346
+    ],
+    "transparent_fraction": 0.615,
+    "content_bounds_px": [
+      9,
+      13,
+      272,
+      311
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "29a45ac6881ee07f445e37cfade72827a6180dcc5133c66a0371555a3e33bc70",
+    "bytes": 38974
+  },
+  {
+    "id": "engraving/coral",
+    "path": "engraving/coral.webp",
+    "category": "engraving",
+    "label": "Coral",
+    "width": 341,
+    "height": 327,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: coral",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      378,
+      27,
+      703,
+      338
+    ],
+    "transparent_fraction": 0.648,
+    "content_bounds_px": [
+      13,
+      13,
+      328,
+      314
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "473d9a076d559b7aea3a55842945d87c2c2f41d2db612f146ee3b67fde8f175b",
+    "bytes": 54060
+  },
+  {
+    "id": "engraving/fish_skeleton",
+    "path": "engraving/fish_skeleton.webp",
+    "category": "engraving",
+    "label": "Fish skeleton",
+    "width": 350,
+    "height": 217,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: fish skeleton",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      739,
+      85,
+      1073,
+      286
+    ],
+    "transparent_fraction": 0.647,
+    "content_bounds_px": [
+      13,
+      13,
+      337,
+      204
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "40a266c39922cd32badce64468b0fb0e7ece9158a95fb294bb108e2bed92f70e",
+    "bytes": 41594
+  },
+  {
+    "id": "engraving/mammal_skull",
+    "path": "engraving/mammal_skull.webp",
+    "category": "engraving",
+    "label": "Mammal skull",
+    "width": 324,
+    "height": 237,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: mammal skull",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1114,
+      79,
+      1422,
+      300
+    ],
+    "transparent_fraction": 0.451,
+    "content_bounds_px": [
+      13,
+      13,
+      311,
+      224
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "4efc85e7522c26cbc11c18b5c003a014187bac077040e69d47c6b09e1ddf0615",
+    "bytes": 37652
+  },
+  {
+    "id": "engraving/beetle",
+    "path": "engraving/beetle.webp",
+    "category": "engraving",
+    "label": "Beetle",
+    "width": 276,
+    "height": 330,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: beetle",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      53,
+      383,
+      313,
+      697
+    ],
+    "transparent_fraction": 0.66,
+    "content_bounds_px": [
+      13,
+      13,
+      263,
+      317
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "0884fd0340100545e28069ed0ae379ed0d227bcb943c5ec3969027d03671ae15",
+    "bytes": 38354
+  },
+  {
+    "id": "engraving/lizard",
+    "path": "engraving/lizard.webp",
+    "category": "engraving",
+    "label": "Lizard",
+    "width": 337,
+    "height": 293,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: lizard",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      376,
+      398,
+      697,
+      675
+    ],
+    "transparent_fraction": 0.722,
+    "content_bounds_px": [
+      13,
+      13,
+      324,
+      280
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "2852f679a15fce62c37754651e51fe7960f493899fc097ae5e9bed57102134a4",
+    "bytes": 35936
+  },
+  {
+    "id": "engraving/bird",
+    "path": "engraving/bird.webp",
+    "category": "engraving",
+    "label": "Bird",
+    "width": 339,
+    "height": 327,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: bird",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      739,
+      384,
+      1062,
+      695
+    ],
+    "transparent_fraction": 0.674,
+    "content_bounds_px": [
+      13,
+      13,
+      326,
+      314
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "6e3f361ca3f5344e3380e594dc7e99f23d6c35bf6cd05db944aa12835948bfe4",
+    "bytes": 40876
+  },
+  {
+    "id": "engraving/flower_section",
+    "path": "engraving/flower_section.webp",
+    "category": "engraving",
+    "label": "Flower section",
+    "width": 347,
+    "height": 329,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: flower section",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1103,
+      380,
+      1434,
+      693
+    ],
+    "transparent_fraction": 0.558,
+    "content_bounds_px": [
+      13,
+      13,
+      334,
+      316
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "f93a6494fcc01ac8ebd6abbb5af47ca5cf4471179a25c90fe0492add80e3a23f",
+    "bytes": 45830
+  },
+  {
+    "id": "engraving/seed_pod",
+    "path": "engraving/seed_pod.webp",
+    "category": "engraving",
+    "label": "Seed pod",
+    "width": 263,
+    "height": 344,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: seed pod",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      63,
+      733,
+      310,
+      1061
+    ],
+    "transparent_fraction": 0.561,
+    "content_bounds_px": [
+      13,
+      13,
+      250,
+      331
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "28e5f7b2df6ecfaf2433d9f4eea3992daf040aff1eac8989411d2f9df904a2f4",
+    "bytes": 36984
+  },
+  {
+    "id": "engraving/radiolarian",
+    "path": "engraving/radiolarian.webp",
+    "category": "engraving",
+    "label": "Radiolarian",
+    "width": 365,
+    "height": 360,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "microbes",
+      "protists",
+      "marine"
+    ],
+    "alt_text": "Illustrative artwork: radiolarian",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      369,
+      724,
+      718,
+      1068
+    ],
+    "transparent_fraction": 0.728,
+    "content_bounds_px": [
+      13,
+      13,
+      352,
+      347
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "93ce13b84ea3b53aaa02aa30ced01243188c08fab503d6d290cd50431ad65441",
+    "bytes": 42140
+  },
+  {
+    "id": "engraving/leaf_veins",
+    "path": "engraving/leaf_veins.webp",
+    "category": "engraving",
+    "label": "Leaf veins",
+    "width": 311,
+    "height": 347,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: leaf veins",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      758,
+      736,
+      1053,
+      1067
+    ],
+    "transparent_fraction": 0.443,
+    "content_bounds_px": [
+      13,
+      13,
+      298,
+      334
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "b3af5831ca9cf7cf2733886a9998ddc39b975eb6112cbb07777ed48b6e5df87c",
+    "bytes": 59704
+  },
+  {
+    "id": "engraving/feather_detail",
+    "path": "engraving/feather_detail.webp",
+    "category": "engraving",
+    "label": "Feather detail",
+    "width": 329,
+    "height": 349,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Editorial marginalia / taxonomy ornament",
+    "guidance": "Preserve tonal detail; use as editorial marginalia, not scientific anatomy.",
+    "tags": [
+      "engraving"
+    ],
+    "alt_text": "Illustrative artwork: feather detail",
+    "source_sheet": "engravings_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1117,
+      733,
+      1430,
+      1066
+    ],
+    "transparent_fraction": 0.592,
+    "content_bounds_px": [
+      13,
+      13,
+      316,
+      336
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "3506fe3b039a8171c0c6b8070f098af47c646d5f52ffcc4ec286bbc6fb31f933",
+    "bytes": 52134
+  },
+  {
+    "id": "botanical/amber_skeleton_leaf",
+    "path": "botanical/amber_skeleton_leaf.webp",
+    "category": "botanical",
+    "label": "Amber skeleton leaf",
+    "width": 322,
+    "height": 411,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: amber skeleton leaf",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      70,
+      6,
+      376,
+      401
+    ],
+    "transparent_fraction": 0.471,
+    "content_bounds_px": [
+      13,
+      13,
+      309,
+      398
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "b383458c5ce4cd4269b5a5041fb0671b206a97df8e03d82d5c341c2e873afb44",
+    "bytes": 77658
+  },
+  {
+    "id": "botanical/green_skeleton_leaf",
+    "path": "botanical/green_skeleton_leaf.webp",
+    "category": "botanical",
+    "label": "Green skeleton leaf",
+    "width": 286,
+    "height": 409,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: green skeleton leaf",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      507,
+      8,
+      777,
+      401
+    ],
+    "transparent_fraction": 0.488,
+    "content_bounds_px": [
+      13,
+      13,
+      273,
+      396
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "9b4696baf0b9c19c76bd7f5e3bd5193562d5366e045cdf21007a98aff6fc3599",
+    "bytes": 54760
+  },
+  {
+    "id": "botanical/monstera",
+    "path": "botanical/monstera.webp",
+    "category": "botanical",
+    "label": "Monstera",
+    "width": 384,
+    "height": 397,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: monstera",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      878,
+      22,
+      1246,
+      403
+    ],
+    "transparent_fraction": 0.453,
+    "content_bounds_px": [
+      13,
+      13,
+      371,
+      384
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "63e414e1e807e924b191dad0a30ac5aba4457cdc60601a603c3140fc4d29ffe4",
+    "bytes": 62236
+  },
+  {
+    "id": "botanical/fern",
+    "path": "botanical/fern.webp",
+    "category": "botanical",
+    "label": "Fern",
+    "width": 410,
+    "height": 358,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "plantae",
+      "vegetation"
+    ],
+    "alt_text": "Illustrative artwork: fern",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      29,
+      434,
+      423,
+      776
+    ],
+    "transparent_fraction": 0.703,
+    "content_bounds_px": [
+      13,
+      13,
+      397,
+      345
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "5e34a5d7ab1f9c0952966ad3ca5355ba97f5acf41315d00e088dc16b4da65ab5",
+    "bytes": 55894
+  },
+  {
+    "id": "botanical/ginkgo",
+    "path": "botanical/ginkgo.webp",
+    "category": "botanical",
+    "label": "Ginkgo",
+    "width": 401,
+    "height": 372,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: ginkgo",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      446,
+      427,
+      831,
+      783
+    ],
+    "transparent_fraction": 0.627,
+    "content_bounds_px": [
+      13,
+      13,
+      388,
+      359
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "c617951a7b01687c4f56fd7dc42a343c76a5a09261a39c640420245fab5fbb77",
+    "bytes": 43064
+  },
+  {
+    "id": "botanical/eucalyptus",
+    "path": "botanical/eucalyptus.webp",
+    "category": "botanical",
+    "label": "Eucalyptus",
+    "width": 385,
+    "height": 376,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: eucalyptus",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      885,
+      422,
+      1254,
+      782
+    ],
+    "transparent_fraction": 0.684,
+    "content_bounds_px": [
+      13,
+      13,
+      372,
+      363
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "53890fb2b81c151f3274782f45fdef5caf1ad2a51c5c1b9bd91f96280f2e99fd",
+    "bytes": 38550
+  },
+  {
+    "id": "botanical/pine",
+    "path": "botanical/pine.webp",
+    "category": "botanical",
+    "label": "Pine",
+    "width": 404,
+    "height": 413,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: pine",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      30,
+      790,
+      418,
+      1187
+    ],
+    "transparent_fraction": 0.573,
+    "content_bounds_px": [
+      13,
+      13,
+      391,
+      400
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "f1b3498352531bfe1a6902f98aa246c3c1c631ada7b401c6216504c9d2cbf081",
+    "bytes": 94424
+  },
+  {
+    "id": "botanical/oak",
+    "path": "botanical/oak.webp",
+    "category": "botanical",
+    "label": "Oak",
+    "width": 388,
+    "height": 391,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: oak",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      459,
+      802,
+      831,
+      1177
+    ],
+    "transparent_fraction": 0.587,
+    "content_bounds_px": [
+      13,
+      13,
+      375,
+      378
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "4b1a0a86411947430158f6ba926499523c1c518fcb5bc4ca0557d4d3624e140b",
+    "bytes": 57366
+  },
+  {
+    "id": "botanical/ivy",
+    "path": "botanical/ivy.webp",
+    "category": "botanical",
+    "label": "Ivy",
+    "width": 412,
+    "height": 417,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: ivy",
+    "source_sheet": "botanical_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      864,
+      795,
+      1260,
+      1196
+    ],
+    "transparent_fraction": 0.765,
+    "content_bounds_px": [
+      13,
+      13,
+      399,
+      404
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "e45b6981d2b422020059f7fae06d40f1beb83f59ce8dd93f8e2ec6fb11bcefa1",
+    "bytes": 39016
+  },
+  {
+    "id": "botanical/maple",
+    "path": "botanical/maple.webp",
+    "category": "botanical",
+    "label": "Maple",
+    "width": 349,
+    "height": 372,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: maple",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      13,
+      3,
+      346,
+      359
+    ],
+    "transparent_fraction": 0.637,
+    "content_bounds_px": [
+      13,
+      13,
+      336,
+      359
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "8eeffaeea740a0abd1865fcfb13104a9b79efe7ad1ab17d3f5507e4b4eebbfe9",
+    "bytes": 40108
+  },
+  {
+    "id": "botanical/olive",
+    "path": "botanical/olive.webp",
+    "category": "botanical",
+    "label": "Olive",
+    "width": 344,
+    "height": 360,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: olive",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      381,
+      9,
+      709,
+      353
+    ],
+    "transparent_fraction": 0.693,
+    "content_bounds_px": [
+      13,
+      13,
+      331,
+      347
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "5ae4dc6dc435ed6b2d410450eaf0da4ca46ca68430ce66caf4eb1bdf77412baf",
+    "bytes": 41544
+  },
+  {
+    "id": "botanical/palm",
+    "path": "botanical/palm.webp",
+    "category": "botanical",
+    "label": "Palm",
+    "width": 347,
+    "height": 361,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: palm",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      738,
+      9,
+      1069,
+      354
+    ],
+    "transparent_fraction": 0.524,
+    "content_bounds_px": [
+      13,
+      13,
+      334,
+      348
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "73b82ffea93bd36363699c7cfda49daed52abe15a4acb5e00dec1d204fe7268d",
+    "bytes": 64028
+  },
+  {
+    "id": "botanical/wildflowers",
+    "path": "botanical/wildflowers.webp",
+    "category": "botanical",
+    "label": "Wildflowers",
+    "width": 340,
+    "height": 364,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: wildflowers",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1107,
+      8,
+      1431,
+      356
+    ],
+    "transparent_fraction": 0.768,
+    "content_bounds_px": [
+      13,
+      13,
+      327,
+      351
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "63e5ec341786b56db610ae8126f809c72b8895d5281087a287c4c0f65e53fb38",
+    "bytes": 46940
+  },
+  {
+    "id": "botanical/heliconia",
+    "path": "botanical/heliconia.webp",
+    "category": "botanical",
+    "label": "Heliconia",
+    "width": 318,
+    "height": 370,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: heliconia",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      29,
+      365,
+      331,
+      719
+    ],
+    "transparent_fraction": 0.695,
+    "content_bounds_px": [
+      13,
+      13,
+      305,
+      357
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "033d91d2d1de6261c7b9345d4af0873855957466d02a51540ea7f78d2c09b1f9",
+    "bytes": 32044
+  },
+  {
+    "id": "botanical/orchid",
+    "path": "botanical/orchid.webp",
+    "category": "botanical",
+    "label": "Orchid",
+    "width": 360,
+    "height": 312,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: orchid",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      371,
+      383,
+      715,
+      679
+    ],
+    "transparent_fraction": 0.402,
+    "content_bounds_px": [
+      13,
+      13,
+      347,
+      299
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "1883b975c1712626e7314210a1ba4f6191e17619c061ea8ac6d4f541adc6bba6",
+    "bytes": 48916
+  },
+  {
+    "id": "botanical/bamboo",
+    "path": "botanical/bamboo.webp",
+    "category": "botanical",
+    "label": "Bamboo",
+    "width": 357,
+    "height": 371,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: bamboo",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      736,
+      364,
+      1077,
+      719
+    ],
+    "transparent_fraction": 0.826,
+    "content_bounds_px": [
+      13,
+      13,
+      344,
+      358
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "b05342207fd3baf6e80d26c2c961d37c0fe249daca6bbd6ae601ac21392c9281",
+    "bytes": 31366
+  },
+  {
+    "id": "botanical/moss",
+    "path": "botanical/moss.webp",
+    "category": "botanical",
+    "label": "Moss",
+    "width": 361,
+    "height": 282,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: moss",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1094,
+      404,
+      1439,
+      670
+    ],
+    "transparent_fraction": 0.486,
+    "content_bounds_px": [
+      13,
+      13,
+      348,
+      269
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a56b3b6c9273ef1a69f26eb23275abd3ca77e0f9fc2ea1a8b43820796aaf9d5d",
+    "bytes": 55434
+  },
+  {
+    "id": "botanical/lichen",
+    "path": "botanical/lichen.webp",
+    "category": "botanical",
+    "label": "Lichen",
+    "width": 353,
+    "height": 331,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: lichen",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      13,
+      746,
+      350,
+      1061
+    ],
+    "transparent_fraction": 0.511,
+    "content_bounds_px": [
+      13,
+      13,
+      340,
+      318
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "77d199ef92aad0fe647b91dbeb4b4d296fadf8b0e8f067c1e137cc815330ab10",
+    "bytes": 52802
+  },
+  {
+    "id": "botanical/dandelion",
+    "path": "botanical/dandelion.webp",
+    "category": "botanical",
+    "label": "Dandelion",
+    "width": 305,
+    "height": 367,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: dandelion",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      399,
+      729,
+      688,
+      1080
+    ],
+    "transparent_fraction": 0.52,
+    "content_bounds_px": [
+      13,
+      13,
+      292,
+      354
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "5e770208d48c1b45d82aa8ec399263b8251976c32ef62d36e89bfc7d2a67fd37",
+    "bytes": 50422
+  },
+  {
+    "id": "botanical/roots",
+    "path": "botanical/roots.webp",
+    "category": "botanical",
+    "label": "Roots",
+    "width": 354,
+    "height": 369,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: roots",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      735,
+      726,
+      1073,
+      1079
+    ],
+    "transparent_fraction": 0.802,
+    "content_bounds_px": [
+      13,
+      13,
+      343,
+      356
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "f0de94a9be1d19aad4371d00cf53a147f8747a795d0ef35113d995966f5747fc",
+    "bytes": 49034
+  },
+  {
+    "id": "botanical/succulent",
+    "path": "botanical/succulent.webp",
+    "category": "botanical",
+    "label": "Succulent",
+    "width": 367,
+    "height": 333,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Corner decoration / divider",
+    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
+    "tags": [
+      "botanical"
+    ],
+    "alt_text": "Illustrative artwork: succulent",
+    "source_sheet": "botanical_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1090,
+      742,
+      1441,
+      1059
+    ],
+    "transparent_fraction": 0.419,
+    "content_bounds_px": [
+      13,
+      13,
+      354,
+      320
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a31aab7f0b3ce94fb0f31eddc2c9b81e09c7ed4d59e790cfee2d3ed19c6d39fb",
+    "bytes": 42148
+  },
+  {
+    "id": "specimen/kingfisher",
+    "path": "specimen/kingfisher.webp",
+    "category": "specimen",
+    "label": "Kingfisher",
+    "width": 345,
+    "height": 364,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "birds",
+      "aerial"
+    ],
+    "alt_text": "Illustrative artwork: kingfisher",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      77,
+      43,
+      406,
+      391
+    ],
+    "transparent_fraction": 0.6,
+    "content_bounds_px": [
+      13,
+      13,
+      332,
+      351
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "d021e73918db3a17dc64d702748eff686c7022342cbecfdf148ec1b70e7f4958",
+    "bytes": 45400
+  },
+  {
+    "id": "specimen/tree_frog",
+    "path": "specimen/tree_frog.webp",
+    "category": "specimen",
+    "label": "Tree frog",
+    "width": 371,
+    "height": 297,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: tree frog",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      452,
+      97,
+      807,
+      378
+    ],
+    "transparent_fraction": 0.53,
+    "content_bounds_px": [
+      13,
+      13,
+      358,
+      284
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "73d6c132fb13144ae064d1dd5f2e2f86e584ce42758b85e916c6eb6e7420f640",
+    "bytes": 44996
+  },
+  {
+    "id": "specimen/jewel_beetle",
+    "path": "specimen/jewel_beetle.webp",
+    "category": "specimen",
+    "label": "Jewel beetle",
+    "width": 302,
+    "height": 367,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "insects",
+      "arthropods"
+    ],
+    "alt_text": "Illustrative artwork: jewel beetle",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      896,
+      40,
+      1182,
+      391
+    ],
+    "transparent_fraction": 0.662,
+    "content_bounds_px": [
+      13,
+      13,
+      289,
+      354
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "58826ab5413db3717885772615c76662db6edc93d119ec46efa7486333f4bdc5",
+    "bytes": 45270
+  },
+  {
+    "id": "specimen/butterfly",
+    "path": "specimen/butterfly.webp",
+    "category": "specimen",
+    "label": "Butterfly",
+    "width": 406,
+    "height": 291,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: butterfly",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      19,
+      476,
+      409,
+      751
+    ],
+    "transparent_fraction": 0.438,
+    "content_bounds_px": [
+      13,
+      13,
+      393,
+      278
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "9cc260de4e9c6e2c7042d79945627993b97c819c1649689a0f2b401081fe0233",
+    "bytes": 56792
+  },
+  {
+    "id": "specimen/nautilus",
+    "path": "specimen/nautilus.webp",
+    "category": "specimen",
+    "label": "Nautilus",
+    "width": 373,
+    "height": 336,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: nautilus",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      446,
+      457,
+      803,
+      777
+    ],
+    "transparent_fraction": 0.325,
+    "content_bounds_px": [
+      13,
+      13,
+      360,
+      323
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "d4bcf2191b38076d4eba15f34f6b4bfc53d75c5a8103a5697379aa61b83c579f",
+    "bytes": 55182
+  },
+  {
+    "id": "specimen/mushroom",
+    "path": "specimen/mushroom.webp",
+    "category": "specimen",
+    "label": "Mushroom",
+    "width": 355,
+    "height": 374,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "fungi",
+      "forest"
+    ],
+    "alt_text": "Illustrative artwork: mushroom",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      874,
+      436,
+      1213,
+      794
+    ],
+    "transparent_fraction": 0.564,
+    "content_bounds_px": [
+      13,
+      13,
+      342,
+      361
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "8d5c2648ef8b090be6ff891deeaa811d13be9c3333073b302dc8bb33d31b4c19",
+    "bytes": 49070
+  },
+  {
+    "id": "specimen/fern",
+    "path": "specimen/fern.webp",
+    "category": "specimen",
+    "label": "Fern",
+    "width": 380,
+    "height": 386,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "plantae",
+      "vegetation"
+    ],
+    "alt_text": "Illustrative artwork: fern",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      35,
+      839,
+      399,
+      1209
+    ],
+    "transparent_fraction": 0.646,
+    "content_bounds_px": [
+      13,
+      13,
+      367,
+      373
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "b29dcda89128d8689fc95b6710b029d7c1470f42d4a15d9a4e0d39e81f406bd5",
+    "bytes": 61674
+  },
+  {
+    "id": "specimen/ammonite",
+    "path": "specimen/ammonite.webp",
+    "category": "specimen",
+    "label": "Ammonite",
+    "width": 380,
+    "height": 354,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "deep-time",
+      "marine"
+    ],
+    "alt_text": "Illustrative artwork: ammonite",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      444,
+      853,
+      808,
+      1191
+    ],
+    "transparent_fraction": 0.345,
+    "content_bounds_px": [
+      13,
+      13,
+      367,
+      341
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "6538fd29657fcecf59c55f5be02917adfc838cbc1e02b9a861d03f571f00f744",
+    "bytes": 67470
+  },
+  {
+    "id": "specimen/sea_star",
+    "path": "specimen/sea_star.webp",
+    "category": "specimen",
+    "label": "Sea star",
+    "width": 367,
+    "height": 362,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: sea star",
+    "source_sheet": "specimens_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      862,
+      847,
+      1213,
+      1193
+    ],
+    "transparent_fraction": 0.628,
+    "content_bounds_px": [
+      13,
+      13,
+      354,
+      349
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "1681fc48afa9a1281293b8120758ea07d56b3e47209a0486703567a7e39400b2",
+    "bytes": 44674
+  },
+  {
+    "id": "specimen/crab",
+    "path": "specimen/crab.webp",
+    "category": "specimen",
+    "label": "Crab",
+    "width": 464,
+    "height": 371,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: crab",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      5,
+      45,
+      453,
+      400
+    ],
+    "transparent_fraction": 0.576,
+    "content_bounds_px": [
+      13,
+      13,
+      451,
+      358
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "122067f54b51603e035b8f7a9d3e5cb95700323bd3cbd4ccf2fdd801958f4ed7",
+    "bytes": 78478
+  },
+  {
+    "id": "specimen/mantis",
+    "path": "specimen/mantis.webp",
+    "category": "specimen",
+    "label": "Mantis",
+    "width": 421,
+    "height": 403,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: mantis",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      466,
+      26,
+      871,
+      413
+    ],
+    "transparent_fraction": 0.818,
+    "content_bounds_px": [
+      13,
+      13,
+      408,
+      390
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "17832bbd23013fefa6abcf14087f489709708c025be2f5d5698803a9a52fb16f",
+    "bytes": 41380
+  },
+  {
+    "id": "specimen/trilobite",
+    "path": "specimen/trilobite.webp",
+    "category": "specimen",
+    "label": "Trilobite",
+    "width": 384,
+    "height": 422,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "deep-time",
+      "fossils"
+    ],
+    "alt_text": "Illustrative artwork: trilobite",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      887,
+      14,
+      1255,
+      420
+    ],
+    "transparent_fraction": 0.317,
+    "content_bounds_px": [
+      13,
+      13,
+      371,
+      409
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "d493c690fad8e10d7fd5e75f60eb46f661c11ca064370f66624de5be49b64af7",
+    "bytes": 90366
+  },
+  {
+    "id": "specimen/coelacanth",
+    "path": "specimen/coelacanth.webp",
+    "category": "specimen",
+    "label": "Coelacanth",
+    "width": 486,
+    "height": 299,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: coelacanth",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      4,
+      483,
+      474,
+      766
+    ],
+    "transparent_fraction": 0.537,
+    "content_bounds_px": [
+      13,
+      13,
+      473,
+      286
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "d9c8d7b6b63fa331204bf9d1aa30e964d3cee5200461197028053b6ae061c3f3",
+    "bytes": 66194
+  },
+  {
+    "id": "specimen/pine_cone",
+    "path": "specimen/pine_cone.webp",
+    "category": "specimen",
+    "label": "Pine cone",
+    "width": 321,
+    "height": 409,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: pine cone",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      482,
+      416,
+      787,
+      809
+    ],
+    "transparent_fraction": 0.394,
+    "content_bounds_px": [
+      13,
+      13,
+      308,
+      396
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "386db999aa9fe003c3295b3e6d47883523932ecce376bddb04359672b619a3ab",
+    "bytes": 65162
+  },
+  {
+    "id": "specimen/sea_urchin",
+    "path": "specimen/sea_urchin.webp",
+    "category": "specimen",
+    "label": "Sea urchin",
+    "width": 433,
+    "height": 398,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "specimen"
+    ],
+    "alt_text": "Illustrative artwork: sea urchin",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      836,
+      423,
+      1253,
+      805
+    ],
+    "transparent_fraction": 0.497,
+    "content_bounds_px": [
+      13,
+      13,
+      420,
+      385
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "d0913a6e760c7f79da0bdde4aab558cbddd519b2f9d40f30d39c93e56b482ca3",
+    "bytes": 99738
+  },
+  {
+    "id": "specimen/mushrooms",
+    "path": "specimen/mushrooms.webp",
+    "category": "specimen",
+    "label": "Mushrooms",
+    "width": 426,
+    "height": 440,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "fungi",
+      "forest"
+    ],
+    "alt_text": "Illustrative artwork: mushrooms",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      12,
+      813,
+      422,
+      1237
+    ],
+    "transparent_fraction": 0.44,
+    "content_bounds_px": [
+      13,
+      13,
+      413,
+      427
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a148b4bb6d55f1b38077b98c855d97d9f43615e1fb92f2156ab65026d10bb330",
+    "bytes": 86014
+  },
+  {
+    "id": "specimen/spiral_fossil",
+    "path": "specimen/spiral_fossil.webp",
+    "category": "specimen",
+    "label": "Spiral fossil",
+    "width": 428,
+    "height": 419,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "deep-time",
+      "marine"
+    ],
+    "alt_text": "Illustrative artwork: spiral fossil",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      429,
+      827,
+      841,
+      1230
+    ],
+    "transparent_fraction": 0.333,
+    "content_bounds_px": [
+      13,
+      13,
+      415,
+      406
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "cad558a94eab7245961a6f0e623df2257942a877093ccb34e3cf0897e28f9a34",
+    "bytes": 94650
+  },
+  {
+    "id": "specimen/radiolarian",
+    "path": "specimen/radiolarian.webp",
+    "category": "specimen",
+    "label": "Radiolarian",
+    "width": 422,
+    "height": 440,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "microbes",
+      "protists",
+      "marine"
+    ],
+    "alt_text": "Illustrative artwork: radiolarian",
+    "source_sheet": "specimens_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      848,
+      811,
+      1254,
+      1235
+    ],
+    "transparent_fraction": 0.666,
+    "content_bounds_px": [
+      13,
+      13,
+      409,
+      427
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "cd8608d2e18cac55e1e34e86a8dbf6af9f87fa6c79846e30b7e2dda01e900910",
+    "bytes": 59544
+  },
+  {
+    "id": "specimen/red_fox",
+    "path": "specimen/red_fox.webp",
+    "category": "specimen",
+    "label": "Red fox",
+    "width": 460,
+    "height": 316,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "mammals",
+      "terrestrial"
+    ],
+    "alt_text": "Illustrative artwork: red fox",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      55,
+      15,
+      499,
+      315
+    ],
+    "transparent_fraction": 0.606,
+    "content_bounds_px": [
+      13,
+      13,
+      447,
+      303
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "3095ca7598a6a0e10ee7d0c3ebe24871bcb77cc99201bfa9e6c4fbf7a98077b3",
+    "bytes": 50634
+  },
+  {
+    "id": "specimen/chameleon",
+    "path": "specimen/chameleon.webp",
+    "category": "specimen",
+    "label": "Chameleon",
+    "width": 398,
+    "height": 309,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "reptiles",
+      "terrestrial"
+    ],
+    "alt_text": "Illustrative artwork: chameleon",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      566,
+      25,
+      948,
+      318
+    ],
+    "transparent_fraction": 0.515,
+    "content_bounds_px": [
+      13,
+      13,
+      385,
+      296
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "f7a01bedfe2559f41999418de4e49f2af8a1793a27aceab7957ce1873cce5c1f",
+    "bytes": 59116
+  },
+  {
+    "id": "specimen/fire_salamander",
+    "path": "specimen/fire_salamander.webp",
+    "category": "specimen",
+    "label": "Fire salamander",
+    "width": 473,
+    "height": 222,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "amphibians"
+    ],
+    "alt_text": "Illustrative artwork: fire salamander",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1047,
+      75,
+      1504,
+      281
+    ],
+    "transparent_fraction": 0.628,
+    "content_bounds_px": [
+      13,
+      13,
+      460,
+      209
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "1b44353e12902c0d0b1e1e78e974f503137053bcf1a5a19432bc49633d232142",
+    "bytes": 38674
+  },
+  {
+    "id": "specimen/manta_ray",
+    "path": "specimen/manta_ray.webp",
+    "category": "specimen",
+    "label": "Manta ray",
+    "width": 466,
+    "height": 310,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "marine",
+      "fish"
+    ],
+    "alt_text": "Illustrative artwork: manta ray",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      42,
+      357,
+      492,
+      651
+    ],
+    "transparent_fraction": 0.655,
+    "content_bounds_px": [
+      13,
+      13,
+      453,
+      297
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "dbdd3af842a1fbc488a74b8383f127eb9129147865221fbe75f8f769344e81d0",
+    "bytes": 34374
+  },
+  {
+    "id": "specimen/octopus",
+    "path": "specimen/octopus.webp",
+    "category": "specimen",
+    "label": "Octopus",
+    "width": 487,
+    "height": 319,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "animalia",
+      "marine",
+      "molluscs"
+    ],
+    "alt_text": "Illustrative artwork: octopus",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      532,
+      355,
+      1003,
+      658
+    ],
+    "transparent_fraction": 0.518,
+    "content_bounds_px": [
+      13,
+      13,
+      474,
+      306
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "274b51f0e283b780829c33399539e1f0e4360aa56a548149f02f0aaf824598ac",
+    "bytes": 75916
+  },
+  {
+    "id": "specimen/bacteria",
+    "path": "specimen/bacteria.webp",
+    "category": "specimen",
+    "label": "Bacteria",
+    "width": 491,
+    "height": 311,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "microbes",
+      "bacteria"
+    ],
+    "alt_text": "Illustrative artwork: bacteria",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1037,
+      351,
+      1512,
+      646
+    ],
+    "transparent_fraction": 0.663,
+    "content_bounds_px": [
+      13,
+      13,
+      478,
+      298
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "703494315c9d93eef749d64c9fe2bdf278b1c8682d5f11191c09bb2c416a2b49",
+    "bytes": 61566
+  },
+  {
+    "id": "specimen/amoeba",
+    "path": "specimen/amoeba.webp",
+    "category": "specimen",
+    "label": "Amoeba",
+    "width": 463,
+    "height": 330,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "microbes",
+      "protists"
+    ],
+    "alt_text": "Illustrative artwork: amoeba",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      46,
+      689,
+      493,
+      1003
+    ],
+    "transparent_fraction": 0.584,
+    "content_bounds_px": [
+      13,
+      13,
+      450,
+      317
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "0c2cd932e11427003dcdf1b68df86fc793b4a9029f8f3f4d2ec8205c5dd4c95b",
+    "bytes": 54894
+  },
+  {
+    "id": "specimen/bracket_fungi",
+    "path": "specimen/bracket_fungi.webp",
+    "category": "specimen",
+    "label": "Bracket fungi",
+    "width": 450,
+    "height": 331,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "fungi",
+      "forest"
+    ],
+    "alt_text": "Illustrative artwork: bracket fungi",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      551,
+      690,
+      985,
+      1005
+    ],
+    "transparent_fraction": 0.381,
+    "content_bounds_px": [
+      13,
+      13,
+      437,
+      318
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "645fdea620e498151e65704b81d0122d7f8e15292089db9df368264c94b1b4d4",
+    "bytes": 70416
+  },
+  {
+    "id": "specimen/flowering_sprig",
+    "path": "specimen/flowering_sprig.webp",
+    "category": "specimen",
+    "label": "Flowering sprig",
+    "width": 410,
+    "height": 338,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Visual category marker / featured-topic cutout",
+    "guidance": "Use a small illustrative card or header accent. Not a reliable identification image.",
+    "tags": [
+      "plantae",
+      "flowering"
+    ],
+    "alt_text": "Illustrative artwork: flowering sprig",
+    "source_sheet": "specimens_B2",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1075,
+      679,
+      1469,
+      1001
+    ],
+    "transparent_fraction": 0.615,
+    "content_bounds_px": [
+      13,
+      13,
+      397,
+      325
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "9b46363328c601550dece98d90786c336ce80e6414537010133615a7ee12b75a",
+    "bytes": 57788
+  },
+  {
+    "id": "texture/green_leaf",
+    "path": "texture/green_leaf.webp",
+    "category": "texture",
+    "label": "Green leaf",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: green leaf",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      1,
+      420,
+      414
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "ba3cf8ce16d88bbc3d3463f10ad95029898a65f1117bb853dd29543f2bcaee33",
+    "bytes": 95640
+  },
+  {
+    "id": "texture/orange_leaf",
+    "path": "texture/orange_leaf.webp",
+    "category": "texture",
+    "label": "Orange leaf",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: orange leaf",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      422,
+      1,
+      841,
+      414
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "f40ddb83ef42bf120ce409dc5df25e0db6ce539a77890b4b3c1433d155fd0527",
+    "bytes": 88070
+  },
+  {
+    "id": "texture/plant_cells",
+    "path": "texture/plant_cells.webp",
+    "category": "texture",
+    "label": "Plant cells",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: plant cells",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      843,
+      1,
+      1262,
+      414
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a96110fc058463114154c8c00be62cd6f8e17fbb2fc476d9b985364552c3b37a",
+    "bytes": 74906
+  },
+  {
+    "id": "texture/diatom",
+    "path": "texture/diatom.webp",
+    "category": "texture",
+    "label": "Diatom",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: diatom",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      416,
+      420,
+      829
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "c66cd5ab89668369e1bd40ef30aa838542da47d31c9e883b7898aafc2a3bcef6",
+    "bytes": 83100
+  },
+  {
+    "id": "texture/fish_scales",
+    "path": "texture/fish_scales.webp",
+    "category": "texture",
+    "label": "Fish scales",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: fish scales",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      422,
+      416,
+      841,
+      829
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a253f8d328ab564e99b14d46d7e54c51659f82db2c5910612a889dc09ee3ee3b",
+    "bytes": 85866
+  },
+  {
+    "id": "texture/beetle_shell",
+    "path": "texture/beetle_shell.webp",
+    "category": "texture",
+    "label": "Beetle shell",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: beetle shell",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      843,
+      416,
+      1262,
+      829
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "b8f821c4da34b01b3f9f8df677dfd2cf645427b07e84f5dc96c5ea110231a203",
+    "bytes": 83916
+  },
+  {
+    "id": "texture/chameleon",
+    "path": "texture/chameleon.webp",
+    "category": "texture",
+    "label": "Chameleon",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "animalia",
+      "reptiles",
+      "terrestrial"
+    ],
+    "alt_text": "Illustrative artwork: chameleon",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      831,
+      420,
+      1244
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "eebf4f43d9b6310be95b399f28f86911c197c250b2580782b8388c061bab8d4f",
+    "bytes": 78448
+  },
+  {
+    "id": "texture/moth_scales",
+    "path": "texture/moth_scales.webp",
+    "category": "texture",
+    "label": "Moth scales",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: moth scales",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      422,
+      831,
+      841,
+      1244
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "019e245e3a1c7bf7965206d3db45ed0d4cba2f849983a135bdaeef1a65afb446",
+    "bytes": 80710
+  },
+  {
+    "id": "texture/coral_polyps",
+    "path": "texture/coral_polyps.webp",
+    "category": "texture",
+    "label": "Coral polyps",
+    "width": 419,
+    "height": 413,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: coral polyps",
+    "source_sheet": "texture_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      843,
+      831,
+      1262,
+      1244
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "9d0ac80d4dc2c7004cd5b8167234e21be23b61512b546f5dc6c800f26e56da06",
+    "bytes": 58494
+  },
+  {
+    "id": "texture/jellyfish",
+    "path": "texture/jellyfish.webp",
+    "category": "texture",
+    "label": "Jellyfish",
+    "width": 510,
+    "height": 510,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: jellyfish",
+    "source_sheet": "texture_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      1,
+      511,
+      511
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "8dbbf7d2dc1b8c5ed352748f628cb0b32e42db172a891f678314a96e96dfc18f",
+    "bytes": 56236
+  },
+  {
+    "id": "texture/mushroom_gills",
+    "path": "texture/mushroom_gills.webp",
+    "category": "texture",
+    "label": "Mushroom gills",
+    "width": 510,
+    "height": 510,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: mushroom gills",
+    "source_sheet": "texture_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      513,
+      1,
+      1023,
+      511
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "aa692dda227673113210c85704d3bab286a99f15617ba7b629221fad42501b11",
+    "bytes": 43728
+  },
+  {
+    "id": "texture/nacre",
+    "path": "texture/nacre.webp",
+    "category": "texture",
+    "label": "Nacre",
+    "width": 510,
+    "height": 510,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: nacre",
+    "source_sheet": "texture_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1025,
+      1,
+      1535,
+      511
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "faf172dcc066e083a0086ee26f07eb6b52f5a1c954cd2377ccf5ca13621c27a6",
+    "bytes": 64894
+  },
+  {
+    "id": "texture/fossil",
+    "path": "texture/fossil.webp",
+    "category": "texture",
+    "label": "Fossil",
+    "width": 510,
+    "height": 510,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: fossil",
+    "source_sheet": "texture_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      513,
+      511,
+      1023
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "b4fc7dc18544864521bde81370ccc2f7cc79d04e7d26feb07080d487bb6ae6c2",
+    "bytes": 102820
+  },
+  {
+    "id": "texture/lichen",
+    "path": "texture/lichen.webp",
+    "category": "texture",
+    "label": "Lichen",
+    "width": 510,
+    "height": 510,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: lichen",
+    "source_sheet": "texture_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      513,
+      513,
+      1023,
+      1023
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "8407d1677ba701a25c63f3cb230d6c792dcac315d7c72677c24db445711e5a34",
+    "bytes": 90800
+  },
+  {
+    "id": "texture/pollen",
+    "path": "texture/pollen.webp",
+    "category": "texture",
+    "label": "Pollen",
+    "width": 510,
+    "height": 510,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Macro background detail",
+    "guidance": "Use as an accent panel or low-opacity masked texture, not behind paragraphs.",
+    "tags": [
+      "texture"
+    ],
+    "alt_text": "Illustrative artwork: pollen",
+    "source_sheet": "texture_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1025,
+      513,
+      1535,
+      1023
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "fb9a516cf4133489c1ce4e8b5aee89d833b208ac5c2b60e1f2c70077d94aa398",
+    "bytes": 55038
+  },
+  {
+    "id": "habitat/rainforest",
+    "path": "habitat/rainforest.webp",
+    "category": "habitat",
+    "label": "Rainforest",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: rainforest",
+    "source_sheet": "habitats_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      1,
+      886,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "c28f9cf68f1ed11e09e11a5c1653a164500d1fc2d18cb691724ae839091c1f36",
+    "bytes": 129824
+  },
+  {
+    "id": "habitat/desert",
+    "path": "habitat/desert.webp",
+    "category": "habitat",
+    "label": "Desert",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: desert",
+    "source_sheet": "habitats_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      1,
+      1773,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "7d2e5bcfb712b5df8d9a40c09a1969544973ac52c706edccc6de70756dcd1c64",
+    "bytes": 68840
+  },
+  {
+    "id": "habitat/temperate_forest",
+    "path": "habitat/temperate_forest.webp",
+    "category": "habitat",
+    "label": "Temperate forest",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: temperate forest",
+    "source_sheet": "habitats_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      445,
+      886,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "73b58b4a2416d4ade4f4c4961bbcc93e92d73e7f6572a2a18ac7f93d592152c4",
+    "bytes": 198338
+  },
+  {
+    "id": "habitat/alpine",
+    "path": "habitat/alpine.webp",
+    "category": "habitat",
+    "label": "Alpine",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: alpine",
+    "source_sheet": "habitats_A",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      445,
+      1773,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "f3d803d10483f98c35f7c042f9a01f7dd2486c0001fb2c4a9c34741a9317cd07",
+    "bytes": 173112
+  },
+  {
+    "id": "habitat/coral_reef",
+    "path": "habitat/coral_reef.webp",
+    "category": "habitat",
+    "label": "Coral reef",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: coral reef",
+    "source_sheet": "habitats_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      1,
+      886,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "fe59379f0f19e97d38afdddad18dc5c383646508384e8b7057fe05fee3d6c488",
+    "bytes": 160080
+  },
+  {
+    "id": "habitat/open_ocean",
+    "path": "habitat/open_ocean.webp",
+    "category": "habitat",
+    "label": "Open ocean",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: open ocean",
+    "source_sheet": "habitats_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      1,
+      1773,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "7bedcea99f792e3caaebeb5763adc6e8ed9e842b1b40d7f92c7b3726df538139",
+    "bytes": 44002
+  },
+  {
+    "id": "habitat/kelp_forest",
+    "path": "habitat/kelp_forest.webp",
+    "category": "habitat",
+    "label": "Kelp forest",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: kelp forest",
+    "source_sheet": "habitats_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      445,
+      886,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "a6b4742c4b4f05c18fd09783bef38d722cccf5b73ddb3fd23aa03062e2e5c257",
+    "bytes": 138504
+  },
+  {
+    "id": "habitat/freshwater_wetland",
+    "path": "habitat/freshwater_wetland.webp",
+    "category": "habitat",
+    "label": "Freshwater wetland",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: freshwater wetland",
+    "source_sheet": "habitats_B",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      445,
+      1773,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "43d382776c839fcc0876bb3e9565f49aba3b2ef17af55f6ac871605e556eaa3c",
+    "bytes": 152768
+  },
+  {
+    "id": "habitat/savanna",
+    "path": "habitat/savanna.webp",
+    "category": "habitat",
+    "label": "Savanna",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: savanna",
+    "source_sheet": "habitats_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      1,
+      886,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "4213a71104ac4efc44f99e230795656e9ae9552c28c51db8b365b2ad581be4a0",
+    "bytes": 139106
+  },
+  {
+    "id": "habitat/arctic_tundra",
+    "path": "habitat/arctic_tundra.webp",
+    "category": "habitat",
+    "label": "Arctic tundra",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: arctic tundra",
+    "source_sheet": "habitats_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      1,
+      1773,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "ee7c3e6553166da233fdcf4bfabbaedd57de13832013f11ac17831d9bb68cc3c",
+    "bytes": 127730
+  },
+  {
+    "id": "habitat/mangrove",
+    "path": "habitat/mangrove.webp",
+    "category": "habitat",
+    "label": "Mangrove",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: mangrove",
+    "source_sheet": "habitats_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      445,
+      886,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "90b9cdd6a54c8740e47b2e2e4ef7e51fb0ad296ea3304060249a465913701360",
+    "bytes": 162736
+  },
+  {
+    "id": "habitat/boreal_forest",
+    "path": "habitat/boreal_forest.webp",
+    "category": "habitat",
+    "label": "Boreal forest",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: boreal forest",
+    "source_sheet": "habitats_C",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      445,
+      1773,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "6d970768f87a5d3be2d0ed8d1caacd8a186497a6786ec19d46e618d94d3c6967",
+    "bytes": 137086
+  },
+  {
+    "id": "habitat/hydrothermal_vents",
+    "path": "habitat/hydrothermal_vents.webp",
+    "category": "habitat",
+    "label": "Hydrothermal vents",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: hydrothermal vents",
+    "source_sheet": "habitats_D",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      1,
+      886,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "bfd726d295c9605b02428f06af807cef0a8287e420f56cf6d966ff8d56ecb5d2",
+    "bytes": 92088
+  },
+  {
+    "id": "habitat/limestone_cave",
+    "path": "habitat/limestone_cave.webp",
+    "category": "habitat",
+    "label": "Limestone cave",
+    "width": 885,
+    "height": 442,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: limestone cave",
+    "source_sheet": "habitats_D",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      1,
+      1773,
+      443
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "42108ca26cfc33fa851c908abff7e3a0a9be3973350a0bea440dbf09606d1f7f",
+    "bytes": 130496
+  },
+  {
+    "id": "habitat/rocky_intertidal",
+    "path": "habitat/rocky_intertidal.webp",
+    "category": "habitat",
+    "label": "Rocky intertidal",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: rocky intertidal",
+    "source_sheet": "habitats_D",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1,
+      445,
+      886,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "b370fe21dc378538dde4d83be28f69c22790032f44e19a080a01b9f6db52472b",
+    "bytes": 163208
+  },
+  {
+    "id": "habitat/mediterranean_scrubland",
+    "path": "habitat/mediterranean_scrubland.webp",
+    "category": "habitat",
+    "label": "Mediterranean scrubland",
+    "width": 885,
+    "height": 441,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Biome card / habitat cover",
+    "guidance": "Use in 2:1 or 16:9 crop. Apply separate gradient scrim for text.",
+    "tags": [
+      "habitat"
+    ],
+    "alt_text": "Illustrative artwork: mediterranean scrubland",
+    "source_sheet": "habitats_D",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      888,
+      445,
+      1773,
+      886
+    ],
+    "focal_point": [
+      0.5,
+      0.5
+    ],
+    "recommended_render": "landscape card (not full-window background at native resolution)",
+    "sha256": "c80d2c0e09ff6ffcfd2bdae12b32e171502e25b0a498b779770724a21fecc736",
+    "bytes": 168962
+  },
+  {
+    "id": "fossil/crinoid_imprint",
+    "path": "fossil/crinoid_imprint.webp",
+    "category": "fossil",
+    "label": "Crinoid imprint",
+    "width": 501,
+    "height": 520,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Deep-time decorative artifact",
+    "guidance": "Use for fossil-themed navigation or timeline ornaments. Not a specimen record.",
+    "tags": [
+      "fossil"
+    ],
+    "alt_text": "Illustrative artwork: crinoid imprint",
+    "source_sheet": "deep_time_specimens",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      15,
+      2,
+      500,
+      506
+    ],
+    "transparent_fraction": 0.345,
+    "content_bounds_px": [
+      13,
+      13,
+      488,
+      507
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "eee138d043fdc049c862806ff8db89300b9519d1cfc0562d76369dfed462aa5a",
+    "bytes": 130806
+  },
+  {
+    "id": "fossil/shark_tooth",
+    "path": "fossil/shark_tooth.webp",
+    "category": "fossil",
+    "label": "Shark tooth",
+    "width": 414,
+    "height": 488,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Deep-time decorative artifact",
+    "guidance": "Use for fossil-themed navigation or timeline ornaments. Not a specimen record.",
+    "tags": [
+      "fossil"
+    ],
+    "alt_text": "Illustrative artwork: shark tooth",
+    "source_sheet": "deep_time_specimens",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      570,
+      24,
+      968,
+      496
+    ],
+    "transparent_fraction": 0.507,
+    "content_bounds_px": [
+      13,
+      13,
+      401,
+      475
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "5c62811ad25531b690bb493fed1d509b3c4422c5c76213b2078a82dc520cfb11",
+    "bytes": 77634
+  },
+  {
+    "id": "fossil/fern_imprint",
+    "path": "fossil/fern_imprint.webp",
+    "category": "fossil",
+    "label": "Fern imprint",
+    "width": 460,
+    "height": 520,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Deep-time decorative artifact",
+    "guidance": "Use for fossil-themed navigation or timeline ornaments. Not a specimen record.",
+    "tags": [
+      "fossil"
+    ],
+    "alt_text": "Illustrative artwork: fern imprint",
+    "source_sheet": "deep_time_specimens",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1057,
+      1,
+      1501,
+      505
+    ],
+    "transparent_fraction": 0.347,
+    "content_bounds_px": [
+      13,
+      13,
+      447,
+      507
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "a1e77aecc216aa3b5004203b7b96d474dfc159b929d11039f9e19569697555f5",
+    "bytes": 117664
+  },
+  {
+    "id": "fossil/vertebra",
+    "path": "fossil/vertebra.webp",
+    "category": "fossil",
+    "label": "Vertebra",
+    "width": 508,
+    "height": 488,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Deep-time decorative artifact",
+    "guidance": "Use for fossil-themed navigation or timeline ornaments. Not a specimen record.",
+    "tags": [
+      "fossil"
+    ],
+    "alt_text": "Illustrative artwork: vertebra",
+    "source_sheet": "deep_time_specimens",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      12,
+      528,
+      504,
+      1000
+    ],
+    "transparent_fraction": 0.603,
+    "content_bounds_px": [
+      13,
+      13,
+      495,
+      475
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "82f9c05230b03fbc05b5a4c107a2b67c5b615ab1c654f81a056182dea3add03a",
+    "bytes": 79616
+  },
+  {
+    "id": "fossil/petrified_wood",
+    "path": "fossil/petrified_wood.webp",
+    "category": "fossil",
+    "label": "Petrified wood",
+    "width": 480,
+    "height": 435,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Deep-time decorative artifact",
+    "guidance": "Use for fossil-themed navigation or timeline ornaments. Not a specimen record.",
+    "tags": [
+      "fossil"
+    ],
+    "alt_text": "Illustrative artwork: petrified wood",
+    "source_sheet": "deep_time_specimens",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      533,
+      557,
+      997,
+      976
+    ],
+    "transparent_fraction": 0.314,
+    "content_bounds_px": [
+      13,
+      13,
+      467,
+      422
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "ebd1a7384ee4e845f9163b43d244767445d9e2c46a214be33797fcdc81b23338",
+    "bytes": 109668
+  },
+  {
+    "id": "fossil/bivalve_fossil",
+    "path": "fossil/bivalve_fossil.webp",
+    "category": "fossil",
+    "label": "Bivalve fossil",
+    "width": 504,
+    "height": 446,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Deep-time decorative artifact",
+    "guidance": "Use for fossil-themed navigation or timeline ornaments. Not a specimen record.",
+    "tags": [
+      "fossil"
+    ],
+    "alt_text": "Illustrative artwork: bivalve fossil",
+    "source_sheet": "deep_time_specimens",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      1035,
+      550,
+      1523,
+      980
+    ],
+    "transparent_fraction": 0.344,
+    "content_bounds_px": [
+      13,
+      13,
+      491,
+      433
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "58393a947241d3b627b01e344d60f02034ea5bab5fb8b30febed1a621b139204",
+    "bytes": 109486
+  },
+  {
+    "id": "overlay/amber_skeleton_leaf",
+    "path": "overlay/amber_skeleton_leaf.webp",
+    "category": "overlay",
+    "label": "Amber skeleton leaf",
+    "width": 1675,
+    "height": 944,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Large corner composition",
+    "guidance": "Anchor in a corner outside text safe area. No baked background.",
+    "tags": [
+      "overlay"
+    ],
+    "alt_text": "Illustrative artwork: amber skeleton leaf",
+    "source_sheet": "overlay_amber_leaf",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      7,
+      6,
+      1666,
+      934
+    ],
+    "transparent_fraction": 0.487,
+    "content_bounds_px": [
+      13,
+      13,
+      1662,
+      931
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "2916084a1ba53ba740c836839771c4054148ec8676a6724ef5d3fe5600b60208",
+    "bytes": 976110
+  },
+  {
+    "id": "overlay/fern_frond",
+    "path": "overlay/fern_frond.webp",
+    "category": "overlay",
+    "label": "Fern frond",
+    "width": 1515,
+    "height": 1010,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Large corner composition",
+    "guidance": "Anchor in a corner outside text safe area. No baked background.",
+    "tags": [
+      "overlay"
+    ],
+    "alt_text": "Illustrative artwork: fern frond",
+    "source_sheet": "overlay_fern",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      24,
+      17,
+      1523,
+      1011
+    ],
+    "transparent_fraction": 0.691,
+    "content_bounds_px": [
+      13,
+      13,
+      1502,
+      997
+    ],
+    "recommended_render": "use at native resolution or smaller",
+    "sha256": "bf83b3ee09a2b4b0900ecb74145e0fa3a1308568aafe35af3d7fbb5ab0e20218",
+    "bytes": 458740
+  },
+  {
+    "id": "brand/branch_cell_alternate",
+    "path": "brand/branch_cell_alternate.webp",
+    "category": "brand",
+    "label": "Branch cell alternate",
+    "width": 945,
+    "height": 1099,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Optional alternate brand mark",
+    "guidance": "Not the approved logo. Use only if chosen; existing identity remains primary.",
+    "tags": [
+      "brand"
+    ],
+    "alt_text": "Illustrative artwork: branch cell alternate",
+    "source_sheet": "brand_branch_cell",
+    "review": "alternate logo concept; not approved",
+    "source_crop_px": [
+      162,
+      102,
+      1091,
+      1185
+    ],
+    "transparent_fraction": 0.746,
+    "content_bounds_px": [
+      13,
+      13,
+      932,
+      1086
+    ],
+    "sha256": "0d890c366a120cb648b07330778912047c84255f05555bd1919e9f645329df1f",
+    "bytes": 65068
+  },
+  {
+    "id": "hero/iridescent_beetle",
+    "path": "hero/iridescent_beetle.webp",
+    "category": "hero",
+    "label": "Iridescent beetle",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "animalia",
+      "insects"
+    ],
+    "alt_text": "Illustrative artwork: iridescent beetle",
+    "source_sheet": "hero_iridescent_beetle",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "137f719be5b48a820cfd2e65a9f7a1963d69a0629958d17784161c7a87000e58",
+    "bytes": 236464
+  },
+  {
+    "id": "hero/nocturnal_jaguar",
+    "path": "hero/nocturnal_jaguar.webp",
+    "category": "hero",
+    "label": "Nocturnal jaguar",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "animalia",
+      "mammals"
+    ],
+    "alt_text": "Illustrative artwork: nocturnal jaguar",
+    "source_sheet": "hero_nocturnal_jaguar",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "e45460ff77cd986a5af03c2a8ae24c710e12b4e9db9280bd833c27410d9f54c1",
+    "bytes": 158234
+  },
+  {
+    "id": "hero/deep_ocean",
+    "path": "hero/deep_ocean.webp",
+    "category": "hero",
+    "label": "Deep ocean",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "marine"
+    ],
+    "alt_text": "Illustrative artwork: deep ocean",
+    "source_sheet": "hero_deep_ocean",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "a69513173261911a00f4bf7bfec95b771bf1b7ca1ba72e17a1090f9353b8fcb3",
+    "bytes": 151244
+  },
+  {
+    "id": "hero/prehistoric_world",
+    "path": "hero/prehistoric_world.webp",
+    "category": "hero",
+    "label": "Prehistoric world",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "deep-time"
+    ],
+    "alt_text": "Illustrative artwork: prehistoric world",
+    "source_sheet": "hero_prehistoric_world",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "51fdeb1f981750c32216ee4f0b851c4d6ed90dbcf14f6f1623b09b1469c2a1b8",
+    "bytes": 331472
+  },
+  {
+    "id": "hero/microcosm",
+    "path": "hero/microcosm.webp",
+    "category": "hero",
+    "label": "Microcosm",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "microbes"
+    ],
+    "alt_text": "Illustrative artwork: microcosm",
+    "source_sheet": "hero_microcosm",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "dd89e611dc80910bc0815b56826faa9848ddbda6969033af43ade62b0070a73f",
+    "bytes": 234776
+  },
+  {
+    "id": "hero/botanical_canopy",
+    "path": "hero/botanical_canopy.webp",
+    "category": "hero",
+    "label": "Botanical canopy",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "hero"
+    ],
+    "alt_text": "Illustrative artwork: botanical canopy",
+    "source_sheet": "hero_botanical_canopy",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "efdb2d4a7eb0a781e7ed299a797fce5201a3c11920165bf58b38319b437793c9",
+    "bytes": 181830
+  },
+  {
+    "id": "hero/fungi",
+    "path": "hero/fungi.webp",
+    "category": "hero",
+    "label": "Fungi",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "hero"
+    ],
+    "alt_text": "Illustrative artwork: fungi",
+    "source_sheet": "hero_fungi",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "f099f04b789934c9612336e21f575a38ba520f563f8ccffe0294c536e97f65aa",
+    "bytes": 187796
+  },
+  {
+    "id": "hero/desert",
+    "path": "hero/desert.webp",
+    "category": "hero",
+    "label": "Desert",
+    "width": 1672,
+    "height": 941,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Full-width editorial feature",
+    "guidance": "Keep left text-safe region clear; use object fit cover and add responsive scrim. Not documentary imagery.",
+    "tags": [
+      "hero"
+    ],
+    "alt_text": "Illustrative artwork: desert",
+    "source_sheet": "hero_desert",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "focal_point": [
+      0.73,
+      0.48
+    ],
+    "text_safe_region": [
+      0.02,
+      0.07,
+      0.4,
+      0.9
+    ],
+    "recommended_render": "responsive wide feature; add UI scrim",
+    "sha256": "506b67f079b58c9c95a56ad3481a9f67052cd03c93b000bdb5c3598830ec60a3",
+    "bytes": 170586
+  },
+  {
+    "id": "feature/octopus",
+    "path": "feature/octopus.webp",
+    "category": "feature",
+    "label": "Octopus",
+    "width": 1690,
+    "height": 807,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Large editorial specimen cutout",
+    "guidance": "Use only in curated, clearly labeled illustration features; pair with real record photos separately.",
+    "tags": [
+      "animalia",
+      "marine",
+      "molluscs"
+    ],
+    "alt_text": "Illustrative artwork: octopus",
+    "source_sheet": "feature_octopus",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      59,
+      63,
+      1733,
+      854
+    ],
+    "transparent_fraction": 0.555,
+    "content_bounds_px": [
+      13,
+      13,
+      1677,
+      794
+    ],
+    "recommended_render": "large editorial composition; not record-media",
+    "sha256": "734840f1629cd46bc68b702c58e83e6e6f93b8b08fb0d0d27db0ac1e9ccb64ea",
+    "bytes": 456746
+  },
+  {
+    "id": "feature/kingfisher",
+    "path": "feature/kingfisher.webp",
+    "category": "feature",
+    "label": "Kingfisher",
+    "width": 1013,
+    "height": 1020,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Large editorial specimen cutout",
+    "guidance": "Use only in curated, clearly labeled illustration features; pair with real record photos separately.",
+    "tags": [
+      "animalia",
+      "birds",
+      "aerial"
+    ],
+    "alt_text": "Illustrative artwork: kingfisher",
+    "source_sheet": "feature_kingfisher",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      285,
+      44,
+      1282,
+      1048
+    ],
+    "transparent_fraction": 0.559,
+    "content_bounds_px": [
+      13,
+      13,
+      1000,
+      1007
+    ],
+    "recommended_render": "large editorial composition; not record-media",
+    "sha256": "cefc8aeca0e7eb86ff46a8989cebc701d7dd1957702ca6e3587bd7b67c3e5b89",
+    "bytes": 338440
+  },
+  {
+    "id": "feature/beetle",
+    "path": "feature/beetle.webp",
+    "category": "feature",
+    "label": "Beetle",
+    "width": 1561,
+    "height": 800,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Large editorial specimen cutout",
+    "guidance": "Use only in curated, clearly labeled illustration features; pair with real record photos separately.",
+    "tags": [
+      "feature"
+    ],
+    "alt_text": "Illustrative artwork: beetle",
+    "source_sheet": "feature_beetle",
+    "review": "decorative candidate; visually screened; not reviewed by a biologist",
+    "source_crop_px": [
+      62,
+      86,
+      1607,
+      870
+    ],
+    "transparent_fraction": 0.62,
+    "content_bounds_px": [
+      13,
+      13,
+      1548,
+      787
+    ],
+    "recommended_render": "large editorial composition; not record-media",
+    "sha256": "fad1553fae2db4316570205b5ef7c271593cb25626bf91c2c0724fdc74d9cc8a",
+    "bytes": 430678
+  },
+  {
+    "id": "brand/primary_mark_forest",
+    "path": "brand/primary_mark_forest.webp",
+    "category": "brand",
+    "label": "Primary mark forest",
+    "width": 290,
+    "height": 290,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Primary brand mark color variant",
+    "guidance": "Raster extraction of the original Living Systems concept board; not a final vector master. Preserve the silhouette.",
+    "tags": [
+      "brand",
+      "identity"
+    ],
+    "alt_text": "Biblos Zoes branch-and-cell mark",
+    "source_sheet": "references/identity_living_systems.png",
+    "review": "identity-board extraction; provisional brand family",
+    "derived": true,
+    "sha256": "0d607ec9c5a0be956ccdaf73d65c350b5c470472b9bbfa8a0679e86f9ab90c43",
+    "bytes": 14222
+  },
+  {
+    "id": "brand/primary_mark_ivory",
+    "path": "brand/primary_mark_ivory.webp",
+    "category": "brand",
+    "label": "Primary mark ivory",
+    "width": 290,
+    "height": 290,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Primary brand mark color variant",
+    "guidance": "Raster extraction of the original Living Systems concept board; not a final vector master. Preserve the silhouette.",
+    "tags": [
+      "brand",
+      "identity"
+    ],
+    "alt_text": "Biblos Zoes branch-and-cell mark",
+    "source_sheet": "references/identity_living_systems.png",
+    "review": "identity-board extraction; provisional brand family",
+    "derived": true,
+    "sha256": "bb1e25737de9f0d6ee3de5439423f70b5a8af036c027eeecffd6bb1718dd7df0",
+    "bytes": 14222
+  },
+  {
+    "id": "brand/primary_mark_sage",
+    "path": "brand/primary_mark_sage.webp",
+    "category": "brand",
+    "label": "Primary mark sage",
+    "width": 290,
+    "height": 290,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Primary brand mark color variant",
+    "guidance": "Raster extraction of the original Living Systems concept board; not a final vector master. Preserve the silhouette.",
+    "tags": [
+      "brand",
+      "identity"
+    ],
+    "alt_text": "Biblos Zoes branch-and-cell mark",
+    "source_sheet": "references/identity_living_systems.png",
+    "review": "identity-board extraction; provisional brand family",
+    "derived": true,
+    "sha256": "4d635656ed3935e602760325ac1e0a4917516cafad32bf0f2d3ec4c1d7bd9274",
+    "bytes": 14222
+  },
+  {
+    "id": "brand/primary_mark_terracotta",
+    "path": "brand/primary_mark_terracotta.webp",
+    "category": "brand",
+    "label": "Primary mark terracotta",
+    "width": 290,
+    "height": 290,
+    "alpha": true,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Primary brand mark color variant",
+    "guidance": "Raster extraction of the original Living Systems concept board; not a final vector master. Preserve the silhouette.",
+    "tags": [
+      "brand",
+      "identity"
+    ],
+    "alt_text": "Biblos Zoes branch-and-cell mark",
+    "source_sheet": "references/identity_living_systems.png",
+    "review": "identity-board extraction; provisional brand family",
+    "derived": true,
+    "sha256": "f512f9e9c452fec50fc34844cca13b7b451849af761f26277d73745d00550914",
+    "bytes": 14222
+  },
+  {
+    "id": "brand/app_icon",
+    "path": "brand/app_icon.png",
+    "category": "brand",
+    "label": "App icon",
+    "width": 256,
+    "height": 256,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Desktop app icon",
+    "guidance": "Raster extraction of the original Living Systems concept board; not a final vector master. Preserve the silhouette.",
+    "tags": [
+      "brand",
+      "identity"
+    ],
+    "alt_text": "Biblos Zoes branch-and-cell mark",
+    "source_sheet": "references/identity_living_systems.png",
+    "review": "identity-board extraction; provisional brand family",
+    "derived": true,
+    "sha256": "06e9326ba4b7738469a39c935458b24f365f0085be94e494e09a5de89fb25f75",
+    "bytes": 67228
+  },
+  {
+    "id": "brand/app_icon_windows",
+    "path": "brand/app_icon.ico",
+    "category": "brand",
+    "label": "App icon windows",
+    "width": 256,
+    "height": 256,
+    "alpha": false,
+    "generated": true,
+    "scientific_reference": false,
+    "usage": "Windows icon (multiple resolutions)",
+    "guidance": "Raster extraction of the original Living Systems concept board; not a final vector master. Preserve the silhouette.",
+    "tags": [
+      "brand",
+      "identity"
+    ],
+    "alt_text": "Biblos Zoes branch-and-cell mark",
+    "source_sheet": "references/identity_living_systems.png",
+    "review": "identity-board extraction; provisional brand family",
+    "derived": true,
+    "sha256": "0890608f51ac8a62124c4cedee835fa16b9c13468387a0e0569454a4050ca253",
+    "bytes": 130763
+  }
+]

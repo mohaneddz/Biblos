@@ -14,9 +14,9 @@ type EditorialOrnamentProps = {
 };
 
 /**
- * Renders a replaceable, non-evidentiary editorial ornament from the active
- * asset manifest (supporting drop-in overrides from Biblos_Zoes_Asset_Pack.zip).
- * Silently hides itself if the underlying asset is absent or fails to decode.
+ * Renders a replaceable, non-evidentiary transparent artwork ornament from
+ * Biblos Zoes Asset Pack v2 (via /asset-pack/manifest.json).
+ * Pointer-transparent, aria-hidden, and silently omitted if missing/unreadable.
  */
 export function EditorialOrnament({
   slot,
@@ -54,7 +54,11 @@ export function EditorialOrnament({
       decoding="async"
       onError={() => setFailed(true)}
       className={[
-        subtle ? "botanical-plate-subtle" : "botanical-plate",
+        entry.isEngraving
+          ? "asset-engraving-ornament"
+          : subtle
+            ? "asset-alpha-ornament-subtle"
+            : "asset-alpha-ornament",
         "pointer-events-none select-none",
         className,
       ]

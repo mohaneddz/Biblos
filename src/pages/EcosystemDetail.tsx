@@ -6,6 +6,7 @@ import { EcosystemCard } from "../components/EcosystemCard";
 import { BranchIcon, CompassIcon, EyeIcon, GlobeGridIcon, LeafClusterIcon, PawIcon } from "../components/icons";
 import { ecosystems, getEcosystemById } from "../data/ecosystems";
 import type { Ecosystem } from "../data/ecosystems";
+import { getHabitatAssetUrl } from "../services/assetPackLoader";
 import { animals } from "../data/animals";
 import { getAllCachedSpecies } from "../services/cache";
 import { useWikipediaSummaries } from "../services/wikipedia";
@@ -193,14 +194,14 @@ export default function EcosystemDetail() {
       {/* Hero */}
       <section className="page-card overflow-hidden rounded-[1.85rem]">
         <div className="relative min-h-[22rem] overflow-hidden">
-          {summary?.thumbnailUrl && (
-            <img
-              src={summary.thumbnailUrl}
-              alt={ecosystem.title}
-              className="absolute inset-0 h-full w-full object-cover scale-105"
-              style={{ filter: "brightness(0.55)" }}
-            />
-          )}
+          <img
+            src={getHabitatAssetUrl(ecosystem.id)}
+            alt={`${ecosystem.title} (illustrative biome artwork)`}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <span className="absolute right-5 top-5 z-10 rounded bg-black/55 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#E6E3D6]/85 backdrop-blur-sm">
+            Illustrative biome artwork
+          </span>
           <div className="media-vignette" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
@@ -247,7 +248,7 @@ export default function EcosystemDetail() {
               {icon}
             </div>
             <div>
-              <p className="text-3xl font-semibold text-white">{value}</p>
+              <p className="text-3xl font-extrabold text-[var(--ink-primary)]">{value}</p>
               <p className="text-xs text-app-muted mt-0.5 uppercase tracking-[0.14em]">{label}</p>
             </div>
           </div>
@@ -451,7 +452,7 @@ export default function EcosystemDetail() {
             { label: "Continents", value: ecosystem.continents.join(", ") },
             { label: "Featured species IDs", value: ecosystem.featuredSpeciesIds.slice(0, 3).join(", ") + (ecosystem.featuredSpeciesIds.length > 3 ? ` +${ecosystem.featuredSpeciesIds.length - 3}` : "") },
           ].map(({ label, value }) => (
-            <div key={label} className="rounded-[1.1rem] border border-white/8 bg-white/[0.02] p-4">
+            <div key={label} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
               <p className="text-xs uppercase tracking-[0.16em] text-app-soft mb-1">{label}</p>
               <p className="text-sm text-app-text leading-6">{value}</p>
             </div>

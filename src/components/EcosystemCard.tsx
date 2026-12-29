@@ -1,25 +1,12 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Compass } from "lucide-react";
 import { getFeaturedEcosystemSpecies, type Ecosystem } from "../data/ecosystems";
-import { useWikipediaSummaries } from "../services/wikipedia";
-
-const FALLBACK_IMAGES: Record<string, string> = {
-  "tropical-rainforest": "/images/home/ecosystem-tropical-rainforest.jpg",
-  "coral-reef": "/images/home/ecosystem-coral-reef.jpg",
-  "african-savanna": "/images/home/ecosystem-african-savanna.jpg",
-  tundra: "/images/home/ecosystem-arctic-tundra.jpg",
-  "open-ocean": "/images/home/species-blue-whale.jpg",
-  "deep-ocean": "/images/home/species-giant-pacific-octopus.jpg",
-};
+import { getHabitatAssetUrl } from "../services/assetPackLoader";
 
 export function EcosystemCard({ ecosystem }: { ecosystem: Ecosystem }) {
   const navigate = useNavigate();
   const featured = getFeaturedEcosystemSpecies(ecosystem);
-  const summaries = useWikipediaSummaries([ecosystem.articleTitle]);
-  const image =
-    summaries[ecosystem.articleTitle]?.thumbnailUrl ||
-    FALLBACK_IMAGES[ecosystem.id] ||
-    "/images/home/ecosystem-tropical-rainforest.jpg";
+  const image = getHabitatAssetUrl(ecosystem.id);
 
   return (
     <Link
@@ -29,7 +16,7 @@ export function EcosystemCard({ ecosystem }: { ecosystem: Ecosystem }) {
       <div className="relative h-44 overflow-hidden bg-[#101814]">
         <img
           src={image}
-          alt={ecosystem.title}
+          alt={`${ecosystem.title} (illustrative biome artwork)`}
           loading="lazy"
           className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
         />
