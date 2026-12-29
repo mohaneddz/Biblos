@@ -44,8 +44,10 @@ IUCN_LABELS = {
 }
 
 # A region list entry needs at least this share of the species' GBIF records behind it, which
-# drops vagrants and splits combined regions such as "Europe & Northern Asia".
+# drops vagrants and splits combined regions such as "Europe & Northern Asia". A species with
+# millions of records elsewhere is confirmed by their number instead.
 CONFIRMING_SHARE = 0.01
+CONFIRMING_RECORDS = 1000
 # Without any published range, a continent needs this many records and this share of them.
 STANDALONE_RECORDS = 5
 STANDALONE_SHARE = 0.05
@@ -81,7 +83,7 @@ LOCATION_VERB = re.compile(
 )
 # What follows these words is no longer about where the species naturally lives.
 CLAUSE_STOP = re.compile(
-    r";|\b(?:introduced|introduction|naturali[sz]ed|invasive|vagrants?|escaped|escapes|cultivated|planted|captivity|farmed|except|excluding"
+    r";|\bwith (?:the|its) [\w' -]+ being\b|\b(?:introduced|introduction|naturali[sz]ed|invasive|vagrants?|escaped|escapes|cultivated|planted|captivity|farmed|except|excluding"
     r"|absent|avoid(?:s|ing)?|extirpated|extinct|not|never|rarely|rather than|unlike|formerly|historically|imported|feral|threatened|threats?"
     r"|destruction|loss|clearing|deforestation|whereas|while|although|though|but|named|related|similar to|differs|resembles|replaced"
     r"|preys?|preying|feeds?|feeding|eats?|eating|diet|collected|described|discovered|zoos?)\b",
@@ -102,7 +104,7 @@ HABITAT_TERMS = (
     ("Forest", r"temperate rain ?forests?|forests?|forested|woodlands?|woods|wooded|taiga"),
     ("Savannah", r"savannah?s?"),
     ("Grassland", r"grass ?lands?|grassy|prairies?|steppes?|meadows?|pastures?|pampas|open fields?"),
-    ("Desert", r"(?:semi-?)?deserts?|(?:semi-?)?arid(?! (?:grass|wood|savann|forest|steppe))|xeric"),
+    ("Desert", r"(?:semi-?)?deserts?|(?:semi-?)?arid(?! (?:#|grass|wood|savann|forest|steppe))|xeric"),
     ("Mountains", r"mountains?|mountainous|montane|sub-?alpine|alpine|highlands?"),
     ("Arctic & Tundra", r"tundra|Arctic(?! Ocean)|sea ice|pack ice|polar regions"),
 )
@@ -153,7 +155,8 @@ def location_clauses(lead: str) -> list[str]:
             stop = CLAUSE_STOP.search(sentence, trigger.end())
             end = stop.start() if stop else len(sentence)
             before = sentence[max(0, trigger.start() - 25) : trigger.start()]
-            if not re.search(r"\b(?:not|never|no longer|introduced|rarely|genus|family)\W+(?:\w+\W+){0,2}$", before):
+            about_another = re.search(r"\bwith (?:the|its) [\w' -]+ being $", sentence[: trigger.start()])
+            if not about_another and not re.search(r"\b(?:not|never|no longer|introduced|rarely|genus|family)\W+(?:\w+\W+){0,2}$", before):
                 clauses.append(sentence[trigger.start() : end])
             trigger = LOCATION_VERB.search(sentence, max(end, trigger.end()))
     return clauses
@@ -240,6 +243,7 @@ class Range:
     """What the distribution records of one species say, sorted by how much each can carry."""
 
     botanical: set[str] = field(default_factory=set)
+    on_remote_islands: bool = False
     listed: list[tuple[str, ...]] = field(default_factory=list)
     breeding: list[tuple[str, ...]] = field(default_factory=list)
     native: set[str] = field(default_factory=set)
@@ -264,6 +268,8 @@ def read_distributions(entries: list[dict], is_plant: bool) -> Range:
             region = places.BOTANICAL_REGION.get(entry["locationId"].split(":", 1)[1][:3].upper())
             if region and means not in ALIEN_MEANS:
                 found.botanical.add(region) if is_plant else found.listed.append((region,))
+            elif not region and is_plant and means not in ALIEN_MEANS:
+                found.on_remote_islands = True
             continue
         regions = places.CHECKLIST_REGIONS.get((entry.get("locality") or "").strip().lower())
         if regions and is_region_checklist(entry) and means not in ALIEN_MEANS:
@@ -418,6 +424,17 @@ def resolve_status(row: dict, evidence: Evidence, taxon: str, wikidata_status: s
     facts.state("conservation_status", wikidata_status, "Wikidata")
 
 
+REMOTE_ISLANDS = re.compile(
+    r"\b(?:Hawaii|Hawaiʻi|Hawaiian|Fiji|Samoa|Tonga|Guam|Mariana|Vanuatu|New Caledonia|Solomon Islands|Canary Islands|Madeira|Azores"
+    r"|Cape Verde|French Polynesia|Society Islands|Marquesas|Tahiti|Micronesia|Norfolk Island|Lord Howe Island|Saint Helena|Palau)\b"
+)
+
+
+def is_island_endemic(lead: str) -> bool:
+    """Lives only on islands the catalogue has no region for, whatever country they belong to."""
+    return any(re.match(r"(?:endemic|native|restricted|confined)", clause) and REMOTE_ISLANDS.search(clause) for clause in location_clauses(lead))
+
+
 def needs_record_counts(name: str, taxon: str, is_plant: bool, evidence: Evidence) -> bool:
     """True when no source publishes a range, so only the records can say where a species lives."""
     flags = water_flags(evidence.profiles.get(taxon) or [])
@@ -451,19 +468,30 @@ def resolve_continents(row: dict, evidence: Evidence, taxon: str, lead: str, fac
         facts.state("continents", ", ".join(places.in_region_order(published.botanical)), "World Checklist of Vascular Plants")
         return
 
+    if not stated and (published.on_remote_islands or is_island_endemic(lead)):
+        return
+
     records = records_by_region(evidence.occurrences.get(taxon))
     total = sum(records.values())
     share = {region: count / total for region, count in records.items()} if total else {}
 
-    regions: set[str] = set()
-    for claim in published.listed + published.breeding:
+    def confirmed(region: str) -> bool:
+        return share.get(region, 0) >= CONFIRMING_SHARE or records.get(region, 0) >= CONFIRMING_RECORDS
+
+    claims = published.listed + published.breeding
+    supported: set[str] = set()
+    for claim in claims:
         for region in claim:
             certain = len(claim) == 1 and (not total or claim in published.breeding)
             # A combined region is split by the countries that list the species.
             listed = len(claim) > 1 and not total and published.other_countries.get(region)
-            if (certain or listed or share.get(region, 0) >= CONFIRMING_SHARE) and not published.mostly_alien(region):
-                regions.add(region)
-    regions |= {region for region in published.native if not total or share.get(region, 0) >= CONFIRMING_SHARE}
+            if certain or listed or confirmed(region):
+                supported.add(region)
+    regions = {region for region in supported if not published.mostly_alien(region)}
+    regions |= {region for region in published.native if not total or confirmed(region)}
+    if not regions and not stated and len(supported) == 1:
+        # Introduced within its only region, such as a salamander moved between US states.
+        regions = supported
     if regions or stated:
         source = "GBIF distributions" if regions else "Wikipedia"
         facts.state("continents", ", ".join(places.in_region_order(regions | stated | oceans)), source)
@@ -529,6 +557,10 @@ def resolve_diet(row: dict, evidence: Evidence, lead: str, facts: Facts) -> None
         facts.state("diet", single_term(lead or evidence.genus_lead(row["canonical_name"]), DIET_PATTERNS, needs_subject=True), "Wikipedia")
 
 
+# GBIF's records of people are mostly museum and burial finds.
+HAND_ENTERED = {
+    "Homo sapiens": {"continents": "Africa, Asia, Europe, North America, South America, Australia"},
+}
 CURATED_FIELDS = {
     "habitat": "habitat",
     "diet": "diet",
@@ -549,6 +581,7 @@ def resolve(row: dict, evidence: Evidence, curated: dict | None, wikidata_status
     lead = evidence.lead(row["canonical_name"])
     for given, column in CURATED_FIELDS.items():
         facts.state(column, (curated or {}).get(given), "Curated")
+        facts.state(column, HAND_ENTERED.get(row["canonical_name"], {}).get(given), "Curated")
     resolve_ranks(row, evidence, facts)
     resolve_status(row, evidence, taxon, wikidata_status, facts)
     resolve_continents(row, evidence, taxon, lead, facts)
