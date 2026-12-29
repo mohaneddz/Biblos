@@ -4,7 +4,7 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::json;
 use species_store::{
-    InatAutocompleteResponse, SearchFilters, SearchResponse, SpeciesProfilePayload,
+    FilterCounts, InatAutocompleteResponse, SearchFilters, SearchResponse, SpeciesProfilePayload,
     StructuredFilters,
 };
 
@@ -59,6 +59,15 @@ async fn search_species_local(
         filters.as_ref(),
     )
     .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn get_species_filter_counts(
+    app: tauri::AppHandle,
+    realm: Option<String>,
+) -> Result<FilterCounts, String> {
+    species_store::get_filter_counts(Some(&app), realm.as_deref())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -299,6 +308,7 @@ pub fn run() {
             initialize_species_store,
             seed_species_store,
             search_species_local,
+            get_species_filter_counts,
             search_species_live_fallback,
             lookup_species_and_store,
             hydrate_species_profile,

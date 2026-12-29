@@ -161,6 +161,13 @@ pub struct SearchResponse {
     pub total_count: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct FilterCounts {
+    pub realms: HashMap<String, usize>,
+    pub classes: HashMap<String, usize>,
+    pub statuses: HashMap<String, usize>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeciesProfilePayload {
     pub id: String,
@@ -2364,6 +2371,95 @@ pub fn search_index(
         hits,
         used_live_fallback: false,
         total_count,
+    })
+}
+
+pub fn get_filter_counts(
+    app: Option<&AppHandle>,
+    realm: Option<&str>,
+) -> Result<FilterCounts> {
+    let path = db_path_for_app(app)?;
+    with_cached_connection(&path, |connection| {
+        let mut counts = FilterCounts::default();
+
+        // 1. Realm counts
+        let total: usize = connection
+            .query_row("SELECT COUNT(*) FROM species_index", [], |r| r.get(0))
+            .unwrap_or(0);
+        counts.realms.insert("All".into(), total);
+
+        let mut stmt = connection.prepare(
+            "SELECT coalesce(realm, 'Animals'), COUNT(*) FROM species_index GROUP BY coalesce(realm, 'Animals')",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, usize>(1)?)))?;
+        for row in rows.flatten() {
+            counts.realms.insert(row.0, row.1);
+        }
+
+        let extinct_cnt: usize = connection
+            .query_row(
+                "SELECT COUNT(*) FROM species_index WHERE coalesce(is_extinct, 0) = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        counts.realms.insert("Prehistoric".into(), extinct_cnt);
+
+        let deep_sea_cnt: usize = connection
+            .query_row(
+                "SELECT COUNT(*) FROM species_index WHERE depth_zone IS NOT NULL AND trim(depth_zone) != ''",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        counts.realms.insert("DeepSea".into(), deep_sea_cnt);
+
+        // 2. Animal class counts (including Chondrichthyes rollup)
+        let mut cls_stmt = connection.prepare(
+            "SELECT class_name, COUNT(*) FROM species_index WHERE coalesce(realm, 'Animals') = 'Animals' AND class_name IS NOT NULL GROUP BY class_name",
+        )?;
+        let cls_rows =
+            cls_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, usize>(1)?)))?;
+        let mut chondrichthyes_sum = 0usize;
+        for (cls, cnt) in cls_rows.flatten() {
+            if cls.eq_ignore_ascii_case("Elasmobranchii")
+                || cls.eq_ignore_ascii_case("Holocephali")
+                || cls.eq_ignore_ascii_case("Chondrichthyes")
+            {
+                chondrichthyes_sum += cnt;
+            }
+            counts.classes.insert(cls, cnt);
+        }
+        if chondrichthyes_sum > 0 {
+            counts.classes.insert("Chondrichthyes".into(), chondrichthyes_sum);
+        }
+
+        // 3. Conservation status counts scoped to active realm
+        let status_where = match realm.map(str::trim) {
+            Some("Prehistoric") => "WHERE coalesce(is_extinct, 0) = 1".to_string(),
+            Some("DeepSea") => "WHERE depth_zone IS NOT NULL AND trim(depth_zone) != ''".to_string(),
+            Some("All") | None | Some("") => String::new(),
+            Some(r) => format!(
+                "WHERE lower(coalesce(realm, 'Animals')) = lower('{}')",
+                r.replace('\'', "''")
+            ),
+        };
+        let status_sql = format!(
+            "SELECT conservation_status, COUNT(*) FROM species_index {status_where} GROUP BY conservation_status"
+        );
+        let mut st_stmt = connection.prepare(&status_sql)?;
+        let st_rows = st_stmt.query_map([], |r| {
+            Ok((r.get::<_, Option<String>>(0)?, r.get::<_, usize>(1)?))
+        })?;
+        for (st_opt, cnt) in st_rows.flatten() {
+            if let Some(st) = st_opt {
+                if !st.trim().is_empty() {
+                    counts.statuses.insert(st, cnt);
+                }
+            }
+        }
+
+        Ok(counts)
     })
 }
 

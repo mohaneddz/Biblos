@@ -296,6 +296,26 @@ export async function initializeSpeciesStore() {
   return initialization;
 }
 
+export type SpeciesFilterCounts = {
+  realms: Record<string, number>;
+  classes: Record<string, number>;
+  statuses: Record<string, number>;
+};
+
+export async function getSpeciesFilterCounts(realm?: string): Promise<SpeciesFilterCounts | null> {
+  if (!hasTauriRuntime()) {
+    return null;
+  }
+  await initializeSpeciesStore();
+  try {
+    return await invoke<SpeciesFilterCounts>("get_species_filter_counts", {
+      realm: realm ?? null,
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function searchSpeciesLocal(
   query: string,
   limit = 36,

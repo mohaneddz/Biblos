@@ -6,11 +6,16 @@ import {
   Bone,
   Bookmark,
   Bug,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Compass,
   Copy,
   Droplets,
   Fish,
+  Flame,
   GitCompare,
   Globe,
   Layers,
@@ -18,19 +23,25 @@ import {
   Leaf,
   List,
   Microscope,
+  Moon,
+  Mountain,
   PawPrint,
   RotateCcw,
   Search,
   Shell,
   ShieldAlert,
   SlidersHorizontal,
+  Snowflake,
+  Sparkles,
   Sprout,
   Sun,
+  Sunrise,
   Trees,
   Turtle,
   Utensils,
   Waves,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
 import { SearchBar } from "../components/SearchBar";
@@ -45,9 +56,11 @@ import {
   toggleBookmark,
 } from "../services/cache";
 import {
+  getSpeciesFilterCounts,
   lookupSpeciesAndStore,
   previewAnimalFromHit,
   searchSpeciesLocal,
+  type SpeciesFilterCounts,
   type SpeciesSearchHit,
 } from "../services/speciesStore";
 import type { Animal, Continent } from "../types/animal";
@@ -89,29 +102,149 @@ const IUCN_TIERS = [
   { code: "EX", label: "Extinct" },
 ] as const;
 
-const HABITAT_OPTIONS = [
-  "Rainforest",
-  "Forest",
-  "Savannah",
-  "Grassland",
-  "Desert",
-  "Mountain",
-  "Wetland",
-  "Ocean",
-  "Coast",
-  "Tundra",
-] as const;
+const HABITAT_OPTIONS: Array<{ value: string; Icon: LucideIcon }> = [
+  { value: "Rainforest", Icon: Trees },
+  { value: "Forest", Icon: Trees },
+  { value: "Savannah", Icon: Sun },
+  { value: "Grassland", Icon: Sprout },
+  { value: "Desert", Icon: Flame },
+  { value: "Mountain", Icon: Mountain },
+  { value: "Wetland", Icon: Droplets },
+  { value: "Ocean", Icon: Waves },
+  { value: "Coast", Icon: Waves },
+  { value: "Tundra", Icon: Snowflake },
+];
 
-const DIET_OPTIONS = [
-  "Carnivore",
-  "Herbivore",
-  "Omnivore",
-  "Insectivore",
-  "Piscivore",
-  "Filter Feeder",
-  "Photosynthetic",
-  "Saprotrophic",
-] as const;
+const DIET_OPTIONS: Array<{ value: string; Icon: LucideIcon }> = [
+  { value: "Carnivore", Icon: Flame },
+  { value: "Herbivore", Icon: Leaf },
+  { value: "Omnivore", Icon: Utensils },
+  { value: "Insectivore", Icon: Bug },
+  { value: "Piscivore", Icon: Fish },
+  { value: "Filter Feeder", Icon: Waves },
+  { value: "Photosynthetic", Icon: Sparkles },
+  { value: "Saprotrophic", Icon: Sprout },
+];
+
+const ACTIVITY_ICON_MAP: Record<string, LucideIcon> = {
+  Diurnal: Sun,
+  Nocturnal: Moon,
+  Crepuscular: Sunrise,
+  Cathemeral: Clock,
+};
+
+function formatCompactCount(n: number | undefined): string {
+  if (typeof n !== "number") return "";
+  if (n >= 10_000) return `${(n / 1000).toFixed(1)}k`;
+  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
+type IconDropdownOption = {
+  value: string;
+  label: string;
+  Icon: LucideIcon;
+};
+
+function IconDropdown({
+  value,
+  placeholder,
+  placeholderIcon: PlaceholderIcon,
+  options,
+  onChange,
+}: {
+  value: string;
+  placeholder: string;
+  placeholderIcon: LucideIcon;
+  options: IconDropdownOption[];
+  onChange: (next: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [open]);
+
+  const activeOpt = options.find((o) => o.value === value) ?? null;
+  const TriggerIcon = activeOpt ? activeOpt.Icon : PlaceholderIcon;
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+          value
+            ? "border-[var(--accent-primary)]/60 bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
+            : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:border-[var(--ink-primary)]/40"
+        }`}
+      >
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <TriggerIcon className={`h-3.5 w-3.5 shrink-0 ${value ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`} />
+          <span className="truncate">{activeOpt ? activeOpt.label : placeholder}</span>
+        </span>
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-y-auto rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-panel)]">
+          <button
+            type="button"
+            onClick={() => {
+              onChange("");
+              setOpen(false);
+            }}
+            className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition cursor-pointer ${
+              !value
+                ? "bg-[var(--accent-eucalyptus-soft)] font-semibold text-[var(--ink-primary)]"
+                : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <PlaceholderIcon className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+              <span className="truncate">{placeholder}</span>
+            </span>
+            {!value && <Check className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />}
+          </button>
+
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            const OptIcon = opt.Icon;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition cursor-pointer ${
+                  isSelected
+                    ? "bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <OptIcon className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`} />
+                  <span className="truncate">{opt.label}</span>
+                </span>
+                {isSelected && <Check className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function displayName(animal: Animal) {
   return isLatinText(animal.commonName)
@@ -134,6 +267,9 @@ export default function Species() {
   const [sortMode, setSortMode] = useState<"relevance" | "name-asc" | "class">("relevance");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [realmsExpanded, setRealmsExpanded] = useState(true);
+  const [classesExpanded, setClassesExpanded] = useState(false);
+  const [filterCounts, setFilterCounts] = useState<SpeciesFilterCounts | null>(null);
   const requestSeqRef = useRef(0);
 
   useEffect(() => {
@@ -221,6 +357,18 @@ export default function Species() {
     }
     return map;
   }, [storageVersion]);
+
+  useEffect(() => {
+    let active = true;
+    void getSpeciesFilterCounts(filters.realm).then((counts) => {
+      if (active && counts) {
+        setFilterCounts(counts);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [filters.realm, refreshToken]);
 
   useEffect(() => {
     const seq = ++requestSeqRef.current;
@@ -408,53 +556,103 @@ export default function Species() {
 
           {/* Realms & Taxonomy */}
           <div className="mt-4">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-2">
-              <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Taxonomy & Realm
-            </p>
-            <div className="grid gap-1">
-              {REALM_TABS.map(({ id, label, Icon }) => {
-                const active = filters.realm === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => switchRealm(id)}
-                    className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition cursor-pointer ${
-                      active
-                        ? "bg-[var(--accent-eucalyptus-soft)] font-bold text-[var(--ink-primary)] border-l-2 border-[var(--accent-primary)]"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
-                    }`}
-                  >
-                    <Icon
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        active ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"
-                      }`}
-                    />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={() => setRealmsExpanded((v) => !v)}
+              className="flex w-full items-center justify-between text-xs font-bold text-[var(--ink-primary)] mb-2 cursor-pointer group"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                Taxonomy & Realm
+              </span>
+              <span className="inline-flex items-center gap-1 text-[0.68rem] font-semibold text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]">
+                {filterCounts?.realms.All ? formatCompactCount(filterCounts.realms.All) : ""}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${realmsExpanded ? "rotate-180" : ""}`} />
+              </span>
+            </button>
 
-            {filters.realm === "Animals" && (
-              <div className="mt-2.5 ml-2 border-l border-[var(--border-hairline)] pl-2.5 grid gap-0.5">
-                {ANIMAL_CLASSES.map(({ name: cls, Icon }) => {
-                  const active = filters.className === cls;
+            {realmsExpanded && (
+              <div className="grid gap-1">
+                {REALM_TABS.map(({ id, label, Icon }) => {
+                  const active = filters.realm === id;
+                  const countVal = filterCounts?.realms[id];
+                  const isAnimalsRow = id === "Animals";
                   return (
-                    <button
-                      key={cls}
-                      type="button"
-                      onClick={() => updateParam("class", active ? "" : cls)}
-                      className={`flex items-center gap-2 rounded px-2 py-1 text-left text-[0.74rem] transition cursor-pointer ${
-                        active
-                          ? "bg-[var(--accent-primary)] text-white font-semibold"
-                          : "text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
-                      }`}
-                    >
-                      <Icon className={`h-3 w-3 shrink-0 ${active ? "text-white" : "opacity-70"}`} />
-                      <span>{cls}</span>
-                    </button>
+                    <div key={id}>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => switchRealm(id)}
+                          className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition cursor-pointer ${
+                            active
+                              ? "bg-[var(--accent-eucalyptus-soft)] font-bold text-[var(--ink-primary)] border-l-2 border-[var(--accent-primary)]"
+                              : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
+                          }`}
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-2">
+                            <Icon
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                active ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"
+                              }`}
+                            />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          {typeof countVal === "number" && (
+                            <span className="shrink-0 font-mono text-[0.68rem] text-[var(--ink-muted)] tabular-nums">
+                              {formatCompactCount(countVal)}
+                            </span>
+                          )}
+                        </button>
+                        {isAnimalsRow && active && (
+                          <button
+                            type="button"
+                            onClick={() => setClassesExpanded((v) => !v)}
+                            title={classesExpanded ? "Hide animal classes" : "Show animal classes"}
+                            aria-label={classesExpanded ? "Hide animal classes" : "Show animal classes"}
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)] transition cursor-pointer"
+                          >
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform ${classesExpanded ? "rotate-180" : ""}`}
+                            />
+                          </button>
+                        )}
+                      </div>
+
+                      {isAnimalsRow && active && classesExpanded && (
+                        <div className="mt-1.5 mb-1 ml-2 border-l border-[var(--border-hairline)] pl-2.5 grid gap-0.5">
+                          {ANIMAL_CLASSES.map(({ name: cls, Icon: ClsIcon }) => {
+                            const clsActive = filters.className === cls;
+                            const clsCount = filterCounts?.classes[cls];
+                            return (
+                              <button
+                                key={cls}
+                                type="button"
+                                onClick={() => updateParam("class", clsActive ? "" : cls)}
+                                className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-left text-[0.74rem] transition cursor-pointer ${
+                                  clsActive
+                                    ? "bg-[var(--accent-primary)] text-white font-semibold"
+                                    : "text-[var(--ink-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--ink-primary)]"
+                                }`}
+                              >
+                                <span className="inline-flex min-w-0 items-center gap-2">
+                                  <ClsIcon className={`h-3 w-3 shrink-0 ${clsActive ? "text-white" : "opacity-70"}`} />
+                                  <span className="truncate">{cls}</span>
+                                </span>
+                                {typeof clsCount === "number" && (
+                                  <span
+                                    className={`shrink-0 font-mono text-[0.66rem] tabular-nums ${
+                                      clsActive ? "text-white/85" : "text-[var(--ink-muted)]"
+                                    }`}
+                                  >
+                                    {formatCompactCount(clsCount)}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -470,31 +668,39 @@ export default function Species() {
             <div className="grid gap-1">
               {IUCN_TIERS.map((tier) => {
                 const active = filters.conservationStatus === tier.label;
+                const statusCount = filterCounts?.statuses[tier.label];
                 return (
                   <button
                     key={tier.code}
                     type="button"
                     onClick={() => updateParam("status", active ? "" : tier.label)}
-                    className={`flex items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition cursor-pointer ${
+                    className={`flex items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs transition cursor-pointer ${
                       active
                         ? "bg-[var(--accent-primary-soft)] font-semibold text-[var(--ink-primary)]"
                         : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-muted)]"
                     }`}
                   >
-                    <span
-                      className={`inline-flex h-5 w-6 shrink-0 items-center justify-center rounded text-[0.62rem] font-extrabold ${
-                        tier.code === "CR" || tier.code === "EN"
-                          ? "bg-[#CB5A42] text-white"
-                          : tier.code === "VU" || tier.code === "NT"
-                            ? "bg-[#C0A574] text-[#18211F]"
-                            : tier.code === "LC"
-                              ? "bg-[#4A664D] text-white"
-                              : "bg-[var(--ink-primary)] text-[var(--bg-canvas)]"
-                      }`}
-                    >
-                      {tier.code}
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <span
+                        className={`inline-flex h-5 w-6 shrink-0 items-center justify-center rounded text-[0.62rem] font-extrabold ${
+                          tier.code === "CR" || tier.code === "EN"
+                            ? "bg-[#CB5A42] text-white"
+                            : tier.code === "VU" || tier.code === "NT"
+                              ? "bg-[#C0A574] text-[#18211F]"
+                              : tier.code === "LC"
+                                ? "bg-[#4A664D] text-white"
+                                : "bg-[var(--ink-primary)] text-[var(--bg-canvas)]"
+                        }`}
+                      >
+                        {tier.code}
+                      </span>
+                      <span className="truncate">{tier.label}</span>
                     </span>
-                    <span className="truncate">{tier.label}</span>
+                    {typeof statusCount === "number" && (
+                      <span className="shrink-0 font-mono text-[0.68rem] text-[var(--ink-muted)] tabular-nums">
+                        {formatCompactCount(statusCount)}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -507,18 +713,17 @@ export default function Species() {
               <Globe className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Geographic range
             </label>
-            <select
+            <IconDropdown
               value={filters.continent}
-              onChange={(e) => updateParam("continent", e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
-            >
-              <option value="">All regions</option>
-              {continents.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              placeholder="All regions"
+              placeholderIcon={Compass}
+              options={continents.map((c) => ({
+                value: c,
+                label: c,
+                Icon: c === "Oceans" ? Waves : c === "Antarctica" ? Snowflake : Globe,
+              }))}
+              onChange={(val) => updateParam("continent", val)}
+            />
           </div>
 
           {/* Habitat */}
@@ -527,18 +732,17 @@ export default function Species() {
               <Trees className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               Habitat
             </label>
-            <select
+            <IconDropdown
               value={filters.habitat}
-              onChange={(e) => updateParam("habitat", e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
-            >
-              <option value="">All habitats</option>
-              {HABITAT_OPTIONS.map((h) => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            </select>
+              placeholder="All habitats"
+              placeholderIcon={Trees}
+              options={HABITAT_OPTIONS.map((h) => ({
+                value: h.value,
+                label: h.value,
+                Icon: h.Icon,
+              }))}
+              onChange={(val) => updateParam("habitat", val)}
+            />
           </div>
 
           {/* Diet & Activity */}
@@ -548,36 +752,34 @@ export default function Species() {
                 <Utensils className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 Diet
               </label>
-              <select
+              <IconDropdown
                 value={filters.diet}
-                onChange={(e) => updateParam("diet", e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
-              >
-                <option value="">All diets</option>
-                {DIET_OPTIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+                placeholder="All diets"
+                placeholderIcon={Utensils}
+                options={DIET_OPTIONS.map((d) => ({
+                  value: d.value,
+                  label: d.value,
+                  Icon: d.Icon,
+                }))}
+                onChange={(val) => updateParam("diet", val)}
+              />
             </div>
             <div>
               <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] mb-1.5">
                 <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 Activity pattern
               </label>
-              <select
+              <IconDropdown
                 value={filters.activityPattern}
-                onChange={(e) => updateParam("activity", e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
-              >
-                <option value="">All patterns</option>
-                {activityPatterns.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
+                placeholder="All patterns"
+                placeholderIcon={Clock}
+                options={activityPatterns.map((p) => ({
+                  value: p,
+                  label: p,
+                  Icon: ACTIVITY_ICON_MAP[p] ?? Clock,
+                }))}
+                onChange={(val) => updateParam("activity", val)}
+              />
             </div>
           </div>
         </aside>
