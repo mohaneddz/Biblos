@@ -1169,3 +1169,66 @@ button:hover > .theme-scene {
   max-height: 22rem;
   clip-path: var(--shape-open);
 }
+
+/* Record fetch label ------------------------------------------------------ */
+
+.fetch-label {
+  position: relative;
+  max-width: 32rem;
+  min-width: 18.5rem;
+  padding: 0.85rem 1.7rem 0.95rem 5.2rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: 1.9rem 0.7rem 1.9rem 0.7rem;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-panel);
+  animation: reveal-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fetch-sprig {
+  position: absolute;
+  bottom: 0;
+  left: 0.9rem;
+  width: 3.9rem;
+  overflow: visible;
+  color: var(--accent-eucalyptus-deep);
+  transform-origin: 45% 100%;
+  transition:
+    color 600ms ease,
+    transform 900ms ease;
+}
+
+.fetch-sprig.is-wilted {
+  color: var(--accent-brass);
+  transform: rotate(16deg);
+}
+
+.fetch-leaf,
+.fetch-bloom {
+  transform: scale(0);
+  transform-origin: 0 0;
+  transition: transform 700ms cubic-bezier(0.18, 1.2, 0.36, 1);
+}
+
+.fetch-leaf.is-open,
+.is-flowering .fetch-bloom {
+  transform: none;
+}
+
+.fetch-leaf.is-sprouting {
+  transform: scale(0.5);
+  animation: fetch-sprout 1100ms ease-in-out infinite alternate;
+}
+
+.is-wilted .fetch-leaf.is-open {
+  transform: rotate(38deg) scale(0.85);
+}
+
+@keyframes fetch-sprout {
+  from {
+    transform: scale(0.25) rotate(14deg);
+  }
+  to {
+    transform: scale(0.72);
+  }
+}
