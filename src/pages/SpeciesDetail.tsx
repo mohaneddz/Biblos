@@ -285,18 +285,55 @@ export default function SpeciesDetail() {
   async function handleResetAndReenrich() {
     if (!animal) return;
     setRefreshingSection("all");
+    const prevAnimal = animal;
     try {
       deleteSpeciesRecordOnly(id);
       clearAnimalMediaCache(id);
       const next = await hydrateSpeciesProfile(id, true);
-      setAnimal(next.animal);
-      setCachedSpecies(next.animal);
-      const hydrated = await hydrateSpeciesWithAI(next.animal);
-      setAnimal(hydrated);
-      setCachedSpecies(hydrated);
-      toastService.success(`Updated record for "${hydrated.commonName}"`);
+      const merged: Animal = {
+        ...next.animal,
+        // Preserve verified local DB traits & media if remote hydration returned Unknown/empty
+        habitat:
+          next.animal.habitat.length > 0 && next.animal.habitat[0] !== "Unknown"
+            ? next.animal.habitat
+            : prevAnimal.habitat,
+        diet: next.animal.diet && next.animal.diet !== "Unknown" ? next.animal.diet : prevAnimal.diet,
+        activityPattern:
+          next.animal.activityPattern && next.animal.activityPattern !== "Unknown"
+            ? next.animal.activityPattern
+            : prevAnimal.activityPattern,
+        weightKg: next.animal.weightKg ?? prevAnimal.weightKg ?? null,
+        averageLifespanYears: next.animal.averageLifespanYears ?? prevAnimal.averageLifespanYears ?? null,
+        topSpeedKmh: next.animal.topSpeedKmh ?? prevAnimal.topSpeedKmh ?? null,
+        size: {
+          lengthCm: next.animal.size?.lengthCm ?? prevAnimal.size?.lengthCm ?? null,
+          heightCm: next.animal.size?.heightCm ?? prevAnimal.size?.heightCm ?? null,
+          wingspanCm: next.animal.size?.wingspanCm ?? prevAnimal.size?.wingspanCm ?? null,
+        },
+        geologicalEra: next.animal.geologicalEra ?? prevAnimal.geologicalEra ?? null,
+        depthZone: next.animal.depthZone ?? prevAnimal.depthZone ?? null,
+        heroImage: prevAnimal.heroImage || next.animal.heroImage || null,
+        images: prevAnimal.images.length > 0 ? prevAnimal.images : next.animal.images,
+      };
+      setAnimal(merged);
+      setCachedSpecies(merged);
+
+      // AI enrichment is optional — never fail the whole refresh if Groq is unavailable
+      try {
+        const hydrated = await hydrateSpeciesWithAI(merged);
+        const finalAnimal: Animal = {
+          ...hydrated,
+          heroImage: merged.heroImage || hydrated.heroImage || null,
+          images: merged.images.length > 0 ? merged.images : hydrated.images,
+        };
+        setAnimal(finalAnimal);
+        setCachedSpecies(finalAnimal);
+        toastService.success(`Updated record for "${finalAnimal.commonName}"`);
+      } catch {
+        toastService.success(`Refreshed record for "${merged.commonName}"`);
+      }
     } catch (err) {
-      reportError(`Failed to refresh profile for "${animal.commonName}"`, err);
+      reportError(`Failed to refresh profile for "${prevAnimal.commonName}"`, err);
     } finally {
       setRefreshingSection(null);
     }
@@ -392,7 +429,7 @@ export default function SpeciesDetail() {
       {/* ── FLAGSHIP EDITORIAL PLATE HERO (matches 03_Species_Profile.png) ──────── */}
       <section className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.12fr_1fr] items-stretch rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-panel)]">
         {/* Left: Consistent-Height Specimen Photograph */}
-        <div className="relative h-[16rem] sm:h-[21rem] lg:h-[26rem] overflow-hidden bg-[var(--bg-dark-exhibit)]">
+        <div className="relative h-[16rem] sm:h-[21rem] lg:h-full lg:min-h-[24rem] lg:max-h-[30rem] overflow-hidden bg-[var(--bg-dark-exhibit)]">
           <SpeciesImage
             animal={animal}
             allowLiveFetch
@@ -873,85 +910,134 @@ export default function SpeciesDetail() {
             </div>
 
             {activeVideo ? (
-              <div className="space-y-4">
-                <div className="aspect-video w-full max-w-4xl overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-black">
-                  <iframe
-                    src={`https://www.youtube.com/embed/${activeVideo.youtubeId}`}
-                    title={activeVideo.title}
-                    className="h-full w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 max-w-4xl">
-                  <div>
-                    <p className="text-sm font-bold text-[var(--ink-primary)]">{activeVideo.title}</p>
-                    <p className="text-xs text-[var(--ink-muted)]">
-                      {activeVideo.channelName || "Natural History Documentary"}
-                      {activeVideo.duration ? ` · ${activeVideo.duration}` : ""}
-                    </p>
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.65fr)_23rem] items-start">
+                {/* Main Cinema Theater Player */}
+                <div className="space-y-3.5 min-w-0">
+                  <div className="aspect-video w-full overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#0b100d] shadow-[var(--shadow-panel)]">
+                    <iframe
+                      src={`https://www.youtube.com/embed/${activeVideo.youtubeId}`}
+                      title={activeVideo.title}
+                      className="h-full w-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
                   </div>
-                  <div className="flex items-center gap-2">
-                    {localVideos.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCurrentVideoIndex((i) => (i - 1 + localVideos.length) % localVideos.length)
-                          }
-                          className="ghost-button !min-h-8 !px-3 text-xs"
-                        >
-                          Prev
-                        </button>
-                        <span className="text-xs text-[var(--ink-muted)] tabular-nums">
-                          {currentVideoIndex + 1} / {localVideos.length}
+
+                  {/* Now Playing Control Strip */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-[0.12em] text-[var(--accent-primary)]">
+                          <Play className="h-2.5 w-2.5 fill-current" /> Now Playing
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setCurrentVideoIndex((i) => (i + 1) % localVideos.length)}
-                          className="ghost-button !min-h-8 !px-3 text-xs"
-                        >
-                          Next
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void handleOpenExternal(`https://www.youtube.com/watch?v=${activeVideo.youtubeId}`)
-                      }
-                      className="ghost-button !min-h-8 !px-3 text-xs"
-                    >
-                      Open in Browser <ExternalLink className="h-3 w-3" />
-                    </button>
+                        <span className="text-[0.72rem] font-medium text-[var(--ink-muted)] truncate">
+                          {activeVideo.channelName || "Natural History Documentary"}
+                          {activeVideo.duration ? ` · ${activeVideo.duration}` : ""}
+                        </span>
+                      </div>
+                      <p className="text-sm font-extrabold text-[var(--ink-primary)] line-clamp-2">
+                        {activeVideo.title}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {localVideos.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCurrentVideoIndex((i) => (i - 1 + localVideos.length) % localVideos.length)
+                            }
+                            className="ghost-button !rounded-lg !min-h-8 !px-2.5 text-xs"
+                          >
+                            Prev
+                          </button>
+                          <span className="px-1.5 text-xs font-mono font-semibold text-[var(--ink-muted)] tabular-nums">
+                            {currentVideoIndex + 1}/{localVideos.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCurrentVideoIndex((i) => (i + 1) % localVideos.length)}
+                            className="ghost-button !rounded-lg !min-h-8 !px-2.5 text-xs"
+                          >
+                            Next
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleOpenExternal(`https://www.youtube.com/watch?v=${activeVideo.youtubeId}`)
+                        }
+                        className="primary-button !rounded-lg !min-h-8 !px-3 text-xs"
+                      >
+                        YouTube <ExternalLink className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
+                {/* Right Playlist Rail with Real Thumbnails */}
                 {localVideos.length > 1 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-w-4xl pt-2 border-t border-[var(--border-hairline)]">
-                    {localVideos.map((vid, idx) => (
-                      <button
-                        key={vid.youtubeId}
-                        type="button"
-                        onClick={() => setCurrentVideoIndex(idx)}
-                        className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition cursor-pointer ${
-                          idx === currentVideoIndex
-                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]"
-                            : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
-                        }`}
-                      >
-                        <Play className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[var(--accent-primary)]" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[var(--ink-primary)] line-clamp-2">
-                            {vid.title}
-                          </p>
-                          <p className="mt-0.5 text-[0.7rem] text-[var(--ink-muted)] truncate">
-                            {vid.channelName || vid.type || "Documentary"}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+                  <aside className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 xl:max-h-[34rem] flex flex-col">
+                    <div className="flex items-center justify-between px-1 pb-2.5 mb-2 border-b border-[var(--border-hairline)]">
+                      <span className="text-[0.7rem] font-extrabold uppercase tracking-[0.14em] text-[var(--ink-primary)]">
+                        Documentary Queue
+                      </span>
+                      <span className="font-mono text-[0.7rem] font-semibold text-[var(--ink-muted)]">
+                        {localVideos.length} clips
+                      </span>
+                    </div>
+                    <div className="grid gap-2 overflow-y-auto pr-1">
+                      {localVideos.map((vid, idx) => {
+                        const isPlaying = idx === currentVideoIndex;
+                        return (
+                          <button
+                            key={vid.youtubeId}
+                            type="button"
+                            onClick={() => setCurrentVideoIndex(idx)}
+                            className={`group flex items-center gap-2.5 rounded-xl border p-2 text-left transition cursor-pointer ${
+                              isPlaying
+                                ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] shadow-xs"
+                                : "border-transparent bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
+                            }`}
+                          >
+                            <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded-lg bg-[#0b100d]">
+                              <img
+                                src={`https://i.ytimg.com/vi/${vid.youtubeId}/mqdefault.jpg`}
+                                alt={vid.title}
+                                loading="lazy"
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                                <span
+                                  className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                                    isPlaying
+                                      ? "bg-[var(--accent-primary)] text-white"
+                                      : "bg-black/60 text-white/90 group-hover:bg-[var(--accent-primary)]"
+                                  } transition`}
+                                >
+                                  <Play className="h-3 w-3 fill-current ml-0.5" />
+                                </span>
+                              </div>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-xs font-bold leading-snug line-clamp-2 ${
+                                  isPlaying ? "text-[var(--ink-primary)]" : "text-[var(--ink-secondary)] group-hover:text-[var(--ink-primary)]"
+                                }`}
+                              >
+                                {vid.title}
+                              </p>
+                              <p className="mt-1 text-[0.68rem] text-[var(--ink-muted)] truncate">
+                                {vid.channelName || vid.type || "Documentary"}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </aside>
                 )}
               </div>
             ) : !hasYtKey ? (
