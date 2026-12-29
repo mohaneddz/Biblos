@@ -76,6 +76,7 @@ export type PlanetHabitatBranch = {
   id: string;
   title: string;
   subtitle: string;
+  coordinates: string;
   assetId: string;
   to: string;
   focusLat: number;
@@ -410,9 +411,9 @@ export const PHENOMENON_TEMPLATES: PhenomenonFeatureTemplate[] = [
     macroTextureAssetId: "texture/chameleon",
     macroTextureUrl: "/asset-pack/feature/chameleon_scales_macro_real.webp",
     habitatBackdropAssetId: "habitat/rainforest",
-    habitatBackdropUrl: "/asset-pack/feature/chameleon_scene_real.webp",
+    habitatBackdropUrl: "/asset-pack/feature/chameleon_scene_real.webp?v=2",
     foregroundSpecimenAssetId: "specimen/chameleon",
-    alignedPopoutUrl: "/asset-pack/feature/chameleon_popout_aligned.webp",
+    alignedPopoutUrl: "/asset-pack/feature/chameleon_popout_aligned.webp?v=2",
     foregroundAlt: "Panther chameleon (Furcifer pardalis) perched on branch crossing granular scale macro study",
     engravingAssetId: "engraving/lizard",
     engravingCaption: "Squamata morphological study (illustrative)",
@@ -486,6 +487,7 @@ export const PLANET_HABITAT_BRANCHES: PlanetHabitatBranch[] = [
     id: "tropical-rainforest",
     title: "Forests",
     subtitle: "Towering life, boundless diversity.",
+    coordinates: "3°S · 60°W",
     assetId: "habitat/rainforest",
     to: "/ecosystems/tropical-rainforest",
     focusLat: -4,
@@ -497,6 +499,7 @@ export const PLANET_HABITAT_BRANCHES: PlanetHabitatBranch[] = [
     id: "desert",
     title: "Deserts",
     subtitle: "Life in the extreme.",
+    coordinates: "23°N · 13°E",
     assetId: "habitat/desert",
     to: "/ecosystems/desert",
     focusLat: 23,
@@ -508,6 +511,7 @@ export const PLANET_HABITAT_BRANCHES: PlanetHabitatBranch[] = [
     id: "coral-reef",
     title: "Oceans",
     subtitle: "The planet's largest habitat.",
+    coordinates: "8°S · 132°E",
     assetId: "habitat/coral_reef",
     to: "/ecosystems/coral-reef",
     focusLat: -8,

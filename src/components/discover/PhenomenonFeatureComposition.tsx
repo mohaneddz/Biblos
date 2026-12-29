@@ -32,7 +32,7 @@ export function PhenomenonFeatureComposition({
   const visualBlock = (
     <div
       key={`${feature.id}-visual`}
-      className="relative min-h-[25rem] sm:min-h-[29rem] lg:min-h-[32rem] w-full overflow-visible animate-fade-in"
+      className="relative aspect-[16/10] min-h-[25rem] max-h-[37rem] w-full overflow-visible animate-fade-in"
     >
       {/* Unified outer organic shape — habitat fills 100% of contour so ZERO white gap can occur */}
       <div

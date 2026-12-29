@@ -9,25 +9,20 @@ export type GlobeHotspot = {
 };
 
 export type PlanetaryEarthGlobeProps = {
-  /** Target latitude/longitude to smoothly rotate toward (e.g. when hovering a habitat or selecting a continent). */
   focusTarget?: { lat: number; lon: number } | null;
-  /** Optional habitat/region beacons drawn cleanly onto the visible hemisphere. */
   hotspots?: GlobeHotspot[];
-  /** Active hotspot group highlight color (CSS hex). */
   highlightColor?: string;
-  /** Slow idle eastward spin in radians/sec (disabled automatically under prefers-reduced-motion). */
   idleSpinSpeed?: number;
-  /** Initial camera latitude/longitude before any interaction. */
   initialView?: { lat: number; lon: number };
-  /** Extra CSS classes for the outer square/responsive container. */
   className?: string;
-  /** Optional click callback (only fires when user clicks without dragging). */
   onClickGlobe?: () => void;
-  /** Optional accessible label. */
   ariaLabel?: string;
 };
 
-const EARTH_TEXTURE_URL = "/asset-pack/planet/earth_equirectangular_nasa.webp";
+const ALBEDO_URL = "/asset-pack/planet/earth_equirectangular_nasa.webp?v=pbr3";
+const CLOUDS_URL = "/asset-pack/planet/earth_clouds_nasa.webp?v=pbr3";
+const NORMAL_URL = "/asset-pack/planet/earth_normal_nasa.webp?v=pbr3";
+const SPECULAR_URL = "/asset-pack/planet/earth_specular_nasa.webp?v=pbr3";
 const STATIC_FALLBACK_URL = "/asset-pack/planet/earth_globe.webp?v=nasa";
 
 const VERTEX_SHADER_SRC = `
@@ -40,17 +35,21 @@ void main() {
 `;
 
 /**
- * Ray-sphere GPU Earth renderer:
- * - Zero triangle-tessellation edges (mathematically perfect smooth silhouette at any HiDPI zoom)
- * - Authentic NASA Blue Marble equirectangular albedo texture
- * - Gentle sunlit procedural wispy clouds + ocean specular glint + Rayleigh sky-blue atmospheric limb
- * - Transparent alpha background so Earth floats directly on warm ivory or nocturnal canvas
+ * 4-Map PBR GPU Ray-Sphere NASA Earth Shader:
+ * - Authentic NASA Blue Marble albedo with turquoise bathymetry & coral shelves
+ * - Real NASA global satellite cloud layer with directional drop shadows on surface below
+ * - Real NASA tangent-space topographic normal relief (Andes, Rockies, Alps, Himalayas)
+ * - Real NASA coastline ocean specular mask for crisp orbital sun-glint
+ * - Restrained physical Rayleigh atmospheric limb & crisp anti-aliased alpha silhouette
  */
 const FRAGMENT_SHADER_SRC = `
 precision highp float;
 
 varying vec2 v_uv;
-uniform sampler2D u_tex;
+uniform sampler2D u_albedo;
+uniform sampler2D u_clouds;
+uniform sampler2D u_normal;
+uniform sampler2D u_specular;
 uniform float u_lon;
 uniform float u_lat;
 uniform float u_time;
@@ -59,37 +58,6 @@ uniform vec3 u_focusDir;
 uniform vec3 u_accentColor;
 
 const float PI = 3.14159265359;
-
-// Fast lightweight 3D hash noise for subtle high-altitude wispy clouds
-float hash31(vec3 p) {
-  p = fract(p * 0.1031);
-  p += dot(p, p.yzx + 33.33);
-  return fract((p.x + p.y) * p.z);
-}
-
-float noise3(vec3 x) {
-  vec3 i = floor(x);
-  vec3 f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
-        mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
-    mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
-        mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y),
-    f.z
-  );
-}
-
-float fbm(vec3 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
-    v += a * noise3(p);
-    p = p * 2.15 + vec3(1.7, 9.2, 4.1);
-    a *= 0.5;
-  }
-  return v;
-}
 
 mat3 rotY(float a) {
   float c = cos(a), s = sin(a);
@@ -102,76 +70,101 @@ mat3 rotX(float a) {
 }
 
 void main() {
-  // Radius leaves subtle room for outer Rayleigh atmosphere glow
-  const float R = 0.945;
+  const float R = 0.962;
   vec2 p = v_uv;
   float r2 = dot(p, p);
   float dist = sqrt(r2);
 
-  // Soft outer atmospheric scattering halo outside the solid disc
+  // Delicate, realistic thin Rayleigh atmospheric scattering outside the horizon
   if (dist >= R) {
-    float halo = exp(-(dist - R) * 26.0) * 0.42;
+    float halo = exp(-(dist - R) * 42.0) * 0.24;
     if (halo < 0.004) discard;
-    vec3 skyHalo = vec3(0.42, 0.68, 0.96);
+    vec3 skyHalo = vec3(0.56, 0.77, 0.94);
     gl_FragColor = vec4(skyHalo * halo, halo);
     return;
   }
 
-  // Exact sphere surface point & normal in camera space
+  // Camera-space unit sphere normal
   float z = sqrt(max(0.0, R * R - r2));
   vec3 nCam = normalize(vec3(p.x, p.y, z));
 
-  // Rotate into Earth geographic frame (lat tilt + lon spin)
-  vec3 nWorld = rotY(-u_lon) * (rotX(u_lat) * nCam);
+  // World geographic rotation
+  mat3 camToWorld = rotY(-u_lon) * rotX(u_lat);
+  mat3 worldToCam = rotX(-u_lat) * rotY(u_lon);
+  vec3 nWorld = normalize(camToWorld * nCam);
 
-  // Equirectangular UV mapping (lon in [-PI, PI], lat in [-PI/2, PI/2])
+  // Equirectangular UV
   float lon = atan(nWorld.x, nWorld.z);
   float lat = asin(clamp(nWorld.y, -1.0, 1.0));
   vec2 texUv = vec2(0.5 + lon / (2.0 * PI), 0.5 - lat / PI);
 
-  vec3 albedo = texture2D(u_tex, texUv).rgb;
+  // Sample all 4 NASA PBR maps
+  vec3 albedo = texture2D(u_albedo, texUv).rgb;
+  float oceanMask = texture2D(u_specular, texUv).r;
+  vec3 normalSample = texture2D(u_normal, texUv).rgb * 2.0 - 1.0;
 
-  // Lift deep blue oceans slightly to match crisp editorial satellite imagery
-  float oceanMask = smoothstep(0.06, 0.24, albedo.b - max(albedo.r, albedo.g) * 0.85);
-  albedo = mix(albedo, albedo * vec3(0.95, 1.18, 1.38) + vec3(0.01, 0.05, 0.11), oceanMask * 0.72);
-  // Warm lush lift on landmasses
-  albedo = mix(albedo, pow(albedo, vec3(0.93)) * vec3(1.04, 1.06, 0.98), 1.0 - oceanMask);
+  // Slightly enrich authentic satellite ocean & vegetation tones (filmic, zero neon!)
+  albedo = mix(
+    albedo * vec3(1.06, 1.08, 1.02),
+    albedo * vec3(0.96, 1.12, 1.24) + vec3(0.005, 0.028, 0.062),
+    oceanMask * 0.75
+  );
 
-  // Delicate drifting cloud layer (keeps continents razor-clear)
-  vec3 cloudCoord = nWorld * vec3(3.4, 4.6, 3.4) + vec3(u_time * 0.018, 0.0, -u_time * 0.011);
-  float cloudRaw = fbm(cloudCoord + vec3(fbm(cloudCoord * 1.4) * 0.55));
-  float clouds = smoothstep(0.56, 0.82, cloudRaw) * 0.58;
-  albedo = mix(albedo, vec3(0.97, 0.98, 1.0), clouds);
+  // Tangent-space normal relief for mountain ranges (Andes, Himalayas, Rockies, Alps)
+  vec3 tangentW = normalize(vec3(cos(lon), 0.0, -sin(lon)));
+  vec3 bitangentW = normalize(cross(nWorld, tangentW));
+  float bumpStrength = mix(0.65, 0.05, oceanMask);
+  vec3 bumpedWorld = normalize(
+    nWorld + tangentW * (normalSample.x * bumpStrength) - bitangentW * (normalSample.y * bumpStrength)
+  );
+  vec3 bumpedCam = normalize(worldToCam * bumpedWorld);
 
-  // Soft museum daylight key light from upper-left front + gentle atmospheric fill
-  vec3 lightDir = normalize(vec3(-0.48, 0.42, 0.77));
-  float ndotl = dot(nCam, lightDir);
-  float diffuse = smoothstep(-0.35, 0.95, ndotl);
-  float shading = mix(0.46, 1.14, diffuse);
+  // Real NASA global cloud map slowly drifting eastward + cloud drop-shadow offset
+  vec2 cloudUv = vec2(fract(texUv.x - u_time * 0.0022), texUv.y);
+  vec2 shadowUv = vec2(fract(cloudUv.x + 0.0032), clamp(cloudUv.y + 0.0025, 0.001, 0.999));
+  float cloudAlpha = clamp(texture2D(u_clouds, cloudUv).r * 1.15, 0.0, 0.95);
+  float cloudShadow = clamp(texture2D(u_clouds, shadowUv).r * 0.42, 0.0, 0.42);
 
-  // Specular glint on sunlit oceans
-  vec3 viewDir = vec3(0.0, 0.0, 1.0);
-  vec3 halfVec = normalize(lightDir + viewDir);
-  float spec = pow(max(0.0, dot(nCam, halfVec)), 28.0) * oceanMask * (1.0 - clouds) * 0.28;
+  // Natural orbital key sunlight (upper-left front) + gentle ambient earthshine
+  vec3 lightDir = normalize(vec3(-0.52, 0.38, 0.76));
+  float ndotlSurf = max(0.0, dot(bumpedCam, lightDir));
+  float ndotlSmooth = dot(nCam, lightDir);
+  float twilight = smoothstep(-0.28, 0.88, ndotlSmooth);
+  float surfLight = mix(0.24, 1.18, twilight) * mix(0.86, 1.08, ndotlSurf);
 
-  // Rayleigh Fresnel atmospheric limb glow inside edge
-  float fresnel = pow(1.0 - max(0.0, nCam.z), 3.1);
-  vec3 atmoColor = mix(vec3(0.46, 0.74, 0.98), vec3(0.84, 0.93, 1.0), 0.35);
+  // Apply subtle cloud shadow onto surface before compositing sunlit clouds on top
+  vec3 surfaceCol = albedo * surfLight * (1.0 - cloudShadow * (1.0 - cloudAlpha * 0.6));
 
-  vec3 color = albedo * shading + vec3(0.92, 0.96, 1.0) * spec;
-  color = mix(color, atmoColor, fresnel * 0.56);
+  // Crisp realistic ocean sun-glint using NASA specular mask (attenuated by clouds)
+  vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+  float spec = pow(max(0.0, dot(nCam, halfVec)), 36.0) * oceanMask * (1.0 - cloudAlpha) * 0.42;
+  surfaceCol += vec3(0.95, 0.97, 1.0) * spec;
 
-  // Subtle glowing geographic highlight ring when hovering/focusing a habitat region
+  // Composite sunlit 3D cloud deck on top
+  float cloudLight = mix(0.32, 1.06, smoothstep(-0.22, 0.85, ndotlSmooth));
+  vec3 cloudCol = vec3(0.97, 0.98, 0.995) * cloudLight;
+  vec3 color = mix(surfaceCol, cloudCol, cloudAlpha);
+
+  // Thin physical Rayleigh atmosphere limb scattering (crisp pale sky-blue at grazing angle)
+  float grazing = 1.0 - max(0.0, nCam.z);
+  float fresnel = pow(grazing, 3.6);
+  vec3 atmoColor = mix(vec3(0.45, 0.71, 0.94), vec3(0.86, 0.94, 1.0), pow(grazing, 1.8));
+  color = mix(color, atmoColor, fresnel * 0.52 * mix(0.35, 1.0, twilight));
+
+  // Delicate editorial orbital ring when hovering a habitat (refined, never loud)
   if (u_hasFocus > 0.5) {
-    float ang = acos(clamp(dot(normalize(nWorld), normalize(u_focusDir)), -1.0, 1.0));
-    float pulse = 0.03 * sin(u_time * 3.0);
-    float ring1 = smoothstep(0.028, 0.0, abs(ang - (0.20 + pulse)));
-    float softFill = smoothstep(0.32, 0.0, ang) * 0.22;
-    color = mix(color, u_accentColor, clamp(softFill + ring1 * 0.85, 0.0, 0.88));
+    float ang = acos(clamp(dot(nWorld, normalize(u_focusDir)), -1.0, 1.0));
+    float pulse = 0.018 * sin(u_time * 2.6);
+    float ring = smoothstep(0.014, 0.0, abs(ang - (0.17 + pulse)));
+    float innerHalo = smoothstep(0.22, 0.0, ang) * 0.14;
+    color = mix(color, u_accentColor, clamp(innerHalo + ring * 0.82, 0.0, 0.85));
   }
 
-  // Smooth 1.5px anti-aliased sphere edge
-  float edgeAlpha = smoothstep(R, R - 0.008, dist);
+  // Filmic gentle contrast curve so Earth feels like Hasselblad / NASA orbital photography
+  color = pow(max(color, 0.0), vec3(0.96));
+
+  // Crisp anti-aliased horizon edge
+  float edgeAlpha = smoothstep(R, R - 0.006, dist);
   gl_FragColor = vec4(color * edgeAlpha, edgeAlpha);
 }
 `;
@@ -197,26 +190,19 @@ function shortestAngleDelta(from: number, to: number): number {
 function hexToRgbNorm(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
   if (clean.length !== 6) return [0.80, 0.35, 0.26];
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
-  return [r, g, b];
+  return [
+    parseInt(clean.slice(0, 2), 16) / 255,
+    parseInt(clean.slice(2, 4), 16) / 255,
+    parseInt(clean.slice(4, 6), 16) / 255,
+  ];
 }
 
-/**
- * Reusable GPU-accelerated 3D NASA Blue Marble Earth Globe.
- * - Transparent alpha canvas (integrates organically on light ivory or dark museum canvas)
- * - Slow idle rotation + drag-to-spin with momentum damping
- * - Smooth animated camera transitions when hovering habitats or selecting regions
- * - Pauses automatically when scrolled off-screen; respects prefers-reduced-motion
- * - Automatic static fallback if WebGL is unavailable
- */
 export function PlanetaryEarthGlobe({
   focusTarget = null,
   hotspots = [],
   highlightColor = "#CB5A42",
-  idleSpinSpeed = 0.085,
-  initialView = { lat: 14, lon: -66 },
+  idleSpinSpeed = 0.065,
+  initialView = { lat: 8, lon: -66 },
   className = "",
   onClickGlobe,
   ariaLabel = "Interactive 3D Earth globe",
@@ -343,7 +329,10 @@ export function PlanetaryEarthGlobe({
     gl.enableVertexAttribArray(posLoc);
     gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
 
-    const uTex = gl.getUniformLocation(program, "u_tex");
+    const uAlbedo = gl.getUniformLocation(program, "u_albedo");
+    const uClouds = gl.getUniformLocation(program, "u_clouds");
+    const uNormal = gl.getUniformLocation(program, "u_normal");
+    const uSpecular = gl.getUniformLocation(program, "u_specular");
     const uLon = gl.getUniformLocation(program, "u_lon");
     const uLat = gl.getUniformLocation(program, "u_lat");
     const uTime = gl.getUniformLocation(program, "u_time");
@@ -351,39 +340,48 @@ export function PlanetaryEarthGlobe({
     const uFocusDir = gl.getUniformLocation(program, "u_focusDir");
     const uAccentColor = gl.getUniformLocation(program, "u_accentColor");
 
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    // Warm oceanic 1x1 seed pixel before image finishes loading
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      1,
-      1,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      new Uint8Array([24, 62, 112, 255]),
-    );
+    const createSeededTexture = (
+      unit: number,
+      seedRgba: [number, number, number, number],
+      url: string,
+      onFail?: () => void,
+    ) => {
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        1,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array(seedRgba),
+      );
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (gl.isContextLost()) return;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      };
+      if (onFail) img.onerror = onFail;
+      img.src = url;
+      return tex;
+    };
 
-    let textureReady = false;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      if (!gl || gl.isContextLost()) return;
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      textureReady = true;
-    };
-    img.onerror = () => {
-      setFallbackMode(true);
-    };
-    img.src = EARTH_TEXTURE_URL;
+    const texAlbedo = createSeededTexture(0, [20, 52, 86, 255], ALBEDO_URL, () => setFallbackMode(true));
+    const texClouds = createSeededTexture(1, [0, 0, 0, 0], CLOUDS_URL);
+    const texNormal = createSeededTexture(2, [128, 128, 255, 255], NORMAL_URL);
+    const texSpecular = createSeededTexture(3, [120, 120, 120, 255], SPECULAR_URL);
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
@@ -410,7 +408,7 @@ export function PlanetaryEarthGlobe({
         setProjectedPins((prev) => (prev.length > 0 ? [] : prev));
         return;
       }
-      const R = 0.945;
+      const R = 0.962;
       const cosLon = Math.cos(lonRad);
       const sinLon = Math.sin(lonRad);
       const cosLat = Math.cos(-latRad);
@@ -419,7 +417,6 @@ export function PlanetaryEarthGlobe({
       const next: Array<{ id: string; label: string; x: number; y: number; color: string; opacity: number }> = [];
       for (const h of list) {
         const [wx, wy, wz] = latLonToVec3(h.lat, h.lon);
-        // Apply inverse of fragment shader rotation: nCam = rotX(-u_lat) * rotY(u_lon) * nWorld
         const x1 = cosLon * wx + sinLon * wz;
         const y1 = wy;
         const z1 = -sinLon * wx + cosLon * wz;
@@ -477,9 +474,23 @@ export function PlanetaryEarthGlobe({
 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
+
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.uniform1i(uTex, 0);
+      gl.bindTexture(gl.TEXTURE_2D, texAlbedo);
+      gl.uniform1i(uAlbedo, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, texClouds);
+      gl.uniform1i(uClouds, 1);
+
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, texNormal);
+      gl.uniform1i(uNormal, 2);
+
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, texSpecular);
+      gl.uniform1i(uSpecular, 3);
+
       gl.uniform1f(uLon, s.lon);
       gl.uniform1f(uLat, s.lat);
       gl.uniform1f(uTime, elapsed);
@@ -495,9 +506,7 @@ export function PlanetaryEarthGlobe({
       const [ar, ag, ab] = hexToRgbNorm(s.highlightColor);
       gl.uniform3f(uAccentColor, ar, ag, ab);
 
-      if (textureReady || elapsed < 0.5) {
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-      }
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
 
       pinFrameCounter += 1;
       if (pinFrameCounter % 3 === 0) {
@@ -512,7 +521,10 @@ export function PlanetaryEarthGlobe({
       ro.disconnect();
       io.disconnect();
       mq?.removeEventListener?.("change", onMqChange);
-      gl.deleteTexture(texture);
+      gl.deleteTexture(texAlbedo);
+      gl.deleteTexture(texClouds);
+      gl.deleteTexture(texNormal);
+      gl.deleteTexture(texSpecular);
       gl.deleteBuffer(buf);
       gl.deleteProgram(program);
       gl.deleteShader(vs);
@@ -601,7 +613,6 @@ export function PlanetaryEarthGlobe({
     >
       <canvas ref={canvasRef} className="h-full w-full block" />
 
-      {/* Projected 3D Habitat / Region Orbital Pins */}
       {projectedPins.map((pin) => (
         <div
           key={pin.id}
@@ -622,7 +633,7 @@ export function PlanetaryEarthGlobe({
               style={{ backgroundColor: pin.color }}
             />
           </span>
-          <span className="rounded-full bg-[#101814]/82 px-2 py-0.5 text-[0.65rem] font-semibold tracking-wide text-[#FAF8F2] backdrop-blur-sm shadow-sm whitespace-nowrap">
+          <span className="rounded-full bg-[#101814]/82 px-2.5 py-0.5 text-[0.65rem] font-semibold tracking-wide text-[#FAF8F2] backdrop-blur-sm shadow-sm whitespace-nowrap">
             {pin.label}
           </span>
         </div>
