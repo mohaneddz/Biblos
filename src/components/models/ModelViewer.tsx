@@ -13,6 +13,7 @@ import {
   type ModelEnvironment,
   type ModelEnvironmentId,
 } from "../../data/modelEnvironments";
+import { splatBounds } from "../../utils/splatBounds";
 import { useOnScreen, useReducedMotion } from "../../hooks/useAmbientMotion";
 import { reportError } from "../../services/errorReporter";
 import { SPLATS_TYPE } from "../../services/models/localModeller";
@@ -78,11 +79,15 @@ async function openSplats(file: Blob, renderer: THREE.WebGLRenderer): Promise<Op
   // Splat files are written with y pointing down.
   splats.rotation.x = Math.PI;
   splats.updateMatrixWorld();
+  const bounds = splatBounds(splats.packedSplats?.numSplats ?? 0);
+  splats.forEachSplat((_, center, _scales, _turn, opacity) => bounds.add(center.x, center.y, center.z, opacity));
+  const solid = bounds.measure();
+  const box = solid ? new THREE.Box3(new THREE.Vector3(...solid.min), new THREE.Vector3(...solid.max)) : splats.getBoundingBox(true);
   const spark = new SparkRenderer({ renderer });
   const object = new THREE.Group().add(spark, splats);
   return {
     object,
-    box: splats.getBoundingBox(true).applyMatrix4(splats.matrixWorld),
+    box: box.applyMatrix4(splats.matrixWorld),
     clips: [],
     close: () => {
       splats.dispose();
