@@ -255,7 +255,6 @@ export const biomeScenes: Record<string, BiomeScene> = {
     floraSeed: 9,
     particles: "bubbles",
     sprites: [
-      { asset: "botanical/roots", x: 90, width: 17, sink: 1.5 },
       { asset: "botanical/ivy", x: 91, width: 15, from: "canopy", rotate: -10, sink: 1.6 },
       { asset: "botanical/moss", x: 28.6, width: 9.5, sink: 2.6 },
     ],

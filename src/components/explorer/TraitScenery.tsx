@@ -58,13 +58,11 @@ export function SkyScenery() {
   );
 }
 
-/** Under the grass: roots first, then what the ground has kept. */
+/** Under the grass: what the ground has kept. */
 export function SoilScenery() {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-clip">
       <div className="trait-strata stratum" />
-      <img src={assetUrl("botanical/roots")} alt="" className="absolute -top-2 right-[8%] hidden w-44 opacity-60 md:block" />
-      <img src={assetUrl("botanical/roots")} alt="" className="absolute -top-3 right-[23%] hidden w-28 -scale-x-100 opacity-40 md:block" />
       {cutouts(FOSSILS, "trait-fossil")}
     </div>
   );

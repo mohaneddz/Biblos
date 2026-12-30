@@ -1406,41 +1406,6 @@
     "bytes": 50422
   },
   {
-    "id": "botanical/roots",
-    "path": "botanical/roots.webp",
-    "category": "botanical",
-    "label": "Roots",
-    "width": 354,
-    "height": 369,
-    "alpha": true,
-    "generated": true,
-    "scientific_reference": false,
-    "usage": "Corner decoration / divider",
-    "guidance": "Overlay over layout, use low opacity near text; not a species photograph.",
-    "tags": [
-      "botanical"
-    ],
-    "alt_text": "Illustrative artwork: roots",
-    "source_sheet": "botanical_B",
-    "review": "decorative candidate; visually screened; not reviewed by a biologist",
-    "source_crop_px": [
-      735,
-      726,
-      1073,
-      1079
-    ],
-    "transparent_fraction": 0.802,
-    "content_bounds_px": [
-      13,
-      13,
-      343,
-      356
-    ],
-    "recommended_render": "use at native resolution or smaller",
-    "sha256": "f0de94a9be1d19aad4371d00cf53a147f8747a795d0ef35113d995966f5747fc",
-    "bytes": 49034
-  },
-  {
     "id": "botanical/succulent",
     "path": "botanical/succulent.webp",
     "category": "botanical",

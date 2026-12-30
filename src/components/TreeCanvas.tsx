@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
 import { findTreeNode, flattenTree, type TreeNode } from "../data/treeOfLife";
-import { assetUrl } from "../services/assetPackLoader";
 import { MORE_PREFIX } from "../services/phylogeny";
 import { cameraFlight } from "../utils/cameraFlight";
 import { lineageByShape } from "../utils/lineage";
@@ -325,7 +324,6 @@ export function TreeCanvas({
                   <FloraBand kind="grass" seed={88 + tile} ground={SOIL} haze="#8AA084" rise={76} low={0.6} soil={12} />
                 </div>
               ))}
-              <img src={assetUrl("botanical/roots")} alt="" draggable={false} className="absolute w-52 max-w-none" style={{ left: trunkRoot.x - 104, top: TRUNK - 12 }} />
             </div>
           );
         })()}
