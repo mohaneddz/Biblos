@@ -1,3 +1,5 @@
+import type { Animal } from "../types/animal";
+
 export type ModelEnvironmentId =
   | "studio"
   | "savannah"
@@ -18,6 +20,14 @@ export type ModelEnvironment = {
   envIntensity: number;
   bgBlur: number;
   bgIntensity: number;
+  /** Top surface colour of the grounded diorama base. */
+  groundColor: string;
+  /** Outer/edge colour of the grounded diorama base for natural gradient depth. */
+  groundEdgeColor: string;
+  /** Subtle speck/grain colour blended onto the ground disc. */
+  groundGrainColor: string;
+  /** Aquatic scenes use a soft submerged depth shadow instead of solid earth. */
+  isAquatic?: boolean;
   sourceLabel?: string;
 };
 
@@ -32,6 +42,9 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.7,
     bgBlur: 0,
     bgIntensity: 1,
+    groundColor: "#ddd7c8",
+    groundEdgeColor: "#c9c1ae",
+    groundGrainColor: "#b8ae99",
   },
   {
     id: "savannah",
@@ -43,6 +56,9 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.9,
     bgBlur: 0.06,
     bgIntensity: 0.9,
+    groundColor: "#b48d57",
+    groundEdgeColor: "#7e5e36",
+    groundGrainColor: "#6e512c",
     sourceLabel: "Rustig Koppie · Poly Haven (CC0)",
   },
   {
@@ -55,11 +71,14 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.9,
     bgBlur: 0.06,
     bgIntensity: 0.9,
+    groundColor: "#cfa06c",
+    groundEdgeColor: "#9c6c42",
+    groundGrainColor: "#855732",
     sourceLabel: "Goegap · Poly Haven (CC0)",
   },
   {
     id: "rainforest",
-    label: "Rainforest",
+    label: "Forest",
     hdrUrl: "/hdris/rainforest.hdr",
     swatch: "linear-gradient(135deg, #5e8f54 0%, #2d5a34 65%, #1d3820 100%)",
     sunColor: 0xe6f2d5,
@@ -67,6 +86,9 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.95,
     bgBlur: 0.07,
     bgIntensity: 0.85,
+    groundColor: "#4f633e",
+    groundEdgeColor: "#334227",
+    groundGrainColor: "#2b361f",
     sourceLabel: "Rainforest Trail · Poly Haven (CC0)",
   },
   {
@@ -79,6 +101,10 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.95,
     bgBlur: 0.06,
     bgIntensity: 0.92,
+    groundColor: "#2b6c88",
+    groundEdgeColor: "#143d52",
+    groundGrainColor: "#63b2d1",
+    isAquatic: true,
     sourceLabel: "Spiaggia di Mondello · Poly Haven (CC0)",
   },
   {
@@ -91,6 +117,9 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.85,
     bgBlur: 0.05,
     bgIntensity: 0.9,
+    groundColor: "#7c807c",
+    groundEdgeColor: "#525855",
+    groundGrainColor: "#3e4442",
     sourceLabel: "Alps Field · Poly Haven (CC0)",
   },
   {
@@ -103,6 +132,9 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.9,
     bgBlur: 0.06,
     bgIntensity: 0.92,
+    groundColor: "#dce6ee",
+    groundEdgeColor: "#aebfd0",
+    groundGrainColor: "#93a9bd",
     sourceLabel: "Snowy Field · Poly Haven (CC0)",
   },
   {
@@ -115,6 +147,9 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     envIntensity: 0.85,
     bgBlur: 0.06,
     bgIntensity: 0.88,
+    groundColor: "#566a50",
+    groundEdgeColor: "#384936",
+    groundGrainColor: "#2d3b2b",
     sourceLabel: "Delta 2 · Poly Haven (CC0)",
   },
 ];
@@ -123,16 +158,75 @@ export function getModelEnvironment(id: ModelEnvironmentId): ModelEnvironment {
   return MODEL_ENVIRONMENTS.find((env) => env.id === id) ?? MODEL_ENVIRONMENTS[0];
 }
 
-/** Picks the closest 360° HDR biome backdrop for a species' recorded habitats. */
-export function defaultEnvironmentForHabitats(habitats: string[] | undefined): ModelEnvironmentId {
-  if (!habitats || habitats.length === 0) return "studio";
-  const text = habitats.join(" ").toLowerCase();
-  if (/(ocean|marine|sea|reef|pelagic|abyss|coast|beach|kelp|estuar)/.test(text)) return "ocean";
-  if (/(savanna|savannah|grassland|steppe|prairie|plain|bushveld|veldt)/.test(text)) return "savannah";
-  if (/(desert|arid|dune|canyon|scrub|semi-arid|xeric)/.test(text)) return "desert";
-  if (/(tundra|arctic|antarctic|polar|glacier|ice|snow|taiga|boreal)/.test(text)) return "tundra";
-  if (/(wetland|marsh|swamp|bog|fen|mangrove|river|lake|pond|freshwater|riparian|stream)/.test(text)) return "wetland";
-  if (/(mountain|alpine|montane|highland|cliff|peak|crag|rocky)/.test(text)) return "mountain";
-  if (/(rainforest|jungle|forest|woodland|canopy|tropical|temperate)/.test(text)) return "rainforest";
-  return "studio";
+const BIOME_PATTERNS: Record<Exclude<ModelEnvironmentId, "studio">, RegExp> = {
+  ocean: /\b(ocean|marine|sea|reef|coral|pelagic|abyss|abyssal|deep sea|coast|coastal|beach|kelp|estuar|intertidal|open water)\b/i,
+  savannah: /\b(savanna|savannah|grassland|steppe|prairie|plain|plains|bushveld|veldt|meadow|meadows|pampas)\b/i,
+  desert: /\b(desert|arid|dune|dunes|canyon|scrub|scrubland|semi-arid|xeric|badlands|oasis)\b/i,
+  tundra: /\b(tundra|arctic|antarctic|polar|glacier|ice|snow|taiga|boreal|subarctic)\b/i,
+  wetland: /\b(wetland|wetlands|marsh|swamp|bog|fen|mangrove|river|rivers|lake|lakes|pond|ponds|freshwater|riparian|stream|bayou)\b/i,
+  mountain: /\b(mountain|mountains|alpine|montane|highland|highlands|cliff|cliffs|peak|crag|rocky|scree)\b/i,
+  rainforest: /\b(rainforest|jungle|forest|forests|woodland|woodlands|canopy|tropical|temperate forest|deciduous|coniferous|grove|orchard|park|parks|garden|gardens)\b/i,
+};
+
+/**
+ * Automatically detects the best 360° HDR biome for an animal using its realm, primary habitats,
+ * descriptions, continents, and taxonomy (so woodland birds pick Forest, not Wetland!).
+ */
+export function defaultEnvironmentForAnimal(animal: Animal): ModelEnvironmentId {
+  if (animal.realm === "Deep Sea" || Boolean(animal.depthZone)) return "ocean";
+
+  const scores: Record<Exclude<ModelEnvironmentId, "studio">, number> = {
+    ocean: 0,
+    savannah: 0,
+    desert: 0,
+    tundra: 0,
+    wetland: 0,
+    mountain: 0,
+    rainforest: 0,
+  };
+
+  const habitats = (animal.habitat ?? []).filter((h) => h && h.toLowerCase() !== "unknown");
+  habitats.forEach((entry, index) => {
+    // Primary (first-listed) habitat carries the highest weight so secondary habitats don't hijack the scene.
+    const weight = index === 0 ? 6 : 3;
+    for (const [id, pattern] of Object.entries(BIOME_PATTERNS) as [Exclude<ModelEnvironmentId, "studio">, RegExp][]) {
+      if (pattern.test(entry)) scores[id] += weight;
+    }
+  });
+
+  const desc = `${animal.shortDescription ?? ""} ${animal.detailedDescription ?? ""}`;
+  if (desc.trim()) {
+    for (const [id, pattern] of Object.entries(BIOME_PATTERNS) as [Exclude<ModelEnvironmentId, "studio">, RegExp][]) {
+      if (pattern.test(desc)) scores[id] += 2;
+    }
+  }
+
+  const continents = animal.continents ?? [];
+  if (continents.includes("Oceans") && continents.length === 1) scores.ocean += 5;
+  if (continents.includes("Antarctica")) scores.tundra += 4;
+
+  // Taxonomic cues when habitats are sparse or unrecorded.
+  const cls = (animal.classification?.className ?? "").toLowerCase();
+  const order = (animal.classification?.order ?? "").toLowerCase();
+  const family = (animal.classification?.family ?? "").toLowerCase();
+  if (
+    /(chondrichthyes|cephalopoda|anthozoa|scyphozoa|hydrozoa|actinopterygii|elasmobranchii|echinoidea|asteroidea)/.test(cls) ||
+    /(cetacea|sirenia|teuthida|octopoda)/.test(order) ||
+    /(delphinidae|balaenopteridae|cheloniidae|carcharhinidae)/.test(family)
+  ) {
+    scores.ocean += 5;
+  } else if (cls === "amphibia") {
+    scores.wetland += 2;
+  }
+
+  let best: Exclude<ModelEnvironmentId, "studio"> | null = null;
+  let bestScore = 0;
+  for (const [id, score] of Object.entries(scores) as [Exclude<ModelEnvironmentId, "studio">, number][]) {
+    if (score > bestScore) {
+      best = id;
+      bestScore = score;
+    }
+  }
+
+  return best ?? "rainforest";
 }

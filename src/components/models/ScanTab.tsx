@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Box, Download, Search, Trash2 } from "lucide-react";
-import { defaultEnvironmentForHabitats } from "../../data/modelEnvironments";
+import { defaultEnvironmentForAnimal } from "../../data/modelEnvironments";
 import { useSavedModels } from "../../hooks/useSavedModels";
 import { assetUrl } from "../../services/assetPackLoader";
 import { confirmService } from "../../services/confirmService";
@@ -92,7 +92,7 @@ export default function ScanTab({ animal }: { animal: Animal }) {
                 label={shown.title}
                 front={shown.front}
                 matte={shown.origin === "photo"}
-                defaultEnvironment={defaultEnvironmentForHabitats(animal.habitat)}
+                defaultEnvironment={defaultEnvironmentForAnimal(animal)}
                 className="h-full w-full rounded-lg"
               />
             )}
