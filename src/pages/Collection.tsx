@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, Bookmark, Clock, Heart, Plus, Search, Trash2, X } from "lucide-react";
 import { AnimalCard } from "../components/AnimalCard";
 import { FolderIconDisplay } from "../components/FolderIconDisplay";
 import { FolderModal } from "../components/FolderModal";
@@ -31,9 +31,9 @@ const NOTES_PREFIX = "biblos.field_notes.";
 const WALNUT = "#2B1D13";
 
 const DRAWERS = [
-  { id: "fav", label: "Favorites" },
-  { id: "bookm", label: "Bookmarks" },
-  { id: "others", label: "Lately seen" },
+  { id: "fav", label: "Favorites", Icon: Heart },
+  { id: "bookm", label: "Bookmarks", Icon: Bookmark },
+  { id: "others", label: "Lately seen", Icon: Clock },
 ] as const;
 
 /** Pressed plants lying across the header. */
@@ -185,12 +185,14 @@ export default function Collection() {
       </header>
 
       <div className="walnut sticky top-0 z-30 flex flex-wrap items-center gap-x-7 px-6 text-[#F4EBDB] sm:px-10 lg:px-14" style={{ backgroundColor: WALNUT, "--tab-accent": "#D9B45B" } as React.CSSProperties}>
-        <div role="tablist" aria-label="Drawers" className="no-scrollbar flex min-w-0 flex-1 gap-x-7 overflow-x-auto">
-          {DRAWERS.map(({ id, label }) => (
-            <button key={id} type="button" role="tab" aria-selected={!folder && drawer === id} onClick={() => openDrawer({ tab: id })} className="ground-tab">
-              {label} <span className="ml-1 text-[0.84em] opacity-65 tabular-nums">{drawers[id].length}</span>
+        <div role="tablist" aria-label="Drawers" className="no-scrollbar flex min-w-0 flex-1 items-center gap-x-7 overflow-x-auto">
+          {DRAWERS.map(({ id, label, Icon }) => (
+            <button key={id} type="button" role="tab" aria-selected={!folder && drawer === id} onClick={() => openDrawer({ tab: id })} className="ground-tab inline-flex items-center gap-2">
+              <Icon className="h-4 w-4 opacity-80" />
+              {label} <span className="ml-0.5 text-[0.84em] opacity-65 tabular-nums">{drawers[id].length}</span>
             </button>
           ))}
+          <span aria-hidden="true" className="my-auto h-5 w-px shrink-0 bg-[#F4EBDB]/25" />
           {folders.map((entry) => (
             <button key={entry.id} type="button" role="tab" aria-selected={folder?.id === entry.id} onClick={() => openDrawer({ folder: entry.id })} className="ground-tab inline-flex items-center gap-2">
               <FolderIconDisplay iconKey={entry.icon} className="h-4 w-4" />
