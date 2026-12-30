@@ -32,6 +32,7 @@
 			"biblos.sqlite3",
 			"localModeller/generate.py",
 			"localModeller/weights.py",
+			"localModeller/trellis_weights.py",
 			"localModeller/pyproject.toml",
 			"localModeller/uv.lock",
 			"localModeller/configs/*",
