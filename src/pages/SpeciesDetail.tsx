@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Link2, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Image as ImageIcon, Link2, RefreshCw } from "lucide-react";
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
 import { CutoutDialog } from "../components/cutout/CutoutDialog";
@@ -10,7 +10,13 @@ import { ProfileHero } from "../components/profile/ProfileHero";
 import { ProfileVideos } from "../components/profile/ProfileVideos";
 import { RecordFetchStatus, type RecordFetch } from "../components/profile/RecordFetchStatus";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
-import { clearAnimalMediaCache } from "../services/speciesMedia";
+import {
+  clearAnimalMediaCache,
+  getAssetFingerprint,
+  getPreferredHeroImage,
+  setPreferredHeroImage,
+} from "../services/speciesMedia";
+import { toastService } from "../services/toastService";
 import { animalMap, animals } from "../data/animals";
 import { habitatOf } from "../data/ecosystems";
 import { assetUrl } from "../services/assetPackLoader";
@@ -161,6 +167,73 @@ export default function SpeciesDetail() {
 
   const { gallery, loading: loadingPhotos } = useSpeciesMedia(animal, "full");
 
+  // Full candidate pool for swapping (current main photo + gallery photos, deduped by fingerprint)
+  const swappablePhotos = useMemo<SpeciesImageAsset[]>(() => {
+    const out: SpeciesImageAsset[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (asset: SpeciesImageAsset) => {
+      if (!asset?.url) return;
+      const fp = getAssetFingerprint(asset.url);
+      if (seen.has(fp)) return;
+      seen.add(fp);
+      out.push(asset);
+    };
+    const pref = animal ? getPreferredHeroImage(animal.id) : null;
+    if (pref) pushUnique(pref);
+    if (animal?.heroImage) {
+      pushUnique({
+        url: animal.heroImage,
+        thumbnailUrl: animal.heroImage,
+        source: (animal.imageSource as SpeciesImageAsset["source"]) || "Catalog",
+        attribution: animal.imageCredit || undefined,
+        license: animal.imageLicense || undefined,
+        alt: displayNameOf(animal),
+      });
+    }
+    for (const item of gallery) pushUnique(item);
+    return out;
+  }, [animal, gallery]);
+
+  const activeHeroUrl = useMemo(() => {
+    if (!animal) return null;
+    return getPreferredHeroImage(animal.id)?.url || animal.heroImage || animal.images[0] || swappablePhotos[0]?.url || null;
+  }, [animal, swappablePhotos]);
+
+  const activeHeroFingerprint = useMemo(
+    () => (activeHeroUrl ? getAssetFingerprint(activeHeroUrl) : null),
+    [activeHeroUrl],
+  );
+
+  const activePhotoIndex = useMemo(() => {
+    if (!activeHeroFingerprint || swappablePhotos.length === 0) return 0;
+    const idx = swappablePhotos.findIndex((p) => getAssetFingerprint(p.url) === activeHeroFingerprint);
+    return idx >= 0 ? idx : 0;
+  }, [activeHeroFingerprint, swappablePhotos]);
+
+  function handleSetMainImage(asset: SpeciesImageAsset, silent = false) {
+    if (!animal || !asset?.url) return;
+    setPreferredHeroImage(animal.id, asset);
+    const updated: Animal = {
+      ...animal,
+      heroImage: asset.url,
+      images: [asset.url, ...animal.images.filter((u) => getAssetFingerprint(u) !== getAssetFingerprint(asset.url))],
+      imageCredit: asset.attribution ?? animal.imageCredit ?? null,
+      imageLicense: asset.license ?? animal.imageLicense ?? null,
+      imageSource: asset.source ?? animal.imageSource ?? null,
+    };
+    setAnimal(updated);
+    setCachedSpecies(updated);
+    if (!silent) {
+      toastService.success("Updated main photograph");
+    }
+  }
+
+  function handleSwapImage() {
+    if (swappablePhotos.length < 2) return;
+    const nextIdx = (activePhotoIndex + 1) % swappablePhotos.length;
+    handleSetMainImage(swappablePhotos[nextIdx], true);
+  }
+
   useEffect(() => {
     const sync = () => {
       setFavorites(getFavorites());
@@ -211,7 +284,16 @@ export default function SpeciesDetail() {
     void hydrateSpeciesProfile(id)
       .then(async (result) => {
         if (!active) return;
-        let current = result.animal;
+        const prefHero = getPreferredHeroImage(id);
+        let current = prefHero
+          ? {
+              ...result.animal,
+              heroImage: prefHero.url,
+              images: [prefHero.url, ...result.animal.images.filter((u) => u !== prefHero.url)],
+              imageCredit: prefHero.attribution ?? result.animal.imageCredit ?? null,
+              imageLicense: prefHero.license ?? result.animal.imageLicense ?? null,
+            }
+          : result.animal;
         let aiFailed = false;
         setAnimal(current);
         setCachedSpecies(current);
@@ -405,6 +487,9 @@ export default function SpeciesDetail() {
         bookmarked={bookmarks.includes(animal.id)}
         onAddToFolder={() => setIsFolderModalOpen(true)}
         onCutOut={() => setIsCutoutOpen(true)}
+        onSwapImage={handleSwapImage}
+        canSwapImage={swappablePhotos.length > 1}
+        swapLabel={swappablePhotos.length > 1 ? `${activePhotoIndex + 1}/${swappablePhotos.length}` : undefined}
       >
         <div role="tablist" aria-label="Profile sections" className="no-scrollbar flex gap-x-7 overflow-x-auto">
           {tabs.map(([key, label]) => (
@@ -544,24 +629,54 @@ export default function SpeciesDetail() {
         {activeTab === "gallery" &&
           (gallery.length > 0 ? (
             <div className="grid items-start gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
-              {gallery.map((asset) => (
-                <figure key={asset.url}>
-                  <div className="group relative aspect-[4/3] bg-[var(--bg-surface-muted)]" style={{ clipPath: "var(--shape-open)" }}>
-                    <img src={asset.url} alt={asset.alt || name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => void openExternal(sourcePageOf(asset))}
-                      aria-label={`Open the source of this photograph on ${hostOf(sourcePageOf(asset))}`}
-                      title={sourcePageOf(asset)}
-                      className="group/link absolute bottom-6 right-6 inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
-                    >
-                      <Link2 className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:-rotate-45 motion-reduce:transition-none" />
-                      Link
-                    </button>
-                  </div>
-                  <figcaption className="mt-2 text-[0.78rem] leading-snug text-[var(--ink-muted)]">{asset.attribution || asset.source}</figcaption>
-                </figure>
-              ))}
+              {gallery.map((asset) => {
+                const isMain =
+                  Boolean(activeHeroFingerprint) &&
+                  getAssetFingerprint(asset.url) === activeHeroFingerprint;
+                return (
+                  <figure key={asset.url}>
+                    <div className="group relative aspect-[4/3] bg-[var(--bg-surface-muted)]" style={{ clipPath: "var(--shape-open)" }}>
+                      <img src={asset.url} alt={asset.alt || name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      {isMain && (
+                        <span className="pointer-events-none absolute left-6 top-5 inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)] px-2.5 py-1 text-[0.72rem] font-semibold text-white shadow-md backdrop-blur-sm">
+                          <Check className="h-3 w-3" />
+                          Main photo
+                        </span>
+                      )}
+                      <div className="absolute inset-x-6 bottom-6 flex items-center justify-between gap-2">
+                        {isMain ? (
+                          <span className="inline-flex translate-y-1.5 scale-90 items-center gap-1.5 rounded-full bg-[var(--accent-primary)]/90 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none">
+                            <Check className="h-3.5 w-3.5" />
+                            Current main
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSetMainImage(asset)}
+                            aria-label="Set this photograph as main image"
+                            title="Use as main cover photograph"
+                            className="inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/72 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-[var(--accent-primary)] focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            Set as main
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void openExternal(sourcePageOf(asset))}
+                          aria-label={`Open the source of this photograph on ${hostOf(sourcePageOf(asset))}`}
+                          title={sourcePageOf(asset)}
+                          className="group/link inline-flex translate-y-1.5 scale-90 cursor-pointer items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[0.78rem] font-medium text-white opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/90 focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+                        >
+                          <Link2 className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:-rotate-45 motion-reduce:transition-none" />
+                          Link
+                        </button>
+                      </div>
+                    </div>
+                    <figcaption className="mt-2 text-[0.78rem] leading-snug text-[var(--ink-muted)]">{asset.attribution || asset.source}</figcaption>
+                  </figure>
+                );
+              })}
             </div>
           ) : fetching || loadingPhotos ? (
             <div aria-hidden="true" className="grid items-start gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">

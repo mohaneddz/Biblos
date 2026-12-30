@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
 import { sceneFor } from "../../data/biomeScenes";
 import type { Ecosystem } from "../../data/ecosystems";
 import { assetUrl } from "../../services/assetPackLoader";
@@ -24,6 +24,9 @@ type ProfileHeroProps = {
   bookmarked: boolean;
   onAddToFolder: () => void;
   onCutOut: () => void;
+  onSwapImage?: () => void;
+  canSwapImage?: boolean;
+  swapLabel?: string;
   /** Section tabs, set into the soil. */
   children: ReactNode;
 };
@@ -31,7 +34,19 @@ type ProfileHeroProps = {
 /** Px the plants may reach. The columns keep clear of it, so nothing grows over the buttons. */
 const PLANT_RISE = 112;
 
-export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookmarked, onAddToFolder, onCutOut, children }: ProfileHeroProps) {
+export function ProfileHero({
+  animal,
+  habitat,
+  habitatConfirmed,
+  favorite,
+  bookmarked,
+  onAddToFolder,
+  onCutOut,
+  onSwapImage,
+  canSwapImage = false,
+  swapLabel,
+  children,
+}: ProfileHeroProps) {
   const navigate = useNavigate();
   const lineage = lineageOf(animal);
   const scene = sceneFor(habitat.id);
@@ -84,11 +99,24 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
         </div>
 
         <div className="relative z-10 grid items-center gap-x-[clamp(2rem,4vw,4.5rem)] gap-y-8 px-6 pt-5 sm:px-10 md:grid-cols-[1.08fr_1fr] lg:px-14" style={{ paddingBottom: PLANT_RISE + 12 }}>
-          <div className="relative md:-mb-12">
+          <div className="group/hero relative md:-mb-12">
             <img src={assetUrl(lineage.sprig)} alt="" aria-hidden="true" className="profile-sprig" />
             <LineageFrame shape={lineage.shape} className="h-[clamp(17rem,52vh,31rem)] w-full">
               <SpeciesImage key={animal.id} animal={animal} allowLiveFetch className="h-full w-full" fitClassName="h-full w-full object-cover" />
             </LineageFrame>
+            {onSwapImage && canSwapImage && (
+              <button
+                type="button"
+                onClick={onSwapImage}
+                aria-label="Swap main photograph"
+                title={swapLabel ? `Swap main photo (${swapLabel})` : "Swap main photo"}
+                className="group/swap absolute bottom-6 right-8 z-20 inline-flex translate-y-1.5 scale-95 cursor-pointer items-center gap-1.5 rounded-full bg-black/72 px-3.5 py-1.5 text-[0.78rem] font-medium text-white opacity-0 shadow-lg backdrop-blur-sm transition-all duration-200 ease-out hover:bg-[var(--accent-primary)] focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover/hero:translate-y-0 group-hover/hero:scale-100 group-hover/hero:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/swap:rotate-180 motion-reduce:transition-none" />
+                Swap image
+                {swapLabel && <span className="ml-0.5 text-[0.72rem] opacity-75 tabular-nums">{swapLabel}</span>}
+              </button>
+            )}
           </div>
 
           <div className="reveal-in">
@@ -164,6 +192,24 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
               <button type="button" aria-label="Make a cut-out" title="Make a cut-out (transparent PNG)" className="quiet-button" onClick={onCutOut}>
                 <Scissors className="h-[1.15rem] w-[1.15rem]" />
               </button>
+              {onSwapImage && (
+                <button
+                  type="button"
+                  aria-label="Swap main image"
+                  title={
+                    canSwapImage
+                      ? swapLabel
+                        ? `Swap main image (${swapLabel})`
+                        : "Swap main image"
+                      : "No other gallery photos available to swap yet"
+                  }
+                  disabled={!canSwapImage}
+                  className="quiet-button disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={onSwapImage}
+                >
+                  <ArrowLeftRight className="h-[1.15rem] w-[1.15rem]" />
+                </button>
+              )}
               <Link to={`/ai?species=${encodeURIComponent(name)}`} aria-label="Ask the Naturalist" title="Ask the Naturalist" className="quiet-button">
                 <Sparkles className="h-[1.15rem] w-[1.15rem]" />
               </Link>

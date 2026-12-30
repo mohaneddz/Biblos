@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import type { Animal } from "../types/animal";
 import { assetUrl } from "../services/assetPackLoader";
+import { getPreferredHeroImage } from "../services/speciesMedia";
 import { lineageOf } from "../utils/lineage";
 
 type SpeciesImageProps = {
@@ -52,8 +53,18 @@ export function SpeciesImage({
   const [containerRef, inView] = useNearViewport<HTMLDivElement>();
   const [errorIndex, setErrorIndex] = useState(0);
   const [exhausted, setExhausted] = useState(false);
+  const [preferredUrl, setPreferredUrl] = useState<string | null>(
+    () => getPreferredHeroImage(animal.id)?.url ?? null,
+  );
 
-  const knownImage = imageUrl || animal.heroImage || animal.images[0] || null;
+  useEffect(() => {
+    setPreferredUrl(getPreferredHeroImage(animal.id)?.url ?? null);
+    const sync = () => setPreferredUrl(getPreferredHeroImage(animal.id)?.url ?? null);
+    window.addEventListener("biblos-cache-updated", sync);
+    return () => window.removeEventListener("biblos-cache-updated", sync);
+  }, [animal.id]);
+
+  const knownImage = imageUrl || preferredUrl || animal.heroImage || animal.images[0] || null;
   // Never fire live API waterfalls from grid cards; only fetch live when
   // explicitly enabled (e.g. detail view) and no checked DB image exists.
   const { primaryImage, loading } = useSpeciesMedia(
@@ -65,10 +76,11 @@ export function SpeciesImage({
   useEffect(() => {
     setErrorIndex(0);
     setExhausted(false);
-  }, [animal.id, imageUrl]);
+  }, [animal.id, imageUrl, preferredUrl, animal.heroImage]);
 
   const realImages = [
     ...(imageUrl ? [imageUrl] : []),
+    ...(preferredUrl ? [preferredUrl] : []),
     ...(animal.heroImage ? [animal.heroImage] : []),
     ...animal.images,
     ...(primaryImage?.url ? [primaryImage.url] : []),

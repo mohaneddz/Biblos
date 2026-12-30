@@ -703,6 +703,30 @@ export function clearSpeciesMediaMemoryCache() {
   memoryCache.clear();
 }
 
+const PREFERRED_HERO_PREFIX = "biblos.preferred_hero.";
+
+export function getPreferredHeroImage(animalId: string): SpeciesImageAsset | null {
+  if (!hasStorage() || !animalId) return null;
+  try {
+    const raw = window.localStorage.getItem(`${PREFERRED_HERO_PREFIX}${animalId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SpeciesImageAsset;
+    return parsed?.url ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setPreferredHeroImage(animalId: string, asset: SpeciesImageAsset): void {
+  if (!hasStorage() || !animalId || !asset?.url) return;
+  try {
+    window.localStorage.setItem(`${PREFERRED_HERO_PREFIX}${animalId}`, JSON.stringify(asset));
+    window.dispatchEvent(new Event("biblos-cache-updated"));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
 export function clearAnimalMediaCache(animalId: string) {
   if (hasStorage()) {
     window.localStorage.removeItem(cacheKey(animalId, "primary"));
