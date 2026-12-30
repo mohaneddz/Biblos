@@ -412,6 +412,7 @@ async fn follow_trellis(mut command: Command, running: &Running) -> Result<(), S
     };
 
     if status.success() {
+        *running.latest.lock().map_err(|error| error.to_string())? = None;
         return Ok(());
     }
     let text = Vec::from(tail.into_inner().unwrap_or_default()).join("\n");

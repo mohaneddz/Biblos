@@ -163,7 +163,9 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
       const model = await makeModel(
         engine,
         cutout.png,
-        (step) => !signal.aborted && setWork({ at: "making", cutout, url, step, fromSaved }),
+        (step) =>
+          !signal.aborted &&
+          setWork((prev) => (prev.at === "making" ? { ...prev, step } : prev)),
         signal,
         choices,
         trellisChoices,

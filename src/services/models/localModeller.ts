@@ -83,14 +83,19 @@ export async function modelLocallyWithTrellis(
 const latest = <T>() => invoke<T | null>("local_modeller_progress");
 
 async function follow<T, Step>(signal: AbortSignal, onStep: (step: Step) => void, run: () => Promise<T>): Promise<T> {
+  let finished = false;
   const stop = () => void invoke("stop_local_modeller");
-  const asking = window.setInterval(() => void latest<Step>().then((step) => step && onStep(step)), ASK_EVERY_MS);
+  const asking = window.setInterval(
+    () => void latest<Step>().then((step) => !finished && !signal.aborted && step && onStep(step)),
+    ASK_EVERY_MS,
+  );
   signal.addEventListener("abort", stop, { once: true });
   try {
     return await run();
   } catch (error) {
     throw failureOf(error);
   } finally {
+    finished = true;
     window.clearInterval(asking);
     signal.removeEventListener("abort", stop);
   }
