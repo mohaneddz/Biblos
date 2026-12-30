@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ImageDown, RotateCcw, Scissors } from "lucide-react";
+import { ImageDown, Loader2, RotateCcw, Scissors, X } from "lucide-react";
 import { useCutout } from "../../hooks/useCutout";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
 import { reportError } from "../../services/errorReporter";
 import {
+  cancelActiveCutout,
   creditLine,
   CutoutError,
   editablePhotos,
@@ -13,6 +14,7 @@ import {
   saveCutout,
   type CutoutFailure,
   type CutoutPhoto,
+  type CutoutStage,
   type MadeCutout,
 } from "../../services/specimenCutoutService";
 import { toastService } from "../../services/toastService";
@@ -25,7 +27,17 @@ const FAILURES: Record<CutoutFailure, string> = {
   nothingFound: "No animal stands out clearly from the background in this photo. Pick another one below.",
   photoUnavailable: "This photo could not be loaded. Check the connection, or pick another one below.",
   noModel: "The cut-out model is missing from this build. Run scripts/prepareCutoutModel.py once, then try again.",
+  timedOut: "Cutting took too long and was stopped so the app stays responsive. Try again or pick another photo.",
+  cancelled: "Cut-out cancelled.",
   failed: "The cut-out failed. Try again, or pick another photo below.",
+};
+
+const STAGE_LABELS: Record<CutoutStage, string> = {
+  fetchingPhoto: "Downloading photo…",
+  loadingModel: "Loading cut-out model (first run only)…",
+  initializing: "Starting segmentation engine…",
+  segmenting: "Removing background…",
+  refining: "Refining edges…",
 };
 
 const ISSUES: Record<CutoutIssue, string> = {
@@ -37,7 +49,7 @@ const ISSUES: Record<CutoutIssue, string> = {
 type CachedResult = { made: MadeCutout; url: string };
 type Job =
   | { status: "idle" }
-  | { status: "working" }
+  | { status: "working"; stage: CutoutStage; engine?: "webgpu" | "wasm" }
   | { status: "done"; made: MadeCutout; url: string }
   | { status: "failed"; reason: CutoutFailure };
 
@@ -72,18 +84,20 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
   const photo = chosen ?? photos[0] ?? null;
   const photoUrl = photo?.url;
 
-  // Revoke any object URLs created in this dialog session when unmounting.
+  // Revoke any object URLs and cancel any in-flight worker job when unmounting.
   useEffect(() => {
     const cache = resultsCacheRef.current;
     return () => {
+      cancelActiveCutout();
       for (const entry of cache.values()) URL.revokeObjectURL(entry.url);
       cache.clear();
     };
   }, []);
 
-  // Switching photos only previews the selected image (or restores a cutout already made for it in this session).
+  // Switching photos cancels any in-flight cut-out and previews the newly selected photo.
   useEffect(() => {
     requestIdRef.current += 1;
+    cancelActiveCutout();
     if (!photoUrl) {
       setJob({ status: "idle" });
       return;
@@ -101,8 +115,11 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
     if (!photo) return;
     const targetUrl = photo.url;
     const requestId = ++requestIdRef.current;
-    setJob({ status: "working" });
-    makeCutout(photo)
+    setJob({ status: "working", stage: "fetchingPhoto" });
+    makeCutout(photo, (stage, engine) => {
+      if (requestIdRef.current !== requestId) return;
+      setJob({ status: "working", stage, engine });
+    })
       .then((made) => {
         const url = URL.createObjectURL(made.png);
         const previous = resultsCacheRef.current.get(targetUrl);
@@ -115,9 +132,19 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
       .catch((error: unknown) => {
         if (requestIdRef.current !== requestId) return;
         const reason = error instanceof CutoutError ? error.reason : "failed";
+        if (reason === "cancelled") {
+          setJob({ status: "idle" });
+          return;
+        }
         if (reason === "failed") reportError(`Could not cut out "${name}"`, error);
         setJob({ status: "failed", reason });
       });
+  };
+
+  const stopCutout = () => {
+    requestIdRef.current += 1;
+    cancelActiveCutout();
+    setJob({ status: "idle" });
   };
 
   const keep = async () => {
@@ -178,9 +205,13 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
                 Use in comparisons
               </button>
             </>
+          ) : working ? (
+            <button type="button" className="ghost-button" onClick={stopCutout}>
+              <X className="h-4 w-4" /> Cancel
+            </button>
           ) : (
-            <button type="button" className="primary-button" disabled={!photo || working} onClick={runCutout}>
-              <Scissors className="h-4 w-4" /> {working ? "Cutting out..." : "Cut out photo"}
+            <button type="button" className="primary-button" disabled={!photo} onClick={runCutout}>
+              <Scissors className="h-4 w-4" /> Cut out photo
             </button>
           )}
         </>
@@ -215,11 +246,17 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
         {job.status === "idle" && photo && (
           <img src={photo.url} alt={`Selected photo of ${name}`} className="h-full w-full object-contain" />
         )}
-        {working && photo && (
+        {job.status === "working" && photo && (
           <>
             <img src={photo.url} alt="" className="h-full w-full object-contain brightness-75 transition" />
-            <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">
-              Cutting out
+            <p role="status" className="absolute inline-flex items-center gap-2 rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.88rem] font-medium shadow-md">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+              <span>{STAGE_LABELS[job.stage]}</span>
+              {job.engine && (
+                <span className="text-[0.72rem] uppercase tracking-wider text-[var(--ink-muted)]">
+                  {job.engine === "webgpu" ? "GPU" : "CPU"}
+                </span>
+              )}
             </p>
           </>
         )}

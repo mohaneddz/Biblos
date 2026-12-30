@@ -4,7 +4,7 @@ import type { SpeciesImageAsset } from "../types/media";
 import { measureSilhouetteMetrics, type CutoutIssue, type CutoutMetrics } from "../utils/cutoutMask";
 import { cutoutRight } from "../utils/imageRights";
 import { withPngText } from "../utils/pngText";
-import type { CutoutReply } from "../workers/cutoutWorker";
+import type { CutoutProgressPhase, CutoutReply } from "../workers/cutoutWorker";
 
 export type CachedSpecimenCutout = {
   species_id: string;
@@ -81,7 +81,9 @@ export type SavedCutout = Omit<MadeCutout, "metrics"> & {
   metrics?: CutoutMetrics;
 };
 
-export type CutoutFailure = "nothingFound" | "noModel" | "photoUnavailable" | "failed";
+export type CutoutStage = "fetchingPhoto" | CutoutProgressPhase;
+
+export type CutoutFailure = "nothingFound" | "noModel" | "photoUnavailable" | "timedOut" | "cancelled" | "failed";
 
 export class CutoutError extends Error {
   constructor(readonly reason: CutoutFailure, message: string = reason) {
@@ -90,34 +92,84 @@ export class CutoutError extends Error {
 }
 
 const MODEL_URL = "/models/birefnetLite.onnx";
+const CUTOUT_TIMEOUT_MS = 60_000;
 export const CUTOUTS_CHANGED = "biblos-cutouts-changed";
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
 
 let worker: Worker | null = null;
 let nextJob = 0;
+let activeReject: ((err: CutoutError) => void) | null = null;
 
-function runWorker(photo: ImageBitmap): Promise<CutoutReply> {
+/** Immediately aborts any stuck or in-flight cut-out job and resets the worker. */
+export function cancelActiveCutout(): void {
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+  if (activeReject) {
+    const reject = activeReject;
+    activeReject = null;
+    reject(new CutoutError("cancelled", "Cut-out cancelled"));
+  }
+}
+
+function runWorker(
+  photo: ImageBitmap,
+  onProgress?: (stage: CutoutStage, engine?: "webgpu" | "wasm") => void,
+): Promise<Exclude<CutoutReply, { status: "progress" }>> {
+  // Never queue behind a previous in-flight job that may be stalled
+  if (activeReject) cancelActiveCutout();
+
   worker ??= new Worker(new URL("../workers/cutoutWorker.ts", import.meta.url), { type: "module" });
   const engine = worker;
   const id = (nextJob += 1);
   return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      finish();
+      if (worker === engine) {
+        worker.terminate();
+        worker = null;
+      }
+      reject(new CutoutError("timedOut", "Cut-out timed out after 60 seconds"));
+    }, CUTOUT_TIMEOUT_MS);
+
     const finish = () => {
+      window.clearTimeout(timer);
+      if (activeReject === reject) activeReject = null;
       engine.removeEventListener("message", onMessage);
       engine.removeEventListener("error", onError);
+      engine.removeEventListener("messageerror", onMessageError);
     };
     const onMessage = ({ data }: MessageEvent<CutoutReply>) => {
       if (data.id !== id) return;
+      if (data.status === "progress") {
+        onProgress?.(data.phase, data.engine);
+        return;
+      }
       finish();
       resolve(data);
     };
     const onError = (event: ErrorEvent) => {
       finish();
-      worker = null;
-      reject(new CutoutError("failed", event.message));
+      if (worker === engine) {
+        worker.terminate();
+        worker = null;
+      }
+      reject(new CutoutError("failed", event.message || "Cut-out worker crashed"));
     };
+    const onMessageError = () => {
+      finish();
+      if (worker === engine) {
+        worker.terminate();
+        worker = null;
+      }
+      reject(new CutoutError("failed", "Cut-out worker failed to serialize result"));
+    };
+    activeReject = reject;
     engine.addEventListener("message", onMessage);
     engine.addEventListener("error", onError);
+    engine.addEventListener("messageerror", onMessageError);
     engine.postMessage({ id, photo, modelUrl: new URL(MODEL_URL, window.location.href).href }, [photo]);
   });
 }
@@ -152,8 +204,11 @@ export async function loadPhoto(url: string): Promise<ImageBitmap> {
 }
 
 /** Cuts the animal out on this computer. The bitmap is used up. */
-export async function cutOutBitmap(bitmap: ImageBitmap): Promise<MadeCutout> {
-  const reply = await runWorker(bitmap);
+export async function cutOutBitmap(
+  bitmap: ImageBitmap,
+  onProgress?: (stage: CutoutStage, engine?: "webgpu" | "wasm") => void,
+): Promise<MadeCutout> {
+  const reply = await runWorker(bitmap, onProgress);
   if (reply.status === "done") {
     const { png, width, height, issues, metrics } = reply;
     return { png, width, height, issues, metrics };
@@ -190,7 +245,14 @@ export async function measureCutoutBlob(png: Blob, fallbackWidth: number, fallba
 }
 
 /** Cuts the animal out of its photo. The photo is not sent anywhere. */
-export const makeCutout = async (photo: CutoutPhoto) => cutOutBitmap(await loadPhoto(photo.url));
+export async function makeCutout(
+  photo: CutoutPhoto,
+  onProgress?: (stage: CutoutStage, engine?: "webgpu" | "wasm") => void,
+): Promise<MadeCutout> {
+  onProgress?.("fetchingPhoto");
+  const bitmap = await loadPhoto(photo.url);
+  return cutOutBitmap(bitmap, onProgress);
+}
 
 function store<T>(mode: IDBTransactionMode, act: (cutouts: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {

@@ -2,7 +2,10 @@ import * as ort from "onnxruntime-web/webgpu";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { judgeMask, measureSilhouetteMetrics, type CutoutIssue, type CutoutMetrics } from "../utils/cutoutMask";
 
+export type CutoutProgressPhase = "loadingModel" | "initializing" | "segmenting" | "refining";
+
 export type CutoutReply =
+  | { id: number; status: "progress"; phase: CutoutProgressPhase; engine?: Engine }
   | { id: number; status: "done"; png: Blob; width: number; height: number; issues: CutoutIssue[]; metrics: CutoutMetrics }
   | { id: number; status: "nothingFound" }
   | { id: number; status: "noModel" }
@@ -25,6 +28,7 @@ type Engine = "webgpu" | "wasm";
 
 let session: Promise<ort.InferenceSession> | null = null;
 let engine: Engine | null = null;
+let cachedModelBytes: Uint8Array | null = null;
 
 /** The model's weights are half precision, which not every graphics card can work with. */
 async function bestEngine(): Promise<Engine> {
@@ -33,18 +37,39 @@ async function bestEngine(): Promise<Engine> {
   return adapter?.features.has("shader-f16") ? "webgpu" : "wasm";
 }
 
-async function openSession(modelUrl: string, chosen: Engine) {
+async function fetchModelBytes(modelUrl: string): Promise<Uint8Array> {
+  if (cachedModelBytes) return cachedModelBytes;
   const response = await fetch(modelUrl);
   // The dev server answers a missing file with the app's own page.
   if (!response.ok || (response.headers.get("content-type") ?? "").includes("text/html")) throw new MissingModel();
-  return ort.InferenceSession.create(new Uint8Array(await response.arrayBuffer()), { executionProviders: [chosen] });
+  cachedModelBytes = new Uint8Array(await response.arrayBuffer());
+  return cachedModelBytes;
 }
 
-async function runModel(input: Float32Array, modelUrl: string): Promise<Float32Array> {
+async function openSession(
+  modelUrl: string,
+  chosen: Engine,
+  onProgress: (phase: CutoutProgressPhase, activeEngine?: Engine) => void,
+) {
+  if (!cachedModelBytes) onProgress("loadingModel", chosen);
+  const bytes = await fetchModelBytes(modelUrl);
+  onProgress("initializing", chosen);
+  return ort.InferenceSession.create(bytes, {
+    executionProviders: [chosen],
+    logSeverityLevel: 3,
+  });
+}
+
+async function runModel(
+  input: Float32Array,
+  modelUrl: string,
+  onProgress: (phase: CutoutProgressPhase, activeEngine?: Engine) => void,
+): Promise<Float32Array> {
   engine ??= await bestEngine();
   try {
-    session ??= openSession(modelUrl, engine);
+    session ??= openSession(modelUrl, engine, onProgress);
     const model = await session;
+    onProgress("segmenting", engine);
     const output = await model.run({ [model.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, INPUT, INPUT]) });
     return (await output[model.outputNames[0]].getData()) as Float32Array;
   } catch (error) {
@@ -52,7 +77,7 @@ async function runModel(input: Float32Array, modelUrl: string): Promise<Float32A
     if (error instanceof MissingModel || engine === "wasm") throw error;
     console.warn("The graphics card could not cut the photo out, using the processor", error);
     engine = "wasm";
-    return runModel(input, modelUrl);
+    return runModel(input, modelUrl, onProgress);
   }
 }
 
@@ -100,7 +125,11 @@ function defringeEdges(data: Uint8ClampedArray, width: number, height: number) {
   }
 }
 
-async function maskOf(photo: ImageBitmap, modelUrl: string) {
+async function maskOf(
+  photo: ImageBitmap,
+  modelUrl: string,
+  onProgress: (phase: CutoutProgressPhase, activeEngine?: Engine) => void,
+) {
   const { ctx } = context(INPUT, INPUT);
   ctx.drawImage(photo, 0, 0, INPUT, INPUT);
   const { data } = ctx.getImageData(0, 0, INPUT, INPUT);
@@ -110,13 +139,18 @@ async function maskOf(photo: ImageBitmap, modelUrl: string) {
     for (let c = 0; c < 3; c += 1) input[c * area + i] = (data[i * 4 + c] / 255 - MEAN[c]) / SPREAD[c];
   }
 
-  const scores = await runModel(input, modelUrl);
+  const scores = await runModel(input, modelUrl, onProgress);
+  onProgress("refining", engine ?? undefined);
   const verdict = judgeMask(scores.map((score) => 1 / (1 + Math.exp(-score))), INPUT);
   return verdict.found ? verdict : null;
 }
 
-async function cut(photo: ImageBitmap, modelUrl: string) {
-  const verdict = await maskOf(photo, modelUrl);
+async function cut(
+  photo: ImageBitmap,
+  modelUrl: string,
+  onProgress: (phase: CutoutProgressPhase, activeEngine?: Engine) => void,
+) {
+  const verdict = await maskOf(photo, modelUrl, onProgress);
   if (!verdict) return null;
 
   const stencil = context(INPUT, INPUT);
@@ -182,8 +216,11 @@ async function cut(photo: ImageBitmap, modelUrl: string) {
 
 self.onmessage = async ({ data }: MessageEvent<{ id: number; photo: ImageBitmap; modelUrl: string }>) => {
   const reply = (message: CutoutReply) => self.postMessage(message);
+  const onProgress = (phase: CutoutProgressPhase, activeEngine?: Engine) => {
+    reply({ id: data.id, status: "progress", phase, engine: activeEngine });
+  };
   try {
-    const result = await cut(data.photo, data.modelUrl);
+    const result = await cut(data.photo, data.modelUrl, onProgress);
     reply(result ? { id: data.id, status: "done", ...result } : { id: data.id, status: "nothingFound" });
   } catch (error) {
     if (error instanceof MissingModel) reply({ id: data.id, status: "noModel" });
