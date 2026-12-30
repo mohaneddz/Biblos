@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Box, Scissors } from "lucide-react";
+import { useCutout } from "../../hooks/useCutout";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
 import { reportError } from "../../services/errorReporter";
 import { reasonOf, type ModelFailure } from "../../services/models/modelError";
@@ -22,9 +23,9 @@ import { ServiceKey } from "./ServiceKey";
 type Work =
   | { at: "framing" }
   | { at: "cutting" }
-  | { at: "cut"; cutout: MadeCutout; url: string }
-  | { at: "making"; cutout: MadeCutout; url: string; step: MakingStep }
-  | { at: "made"; cutout: MadeCutout; url: string; model: MadeModel };
+  | { at: "cut"; cutout: MadeCutout; url: string; fromSaved?: boolean }
+  | { at: "making"; cutout: MadeCutout; url: string; step: MakingStep; fromSaved?: boolean }
+  | { at: "made"; cutout: MadeCutout; url: string; model: MadeModel; fromSaved?: boolean };
 
 async function cutFrame(photo: CutoutPhoto, frame: CropFrame): Promise<MadeCutout> {
   const whole = await loadPhoto(photo.url);
@@ -37,6 +38,7 @@ async function cutFrame(photo: CutoutPhoto, frame: CropFrame): Promise<MadeCutou
 /** Photo, frame, cut-out, model: turns one of a species' photos into something that can be turned around. */
 export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal; onClose: () => void; onSaved: (model: SavedModel) => void }) {
   const name = displayNameOf(animal);
+  const savedCutout = useCutout(animal.id);
   const { gallery, loading } = useSpeciesMedia(animal, "full");
   const { photos, withheld } = useMemo(() => editablePhotos(animal, gallery), [animal, gallery]);
   const [chosen, setChosen] = useState<CutoutPhoto | null>(null);
@@ -48,6 +50,30 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
   const [choices, setChoices] = useState(DEFAULT_LOCAL_CHOICES);
   const running = useRef<AbortController | null>(null);
   const cutoutUrl = useRef("");
+  const initializedFromSaved = useRef(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  useLayoutEffect(() => {
+    const node = stageRef.current;
+    if (!node) return;
+    const measure = () => {
+      const rect = node.getBoundingClientRect();
+      setStageSize({ w: rect.width, h: rect.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  // Automatically reuse the saved comparison cutout PNG first until the user chooses a different photo.
+  useEffect(() => {
+    if (!savedCutout || initializedFromSaved.current) return;
+    initializedFromSaved.current = true;
+    setChosen(savedCutout.photo);
+    setWork({ at: "cut", cutout: savedCutout, url: savedCutout.url, fromSaved: true });
+  }, [savedCutout]);
 
   const photo = chosen ?? photos[0] ?? null;
 
@@ -106,17 +132,17 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
     }
   };
 
-  const make = async (cutout: MadeCutout, url: string) => {
+  const make = async (cutout: MadeCutout, url: string, fromSaved?: boolean) => {
     const signal = begin();
-    setWork({ at: "making", cutout, url, step: { stage: "sending" } });
+    setWork({ at: "making", cutout, url, step: { stage: "sending" }, fromSaved });
     try {
-      const model = await makeModel(engine, cutout.png, (step) => !signal.aborted && setWork({ at: "making", cutout, url, step }), signal, choices);
-      if (!signal.aborted) setWork({ at: "made", cutout, url, model });
+      const model = await makeModel(engine, cutout.png, (step) => !signal.aborted && setWork({ at: "making", cutout, url, step, fromSaved }), signal, choices);
+      if (!signal.aborted) setWork({ at: "made", cutout, url, model, fromSaved });
     } catch (error) {
       if (signal.aborted) return;
       console.warn("Model making failed", error);
       setFailure(reasonOf(error));
-      setWork({ at: "cut", cutout, url });
+      setWork({ at: "cut", cutout, url, fromSaved });
     }
   };
 
@@ -144,6 +170,8 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
   };
 
   const busy = work.at === "cutting" || work.at === "making";
+  /** The choices below the picture need the room. */
+  const choosing = work.at === "cut";
   const method = ENGINES.find(({ id }) => id === engine)!;
   const methods = modeller ? ENGINES : ENGINES.filter(({ id }) => id !== "local");
   const ready = engine !== "local" || Boolean(modeller?.installed && modeller.graphicsCard);
@@ -159,7 +187,8 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
         <>
           {work.at !== "framing" && (
             <button type="button" className="ghost-button mr-auto" onClick={backToFraming}>
-              <ArrowLeft className="h-4 w-4" /> {busy ? "Stop" : "Change the frame"}
+              <ArrowLeft className="h-4 w-4" />{" "}
+              {busy ? "Stop" : work.fromSaved ? "Use a different photo" : "Change the frame"}
             </button>
           )}
           {(work.at === "framing" || work.at === "cutting") && (
@@ -168,13 +197,13 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
             </button>
           )}
           {(work.at === "cut" || work.at === "making") && (
-            <button type="button" className="primary-button" disabled={busy || !ready} onClick={() => void make(work.cutout, work.url)}>
+            <button type="button" className="primary-button" disabled={busy || !ready} onClick={() => void make(work.cutout, work.url, work.fromSaved)}>
               <Box className="h-4 w-4" /> Make it 3D
             </button>
           )}
           {work.at === "made" && (
             <>
-              <button type="button" className="ghost-button" onClick={() => setWork({ at: "cut", cutout: work.cutout, url: work.url })}>
+              <button type="button" className="ghost-button" onClick={() => setWork({ at: "cut", cutout: work.cutout, url: work.url, fromSaved: work.fromSaved })}>
                 {engine === "local" ? "Change the detail or method" : "Try another method"}
               </button>
               <button type="button" className="primary-button" onClick={() => void keep(work.model)}>
@@ -185,20 +214,36 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
         </>
       }
     >
-      <div className="relative flex h-[min(26rem,46vh)] items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55 p-3" aria-busy={busy}>
+      <div
+        ref={stageRef}
+        className={`relative flex ${choosing ? "h-[min(17rem,30vh)]" : "h-[min(26rem,46vh)]"} items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55`}
+        aria-busy={busy}
+      >
         {work.at === "framing" && photo && <PhotoCrop url={photo.url} frame={frame} onChange={setFrame} />}
         {work.at === "cutting" && photo && (
-          <img src={photo.url} alt="" className="max-h-full max-w-full rounded-sm object-contain brightness-75 transition" />
+          <img src={photo.url} alt="" className="h-full w-full object-contain brightness-75 transition" />
         )}
-        {(work.at === "cut" || work.at === "making") && (
-          <div className="cutout-stage relative inline-flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-sm border border-[var(--border-subtle)]">
-            <img
-              src={work.url}
-              alt={`${name} without its background`}
-              className={`max-h-[calc(min(26rem,46vh)-1.5rem)] max-w-full object-contain ${busy ? "brightness-75" : ""}`}
-            />
-          </div>
-        )}
+        {(work.at === "cut" || work.at === "making") && (() => {
+          const fitted =
+            stageSize.w > 0 && stageSize.h > 0 && work.cutout.width > 0 && work.cutout.height > 0
+              ? (() => {
+                  const s = Math.min(stageSize.w / work.cutout.width, stageSize.h / work.cutout.height);
+                  return { width: Math.round(work.cutout.width * s), height: Math.round(work.cutout.height * s) };
+                })()
+              : null;
+          return (
+            <div
+              className="cutout-stage relative flex items-center justify-center overflow-hidden"
+              style={fitted ? { width: fitted.width, height: fitted.height } : undefined}
+            >
+              <img
+                src={work.url}
+                alt={`${name} without its background`}
+                className={`${fitted ? "h-full w-full" : "max-h-full max-w-full"} object-contain ${busy ? "brightness-75" : ""}`}
+              />
+            </div>
+          );
+        })()}
         {work.at === "made" && <ModelViewer file={work.model.file} label={name} front={work.model.front} matte className="h-full w-full" />}
         {busy && (
           <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">

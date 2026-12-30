@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ImageDown, RotateCcw, Scissors } from "lucide-react";
 import { useCutout } from "../../hooks/useCutout";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
@@ -51,6 +51,21 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
   const exporting = useRef(false);
   const requestIdRef = useRef(0);
   const resultsCacheRef = useRef<Map<string, CachedResult>>(new Map());
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  useLayoutEffect(() => {
+    const node = stageRef.current;
+    if (!node) return;
+    const measure = () => {
+      const rect = node.getBoundingClientRect();
+      setStageSize({ w: rect.width, h: rect.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const { photos, withheld } = useMemo(() => editablePhotos(animal, gallery), [animal, gallery]);
 
@@ -171,22 +186,38 @@ export function CutoutDialog({ animal, onClose }: { animal: Animal; onClose: () 
         </>
       }
     >
-      <div className="relative flex h-[min(24rem,42vh)] items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55 p-3" aria-busy={working}>
-        {done && (
-          <div className="cutout-stage relative inline-flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-sm border border-[var(--border-subtle)]">
-            <img
-              src={job.url}
-              alt={`${name} without its background`}
-              className="reveal-in max-h-[calc(min(24rem,42vh)-1.5rem)] max-w-full object-contain"
-            />
-          </div>
-        )}
+      <div
+        ref={stageRef}
+        className="relative flex h-[min(24rem,42vh)] items-center justify-center overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/55"
+        aria-busy={working}
+      >
+        {done && (() => {
+          const fitted =
+            stageSize.w > 0 && stageSize.h > 0 && job.made.width > 0 && job.made.height > 0
+              ? (() => {
+                  const s = Math.min(stageSize.w / job.made.width, stageSize.h / job.made.height);
+                  return { width: Math.round(job.made.width * s), height: Math.round(job.made.height * s) };
+                })()
+              : null;
+          return (
+            <div
+              className="cutout-stage relative flex items-center justify-center overflow-hidden"
+              style={fitted ? { width: fitted.width, height: fitted.height } : undefined}
+            >
+              <img
+                src={job.url}
+                alt={`${name} without its background`}
+                className={`reveal-in ${fitted ? "h-full w-full" : "max-h-full max-w-full"} object-contain`}
+              />
+            </div>
+          );
+        })()}
         {job.status === "idle" && photo && (
-          <img src={photo.url} alt={`Selected photo of ${name}`} className="max-h-full max-w-full rounded-sm object-contain" />
+          <img src={photo.url} alt={`Selected photo of ${name}`} className="h-full w-full object-contain" />
         )}
         {working && photo && (
           <>
-            <img src={photo.url} alt="" className="max-h-full max-w-full rounded-sm object-contain brightness-75 transition" />
+            <img src={photo.url} alt="" className="h-full w-full object-contain brightness-75 transition" />
             <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">
               Cutting out
             </p>
