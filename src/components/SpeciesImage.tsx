@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useSpeciesMedia } from "../hooks/useSpeciesMedia";
 import type { Animal } from "../types/animal";
 import { assetUrl } from "../services/assetPackLoader";
-import { getPreferredHeroImage } from "../services/speciesMedia";
+import {
+  getImageFraming,
+  getPreferredHeroImage,
+  isDefaultFraming,
+  type SpeciesImageFraming,
+} from "../services/speciesMedia";
 import { lineageOf } from "../utils/lineage";
 
 type SpeciesImageProps = {
@@ -56,10 +61,14 @@ export function SpeciesImage({
   const [preferredUrl, setPreferredUrl] = useState<string | null>(
     () => getPreferredHeroImage(animal.id)?.url ?? null,
   );
+  const [cacheTick, setCacheTick] = useState(0);
 
   useEffect(() => {
     setPreferredUrl(getPreferredHeroImage(animal.id)?.url ?? null);
-    const sync = () => setPreferredUrl(getPreferredHeroImage(animal.id)?.url ?? null);
+    const sync = () => {
+      setPreferredUrl(getPreferredHeroImage(animal.id)?.url ?? null);
+      setCacheTick((t) => t + 1);
+    };
     window.addEventListener("biblos-cache-updated", sync);
     return () => window.removeEventListener("biblos-cache-updated", sync);
   }, [animal.id]);
@@ -87,7 +96,27 @@ export function SpeciesImage({
     ...(primaryImage?.thumbnailUrl ? [primaryImage.thumbnailUrl] : []),
   ].filter((url, index, self): url is string => Boolean(url) && self.indexOf(url) === index);
 
+  const lineage = lineageOf(animal);
   const currentUrl = realImages[errorIndex] ?? null;
+  const framing: SpeciesImageFraming | null =
+    currentUrl && cacheTick >= 0 ? getImageFraming(animal.id, currentUrl) : null;
+  const hasCustomFraming = Boolean(framing && !isDefaultFraming(framing));
+  const flipTransform =
+    framing && (framing.flipX || framing.flipY)
+      ? `scale(${framing.flipX ? -1 : 1}, ${framing.flipY ? -1 : 1})`
+      : undefined;
+  const imgStyle =
+    framing && hasCustomFraming
+      ? {
+          objectPosition: `${framing.x}% ${framing.y}%`,
+          transformOrigin: `${framing.x}% ${framing.y}%`,
+          transform: framing.zoom > 1 ? `scale(${framing.zoom})` : undefined,
+        }
+      : undefined;
+  const resolvedFitClass =
+    lineage.shape === "fossil" && !hasCustomFraming
+      ? fitClassName.replace("object-cover", "bg-white object-contain")
+      : fitClassName;
 
   const handleImageError = () => {
     if (errorIndex < realImages.length - 1) {
@@ -103,7 +132,6 @@ export function SpeciesImage({
 
   const isAbsolute = className.includes("absolute") || className.includes("fixed");
   const containerClass = `${isAbsolute ? "" : "relative "}overflow-hidden ${className}`.trim();
-  const lineage = lineageOf(animal);
 
   return (
     <div ref={containerRef} className={containerClass}>
@@ -116,13 +144,26 @@ export function SpeciesImage({
         >
           <img src={assetUrl(lineage.engraving)} alt="" className="engraving-ink h-[64%] w-[64%] object-contain" />
         </div>
+      ) : flipTransform ? (
+        <div className="h-full w-full" style={{ transform: flipTransform }}>
+          <img
+            src={currentUrl}
+            alt={animal.commonName}
+            loading="lazy"
+            decoding="async"
+            style={imgStyle}
+            className={resolvedFitClass}
+            onError={handleImageError}
+          />
+        </div>
       ) : (
         <img
           src={currentUrl}
           alt={animal.commonName}
           loading="lazy"
           decoding="async"
-          className={lineage.shape === "fossil" ? fitClassName.replace("object-cover", "bg-white object-contain") : fitClassName}
+          style={imgStyle}
+          className={resolvedFitClass}
           onError={handleImageError}
         />
       )}

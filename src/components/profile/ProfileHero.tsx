@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowLeftRight, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Crop, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
 import { sceneFor } from "../../data/biomeScenes";
 import type { Ecosystem } from "../../data/ecosystems";
 import { assetUrl } from "../../services/assetPackLoader";
@@ -24,6 +24,7 @@ type ProfileHeroProps = {
   bookmarked: boolean;
   onAddToFolder: () => void;
   onCutOut: () => void;
+  onEditFraming?: () => void;
   onSwapImage?: () => void;
   canSwapImage?: boolean;
   swapLabel?: string;
@@ -42,6 +43,7 @@ export function ProfileHero({
   bookmarked,
   onAddToFolder,
   onCutOut,
+  onEditFraming,
   onSwapImage,
   canSwapImage = false,
   swapLabel,
@@ -104,16 +106,31 @@ export function ProfileHero({
             <LineageFrame shape={lineage.shape} className="h-[clamp(17rem,52vh,31rem)] w-full">
               <SpeciesImage key={animal.id} animal={animal} allowLiveFetch className="h-full w-full" fitClassName="h-full w-full object-cover" />
             </LineageFrame>
-            {onSwapImage && canSwapImage && (
-              <button
-                type="button"
-                onClick={onSwapImage}
-                aria-label="Swap main photograph"
-                title={swapLabel ? `Swap photo (${swapLabel})` : "Swap photo"}
-                className="group/swap absolute left-8 top-6 z-20 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/35 text-white/85 opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/60 hover:text-white focus-visible:opacity-100 active:scale-95 group-hover/hero:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-75"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/swap:rotate-180 motion-reduce:transition-none" />
-              </button>
+            {((onSwapImage && canSwapImage) || onEditFraming) && (
+              <div className="absolute left-8 top-6 z-20 flex items-center gap-1.5 opacity-0 transition-opacity duration-200 ease-out focus-within:opacity-100 group-hover/hero:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-80">
+                {onSwapImage && canSwapImage && (
+                  <button
+                    type="button"
+                    onClick={onSwapImage}
+                    aria-label="Swap main photograph"
+                    title={swapLabel ? `Swap photo (${swapLabel})` : "Swap photo"}
+                    className="group/swap flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm transition hover:bg-black/60 hover:text-white active:scale-95"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/swap:rotate-180 motion-reduce:transition-none" />
+                  </button>
+                )}
+                {onEditFraming && (
+                  <button
+                    type="button"
+                    onClick={onEditFraming}
+                    aria-label="Adjust photo zoom, flip, and focus"
+                    title="Frame, zoom & flip photo"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm transition hover:bg-black/60 hover:text-white active:scale-95"
+                  >
+                    <Crop className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -190,6 +207,17 @@ export function ProfileHero({
               <button type="button" aria-label="Make a cut-out" title="Make a cut-out (transparent PNG)" className="quiet-button" onClick={onCutOut}>
                 <Scissors className="h-[1.15rem] w-[1.15rem]" />
               </button>
+              {onEditFraming && (
+                <button
+                  type="button"
+                  aria-label="Frame, zoom & flip main photo"
+                  title="Frame, zoom & flip main photo"
+                  className="quiet-button"
+                  onClick={onEditFraming}
+                >
+                  <Crop className="h-[1.15rem] w-[1.15rem]" />
+                </button>
+              )}
               {onSwapImage && (
                 <button
                   type="button"

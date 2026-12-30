@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, Image as ImageIcon, Link2, RefreshCw }
 import { AddToFolderModal } from "../components/AddToFolderModal";
 import { AnimalCard } from "../components/AnimalCard";
 import { CutoutDialog } from "../components/cutout/CutoutDialog";
+import { ImageFramingModal } from "../components/profile/ImageFramingModal";
 import { ScaleStrip } from "../components/compare/ScaleStrip";
 import { LineageVine } from "../components/profile/LineageVine";
 import { ProfileHero } from "../components/profile/ProfileHero";
@@ -157,6 +158,7 @@ export default function SpeciesDetail() {
   const [bookmarks, setBookmarks] = useState(() => getBookmarkedSpecies());
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [isCutoutOpen, setIsCutoutOpen] = useState(false);
+  const [isFramingOpen, setIsFramingOpen] = useState(false);
   const [recordFetch, setRecordFetch] = useState<RecordFetch | null>(null);
   const openId = useRef(id);
   const fetching = recordFetch?.phase === "sources" || recordFetch?.phase === "ai";
@@ -487,6 +489,7 @@ export default function SpeciesDetail() {
         bookmarked={bookmarks.includes(animal.id)}
         onAddToFolder={() => setIsFolderModalOpen(true)}
         onCutOut={() => setIsCutoutOpen(true)}
+        onEditFraming={activeHeroUrl ? () => setIsFramingOpen(true) : undefined}
         onSwapImage={handleSwapImage}
         canSwapImage={swappablePhotos.length > 1}
         swapLabel={swappablePhotos.length > 1 ? `${activePhotoIndex + 1}/${swappablePhotos.length}` : undefined}
@@ -706,6 +709,13 @@ export default function SpeciesDetail() {
       <RecordFetchStatus key={id} fetch={recordFetch} loadingPhotos={loadingPhotos} />
 
       {isCutoutOpen && <CutoutDialog animal={animal} onClose={() => setIsCutoutOpen(false)} />}
+      {isFramingOpen && activeHeroUrl && (
+        <ImageFramingModal
+          animal={animal}
+          imageUrl={activeHeroUrl}
+          onClose={() => setIsFramingOpen(false)}
+        />
+      )}
       <AddToFolderModal animal={animal} isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
     </article>
   );

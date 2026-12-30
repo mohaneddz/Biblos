@@ -704,6 +704,93 @@ export function clearSpeciesMediaMemoryCache() {
 }
 
 const PREFERRED_HERO_PREFIX = "biblos.preferred_hero.";
+const IMAGE_FRAMING_PREFIX = "biblos.image_framing.";
+
+export type SpeciesImageFraming = {
+  /** Horizontal focal point 0..100 (50 = center) */
+  x: number;
+  /** Vertical focal point 0..100 (50 = center) */
+  y: number;
+  /** Zoom scale 1..3.5 (1 = natural cover fit) */
+  zoom: number;
+  /** Mirror horizontally */
+  flipX: boolean;
+  /** Mirror vertically */
+  flipY: boolean;
+};
+
+export const DEFAULT_IMAGE_FRAMING: SpeciesImageFraming = {
+  x: 50,
+  y: 50,
+  zoom: 1,
+  flipX: false,
+  flipY: false,
+};
+
+export function isDefaultFraming(f: SpeciesImageFraming | null | undefined): boolean {
+  if (!f) return true;
+  return (
+    Math.abs(f.x - 50) < 0.1 &&
+    Math.abs(f.y - 50) < 0.1 &&
+    Math.abs(f.zoom - 1) < 0.01 &&
+    !f.flipX &&
+    !f.flipY
+  );
+}
+
+function clampFraming(f: SpeciesImageFraming): SpeciesImageFraming {
+  return {
+    x: Math.round(Math.max(0, Math.min(100, f.x)) * 10) / 10,
+    y: Math.round(Math.max(0, Math.min(100, f.y)) * 10) / 10,
+    zoom: Math.round(Math.max(1, Math.min(3.5, f.zoom)) * 100) / 100,
+    flipX: Boolean(f.flipX),
+    flipY: Boolean(f.flipY),
+  };
+}
+
+export function getImageFraming(animalId: string, url: string | null | undefined): SpeciesImageFraming | null {
+  if (!hasStorage() || !animalId || !url) return null;
+  try {
+    const raw = window.localStorage.getItem(`${IMAGE_FRAMING_PREFIX}${animalId}`);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, SpeciesImageFraming>;
+    const fp = getAssetFingerprint(url);
+    const entry = map[fp] ?? map[url];
+    if (!entry) return null;
+    return clampFraming(entry);
+  } catch {
+    return null;
+  }
+}
+
+export function setImageFraming(animalId: string, url: string, framing: SpeciesImageFraming): void {
+  if (!hasStorage() || !animalId || !url) return;
+  try {
+    const key = `${IMAGE_FRAMING_PREFIX}${animalId}`;
+    const raw = window.localStorage.getItem(key);
+    const map = raw ? (JSON.parse(raw) as Record<string, SpeciesImageFraming>) : {};
+    const fp = getAssetFingerprint(url);
+    const clean = clampFraming(framing);
+    if (isDefaultFraming(clean)) {
+      delete map[fp];
+      delete map[url];
+    } else {
+      map[fp] = clean;
+    }
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(map));
+    }
+    window.dispatchEvent(new Event("biblos-cache-updated"));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function clearImageFraming(animalId: string, url: string): void {
+  setImageFraming(animalId, url, DEFAULT_IMAGE_FRAMING);
+}
 
 export function getPreferredHeroImage(animalId: string): SpeciesImageAsset | null {
   if (!hasStorage() || !animalId) return null;
