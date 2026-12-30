@@ -1,6 +1,7 @@
 mod local_modeller;
 mod species_store;
 mod tripo;
+mod window_state;
 
 use reqwest::Client;
 use serde::Deserialize;
@@ -419,6 +420,10 @@ async fn save_model(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            window_state::setup_window_state(app.handle());
+            Ok(())
+        })
         .manage(local_modeller::Running::default())
         .invoke_handler(tauri::generate_handler![
             initialize_species_store,
@@ -444,6 +449,7 @@ pub fn run() {
             local_modeller::local_modeller_status,
             local_modeller::install_local_modeller,
             local_modeller::make_local_model,
+            local_modeller::local_modeller_progress,
             local_modeller::stop_local_modeller,
         ])
         .run(tauri::generate_context!())
