@@ -22,7 +22,7 @@ export type MadeModel = { file: Blob; front: number };
 
 export const ENGINES: Engine[] = [
   { id: "localTrellis", name: "TRELLIS.2 (Local)", maker: "TRELLIS.2", note: "Watertight PBR mesh. Free, offline on your GPU.", front: 0 },
-  { id: "local", name: "Idol (Local)", maker: "Idol", note: "3D Gaussian splats. Fast, free, works offline.", front: 0 },
+  { id: "local", name: "Idol (Local)", maker: "Idol", note: "You choose the detail, up to a million splats. Free, works offline.", front: 0 },
   { id: "quick", name: "Quick", maker: "Stable Fast 3D", note: "About ten seconds. Free, no account.", front: 180 },
   { id: "detailed", name: "Detailed", maker: "TRELLIS", note: "A minute or two. Free, but it needs a Hugging Face token most days.", front: 0 },
   { id: "tripo", name: "Tripo", maker: "Tripo H3.5", note: "The finest result. Uses credits from your own Tripo account.", front: 0 },

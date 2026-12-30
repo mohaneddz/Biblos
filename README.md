@@ -170,5 +170,6 @@ python scripts/rebuild_catalog.py
 - Service modules provide optional live species, taxonomy, media, and video enrichment.
 - The app includes caching, error reporting, confirmation, and toast services to support long-running exploration workflows.
 - Building a 3D model cuts the animal out on your computer, then sends the cut-out to Stable Fast 3D or TRELLIS on Hugging Face, or to Tripo with your own key. Free runs share a small daily allowance, and a free Hugging Face token raises it.
+- With an NVIDIA card, 3D models can also be built offline. Idol makes Gaussian splats at a detail you choose, from 32,768 to 1,048,576, and peaks at 2.4 GB of video memory here. It installs from the 3D dialog (about 7 GB, needs `uv`) into `~/.biblos/modeller`. Idol is Apache 2.0, and its DINOv3 encoder is under [Meta's DINOv3 licence](https://ai.meta.com/resources/models-and-libraries/dinov3-license/).
 - Sketchfab models can be searched and viewed without an account. Downloading them needs a free Sketchfab API token, added in Settings.
 - AI Naturalist tools rely on external providers and need a key.
