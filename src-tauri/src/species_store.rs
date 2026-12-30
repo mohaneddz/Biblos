@@ -3041,7 +3041,7 @@ fn infer_continents(parts: &[String]) -> Vec<String> {
 pub fn normalize_groq_model(model: Option<&str>) -> String {
     let trimmed = model.map(str::trim).unwrap_or("");
     if trimmed.is_empty() {
-        return "openai/gpt-oss-120b".to_string();
+        return "openai/gpt-oss-20b".to_string();
     }
     match trimmed {
         "mixtral-8x7b-32768"

@@ -12,7 +12,7 @@ export type GroqModelInfo = {
   notes: string;
 };
 
-export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
 export const FAST_GROQ_MODEL = "openai/gpt-oss-20b";
 
 /**
@@ -22,26 +22,26 @@ export const FAST_GROQ_MODEL = "openai/gpt-oss-20b";
  */
 export const GROQ_CHAT_MODELS: GroqModelInfo[] = [
   {
-    id: "openai/gpt-oss-120b",
-    label: "OpenAI GPT-OSS 120B (Recommended · Flagship Reasoning)",
-    shortLabel: "GPT-OSS 120B (Quality)",
-    tier: "production",
-    contextWindow: "131K",
-    maxOutput: "65K",
-    supportsReasoning: true,
-    reasoningFamily: "gpt-oss",
-    notes: "Production flagship reasoning model. Best for deep natural-history analysis and species enrichment.",
-  },
-  {
     id: "openai/gpt-oss-20b",
-    label: "OpenAI GPT-OSS 20B (Fast Reasoning)",
+    label: "OpenAI GPT-OSS 20B (Recommended · Fast Reasoning)",
     shortLabel: "GPT-OSS 20B (Fast)",
     tier: "production",
     contextWindow: "131K",
     maxOutput: "65K",
     supportsReasoning: true,
     reasoningFamily: "gpt-oss",
-    notes: "Low-latency production reasoning model ideal for snappy Q&A and filter parsing.",
+    notes: "Low-latency production reasoning model ideal for snappy Q&A, filter parsing, and staying comfortably under Groq rate limits.",
+  },
+  {
+    id: "openai/gpt-oss-120b",
+    label: "OpenAI GPT-OSS 120B (Flagship Reasoning)",
+    shortLabel: "GPT-OSS 120B (Quality)",
+    tier: "production",
+    contextWindow: "131K",
+    maxOutput: "65K",
+    supportsReasoning: true,
+    reasoningFamily: "gpt-oss",
+    notes: "Production flagship reasoning model for deep natural-history analysis (uses more tokens per minute).",
   },
   {
     id: "qwen/qwen3.8-27b",

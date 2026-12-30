@@ -106,7 +106,7 @@ export function AiNaturalistPanel({
   const [chatSettings, setChatSettings] = useState<ChatSettings>(() => {
     const stored = getChatSettings();
     const globalModel = normalizeGroqModel(getSettings().aiModel);
-    return { ...stored, model: normalizeGroqModel(stored.model || globalModel) };
+    return { ...stored, model: globalModel };
   });
   const [activeFollowups, setActiveFollowups] = useState<string[]>(() => {
     const active = getActiveSession();

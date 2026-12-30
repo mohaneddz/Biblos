@@ -91,7 +91,13 @@ export function buildOfflineNaturalistResponse(
     ].join("\n");
   }
 
-  const sections = contextHits.slice(0, 3).map((hit) => {
+  const topScore = contextHits[0]?.score ?? 0;
+  const focusedHits =
+    topScore >= 30
+      ? contextHits.filter((hit, idx) => idx === 0 || hit.score >= topScore * 0.65).slice(0, 2)
+      : contextHits.slice(0, 3);
+
+  const sections = focusedHits.map((hit) => {
     const rawLines = hit.payload.split("\n");
     let firstImage = "";
     let internalLink = "";
@@ -353,49 +359,85 @@ async function searchWikipediaSummary(query: string): Promise<{ title: string; e
   }
 }
 
+const QUERY_STOPWORDS = new Set([
+  "a", "an", "and", "are", "about", "as", "at", "be", "by", "can", "could",
+  "describe", "do", "does", "explain", "find", "for", "from", "give", "how",
+  "i", "in", "info", "information", "is", "it", "me", "more", "of", "on",
+  "or", "please", "search", "show", "some", "tell", "that", "the", "their",
+  "them", "they", "this", "to", "what", "where", "which", "who", "why", "with", "you",
+]);
+
+function significantTokens(value: string): string[] {
+  const all = normalize(value).split(" ").filter(Boolean);
+  const filtered = all.filter((token) => token.length > 1 && !QUERY_STOPWORDS.has(token));
+  return filtered.length > 0 ? filtered : all;
+}
+
 function scoreHit(query: string, hit: NaturalistContextHit) {
-  const q = normalize(query);
+  const queryTerms = significantTokens(query);
+  const cleanQuery = queryTerms.join(" ");
+  if (!cleanQuery) return 0;
+
   const title = normalize(hit.title);
-  const payload = normalize(hit.payload);
   const titleTokens = tokenSet(hit.title);
-  const queryTokens = tokenSet(query);
+  const payloadTokens = tokenSet(hit.payload);
 
   let score = 0;
-  if (title === q) {
-    score += 60;
+  if (title === cleanQuery) {
+    score += 80;
+  } else if (title.includes(cleanQuery) && cleanQuery.length > 2) {
+    score += 45;
+  } else if (cleanQuery.includes(title) && title.length > 3) {
+    score += 35;
   }
-  if (title.includes(q) && q.length > 2) {
-    score += 30;
-  }
-  if (payload.includes(q) && q.length > 2) {
-    score += 18;
-  }
-  for (const token of queryTokens) {
+
+  let matchedTitleTokens = 0;
+  let matchedPayloadTokens = 0;
+  for (const token of queryTerms) {
     if (titleTokens.has(token)) {
-      score += 8;
-    }
-    if (payload.includes(token)) {
+      score += 12;
+      matchedTitleTokens += 1;
+    } else if (payloadTokens.has(token)) {
       score += 3;
+      matchedPayloadTokens += 1;
     }
   }
-  if (hit.kind === "species" && /(compare|habitat|status|diet|class|family|species|animal)/.test(q)) {
+
+  // Strong bonus when ALL meaningful query words appear in the title (e.g. "spotted jelly")
+  if (queryTerms.length > 1 && matchedTitleTokens === queryTerms.length) {
+    score += 35;
+  } else if (queryTerms.length > 1 && matchedTitleTokens + matchedPayloadTokens === queryTerms.length) {
+    score += 10;
+  }
+
+  // Avoid loose single-word noise when user asked a multi-word question and only 1 generic word matched
+  if (queryTerms.length >= 2 && matchedTitleTokens <= 1 && matchedPayloadTokens === 0 && score < 25) {
+    score = Math.floor(score * 0.4);
+  }
+
+  if (hit.kind === "species" && /(compare|habitat|status|diet|class|family|species|animal)/.test(cleanQuery)) {
     score += 3;
   }
-  if (hit.kind === "biome" && /(biome|ecosystem|forest|reef|wetland|desert|ocean|savanna|tundra)/.test(q)) {
+  if (hit.kind === "biome" && /(biome|ecosystem|forest|reef|wetland|desert|ocean|savanna|tundra)/.test(cleanQuery)) {
     score += 3;
   }
 
   return score;
 }
 
-export function retrieveNaturalistContext(query: string, limit = 6) {
+export function retrieveNaturalistContext(query: string, limit = 3) {
   const settings = getChatSettings();
   const dynamicCorpus = getDynamicCorpus(settings);
-  return dynamicCorpus
+  const ranked = dynamicCorpus
     .map((hit) => ({ ...hit, score: scoreHit(query, hit) }))
-    .filter((hit) => hit.score > 0)
-    .sort((left, right) => right.score - left.score || left.title.localeCompare(right.title))
-    .slice(0, limit);
+    .filter((hit) => hit.score >= 8)
+    .sort((left, right) => right.score - left.score || left.title.localeCompare(right.title));
+
+  if (ranked.length === 0) return [];
+  const topScore = ranked[0].score;
+  // When there's a strong direct hit, drop weakly related hangers-on so we don't bloat tokens or ramble.
+  const minScore = topScore >= 35 ? Math.max(12, Math.floor(topScore * 0.55)) : 8;
+  return ranked.filter((hit) => hit.score >= minScore).slice(0, limit);
 }
 
 export async function askNaturalist(params: {
@@ -485,8 +527,10 @@ export async function askNaturalist(params: {
 
   const followupInstruction = "System Instruction: At the very end of your response, you must propose exactly 3 natural, specific follow-up questions that the user might want to ask next based on your answer. Format them exactly like this:\n[FOLLOWUP]\n1. First question?\n2. Second question?\n3. Third question?";
 
-  let context = contextHits.map((hit) => `[${hit.kind.toUpperCase()}] ${hit.payload}`).join("\n\n");
-  context = `${imageInstruction}\n\n${followupInstruction}\n\n${context}`;
+  const compactContext = contextHits
+    .map((hit) => `[${hit.kind.toUpperCase()}] ${hit.payload.length > 1100 ? `${hit.payload.slice(0, 1100)}…` : hit.payload}`)
+    .join("\n\n");
+  let context = `${imageInstruction}\n\n${followupInstruction}\n\n${compactContext}`;
 
   if (params.extraContext) {
     context = `${params.extraContext}\n\n${context}`;
