@@ -40,7 +40,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from idol.camera import decode_camera  # noqa: E402
 from idol.conditioning import ImageEncoder  # noqa: E402
-from idol.models import GaussianFixedlenDecoder, LatentSeqMMFlowModel, OctreeProbabilityFixedlenDecoder  # noqa: E402
+from idol.models import GaussianFixedlenDecoder, LatentSeqMMFlowModel, OctreeProbabilityFixedlenDecoder, layers  # noqa: E402
 from idol.preprocess import CROP_MARGIN, has_real_alpha, preprocess_image  # noqa: E402
 from PIL import Image  # noqa: E402
 from safetensors.torch import load_file, save_file  # noqa: E402
@@ -131,6 +131,9 @@ def sample(config, condition):
     nothing = condition.apply(torch.zeros_like)
     times = np.linspace(1, 0, args.steps + 1)
     times = TIME_SHIFT * times / (1 + (TIME_SHIFT - 1) * times)
+    usual = layers.ATTN_BACKEND
+    if torch.cuda.get_device_capability()[0] >= 8:
+        layers.ATTN_BACKEND = "sdpa_cudnn"  # Faster here, and slower in the decoders.
     with on_card(lambda: idol_network(LatentSeqMMFlowModel, "denoiser", config)) as denoiser:
         state = TensorDict({
             "latent": torch.randn(1, denoiser.q_token_length, denoiser.in_channels, device="cuda"),
@@ -142,6 +145,7 @@ def sample(config, condition):
             velocity = guided * (1 + GUIDANCE) - denoiser(state, now, nothing) * GUIDANCE
             state = state - velocity * float(times[step] - times[step + 1])
             say(stage="shaping", share=(step + 1) / args.steps)
+    layers.ATTN_BACKEND = usual
     return state["latent"], state["camera"]
 
 
