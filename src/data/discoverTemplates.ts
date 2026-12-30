@@ -230,7 +230,7 @@ export const ORGANIC_HERO_TEMPLATES: OrganicHeroTemplate[] = [
       "radial-gradient(ellipse at 66% 48%, rgba(8, 22, 32, 0.82) 0%, rgba(10, 26, 36, 0.54) 52%, rgba(8, 18, 26, 0.26) 100%)",
     foregroundAssetId: "feature/octopus",
     foregroundAlt: "Octopus specimen extending across deep ocean arch",
-    foregroundClass: "left-[5.5%] lg:left-[8%] top-[5%] h-[88%] max-h-[30rem] w-auto",
+    foregroundClass: "left-[1.5%] xl:left-[3%] top-[6%] h-[86%] max-h-[29rem] max-w-[46%] flex items-center",
     foregroundShadow: "drop-shadow(0 28px 38px rgba(6, 18, 28, 0.56))",
     specimenParallax: 14,
     typographySide: "right",

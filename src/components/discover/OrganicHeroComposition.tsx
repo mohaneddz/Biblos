@@ -133,7 +133,7 @@ export function OrganicHeroComposition({
           <img
             src={assetUrl(template.foregroundAssetId)}
             alt={template.foregroundAlt}
-            className="h-full w-auto object-contain"
+            className="max-h-full max-w-full h-full w-auto object-contain object-left"
           />
         </div>
 
