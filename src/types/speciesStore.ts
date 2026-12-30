@@ -96,6 +96,7 @@ export type LocalSearchFilters = {
   activityPattern?: string;
   conservationStatus?: string;
   continent?: string;
+  country?: string;
   depthZone?: string;
   extinctOnly?: boolean;
   deepSeaOnly?: boolean;

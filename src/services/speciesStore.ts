@@ -100,6 +100,20 @@ function asContinents(values: string[] | undefined): Continent[] {
   return normalized.length > 0 ? normalized : ["Unknown"];
 }
 
+function matchesCountryText(text: string, country: string): boolean {
+  const normCountry = normalizeSearchText(country);
+  if (!normCountry) return false;
+  const escaped = normCountry.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const basePattern = new RegExp(`\\b${escaped}\\b`, "i");
+  const normText = normalizeSearchText(text);
+  if (basePattern.test(normText)) return true;
+  if (normCountry.length >= 4 && normCountry.endsWith("a")) {
+    const demonymPattern = new RegExp(`\\b${escaped}n\\b`, "i");
+    if (demonymPattern.test(normText)) return true;
+  }
+  return false;
+}
+
 function mockSearch(
   query: string,
   limit = 36,
@@ -139,7 +153,14 @@ function mockSearch(
       }
       if (
         filters.continent &&
-        !animal.continents.some((c) => c.toLowerCase() === filters.continent!.toLowerCase())
+        !animal.continents.some((c) => c.toLowerCase() === filters.continent!.toLowerCase()) &&
+        !(
+          filters.country &&
+          matchesCountryText(
+            `${animal.commonName} ${animal.shortDescription} ${animal.detailedDescription}`,
+            filters.country,
+          )
+        )
       ) {
         return false;
       }
@@ -194,6 +215,21 @@ function mockSearch(
     filtered.sort((a, b) => (b.topSpeedKmh ?? -1) - (a.topSpeedKmh ?? -1));
   }
 
+  const countryMatchIds = new Set<string>();
+  if (filters?.country) {
+    for (const animal of filtered) {
+      if (
+        matchesCountryText(
+          `${animal.commonName} ${animal.shortDescription} ${animal.detailedDescription}`,
+          filters.country,
+        )
+      ) {
+        countryMatchIds.add(animal.id);
+      }
+    }
+    filtered.sort((a, b) => Number(countryMatchIds.has(b.id)) - Number(countryMatchIds.has(a.id)));
+  }
+
   const hits = filtered.slice(offset, offset + limit).map<SpeciesSearchHit>((animal, index) => ({
     id: animal.id,
     gbif_taxon_key: animal.gbifTaxonKey ?? index + 1,
@@ -224,8 +260,8 @@ function mockSearch(
     source: "mock",
     updated_at: new Date().toISOString(),
     image_url: animal.heroImage ?? animal.images[0] ?? null,
-    score: q ? 100 : 0,
-    match_reason: "mock",
+    score: countryMatchIds.has(animal.id) ? 500 : q ? 100 : 0,
+    match_reason: countryMatchIds.has(animal.id) ? "country" : "mock",
     is_live_fallback: false,
   }));
 

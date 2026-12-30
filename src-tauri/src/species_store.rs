@@ -129,6 +129,7 @@ pub struct SearchFilters {
     pub activity_pattern: Option<String>,
     pub conservation_status: Option<String>,
     pub continent: Option<String>,
+    pub country: Option<String>,
     pub depth_zone: Option<String>,
     pub extinct_only: Option<bool>,
     pub deep_sea_only: Option<bool>,
@@ -2373,6 +2374,189 @@ fn build_filter_sql_clauses(
     }
 }
 
+fn country_search_terms(country: &str) -> Vec<String> {
+    let raw = normalize(country);
+    if raw.is_empty() {
+        return Vec::new();
+    }
+
+    let mut terms: Vec<String> = vec![raw.clone()];
+
+    // Handle Natural Earth abbreviations & well-known country aliases/demonyms
+    let extras: &[&str] = match raw.as_str() {
+        "united states of america" | "united states" => &["united states", "usa", "american"],
+        "united kingdom" => &["united kingdom", "britain", "british", "england", "scotland", "wales"],
+        "dem rep congo" | "democratic republic of the congo" => &[
+            "democratic republic of the congo",
+            "dr congo",
+            "congo",
+            "congolese",
+        ],
+        "congo" | "republic of the congo" => &["republic of the congo", "congo", "congolese"],
+        "central african rep" | "central african republic" => &["central african republic"],
+        "s sudan" | "south sudan" => &["south sudan", "south sudanese"],
+        "eq guinea" | "equatorial guinea" => &["equatorial guinea"],
+        "w sahara" | "western sahara" => &["western sahara", "sahara"],
+        "bosnia and herz" | "bosnia and herzegovina" => &["bosnia", "herzegovina", "bosnian"],
+        "dominican rep" | "dominican republic" => &["dominican republic", "hispaniola"],
+        "falkland is" | "falkland islands" => &["falkland islands", "falkland"],
+        "solomon is" | "solomon islands" => &["solomon islands"],
+        "n cyprus" | "northern cyprus" => &["cyprus", "cypriot"],
+        "cote d ivoire" | "ivory coast" => &["ivory coast", "cote d ivoire", "ivorian"],
+        "eswatini" | "swaziland" => &["eswatini", "swaziland"],
+        "czechia" | "czech republic" => &["czech republic", "czechia", "czech"],
+        "north macedonia" | "macedonia" => &["north macedonia", "macedonia", "macedonian"],
+        "myanmar" | "burma" => &["myanmar", "burma", "burmese"],
+        "russia" | "russian federation" => &["russia", "russian", "siberia", "siberian"],
+        "south africa" => &["south africa", "south african"],
+        "new zealand" => &["new zealand"],
+        "algeria" => &["algeria", "algerian"],
+        "morocco" => &["morocco", "moroccan"],
+        "tunisia" => &["tunisia", "tunisian"],
+        "egypt" => &["egypt", "egyptian"],
+        "libya" => &["libya", "libyan"],
+        "nigeria" => &["nigeria", "nigerian"],
+        "ethiopia" => &["ethiopia", "ethiopian"],
+        "kenya" => &["kenya", "kenyan"],
+        "tanzania" => &["tanzania", "tanzanian"],
+        "madagascar" => &["madagascar", "malagasy"],
+        "japan" => &["japan", "japanese"],
+        "china" => &["china", "chinese"],
+        "india" => &["india", "indian"],
+        "brazil" => &["brazil", "brazilian"],
+        "mexico" => &["mexico", "mexican"],
+        "canada" => &["canada", "canadian"],
+        "australia" => &["australia", "australian"],
+        "france" => &["france", "french"],
+        "spain" => &["spain", "spanish", "iberian"],
+        "italy" => &["italy", "italian"],
+        "germany" => &["germany", "german"],
+        "greece" => &["greece", "greek"],
+        "turkey" => &["turkey", "turkish", "anatolia"],
+        "iran" => &["iran", "iranian", "persian"],
+        "iraq" => &["iraq", "iraqi"],
+        "saudi arabia" => &["saudi arabia", "arabian"],
+        "vietnam" => &["vietnam", "vietnamese"],
+        "thailand" => &["thailand", "thai"],
+        "indonesia" => &["indonesia", "indonesian", "borneo", "sumatra", "java", "sulawesi"],
+        "philippines" => &["philippines", "philippine"],
+        "malaysia" => &["malaysia", "malaysian"],
+        "south korea" => &["south korea", "korea", "korean"],
+        "north korea" => &["north korea", "korea", "korean"],
+        "peru" => &["peru", "peruvian"],
+        "colombia" => &["colombia", "colombian"],
+        "argentina" => &["argentina", "argentine", "argentinian"],
+        "chile" => &["chile", "chilean"],
+        "venezuela" => &["venezuela", "venezuelan"],
+        "ecuador" => &["ecuador", "ecuadorian", "galapagos"],
+        "bolivia" => &["bolivia", "bolivian"],
+        "norway" => &["norway", "norwegian"],
+        "sweden" => &["sweden", "swedish"],
+        "finland" => &["finland", "finnish"],
+        "iceland" => &["iceland", "icelandic"],
+        "ireland" => &["ireland", "irish"],
+        "portugal" => &["portugal", "portuguese"],
+        "poland" => &["poland", "polish"],
+        "ukraine" => &["ukraine", "ukrainian"],
+        "romania" => &["romania", "romanian"],
+        "hungary" => &["hungary", "hungarian"],
+        "switzerland" => &["switzerland", "swiss"],
+        "netherlands" => &["netherlands", "dutch"],
+        "belgium" => &["belgium", "belgian"],
+        "austria" => &["austria", "austrian"],
+        "denmark" => &["denmark", "danish"],
+        "greenland" => &["greenland", "greenlandic"],
+        "papua new guinea" => &["papua new guinea", "new guinea"],
+        "sri lanka" => &["sri lanka", "sri lankan"],
+        "pakistan" => &["pakistan", "pakistani"],
+        "afghanistan" => &["afghanistan", "afghan"],
+        "nepal" => &["nepal", "nepalese"],
+        "mongolia" => &["mongolia", "mongolian"],
+        "kazakhstan" => &["kazakhstan", "kazakh"],
+        "namibia" => &["namibia", "namibian"],
+        "botswana" => &["botswana"],
+        "zimbabwe" => &["zimbabwe", "zimbabwean"],
+        "zambia" => &["zambia", "zambian"],
+        "mozambique" => &["mozambique"],
+        "angola" => &["angola", "angolan"],
+        "cameroon" => &["cameroon", "cameroonian"],
+        "ghana" => &["ghana", "ghanaian"],
+        "senegal" => &["senegal", "senegalese"],
+        "somalia" => &["somalia", "somali"],
+        "uganda" => &["uganda", "ugandan"],
+        "sudan" => &["sudan", "sudanese"],
+        "cuba" => &["cuba", "cuban"],
+        "jamaica" => &["jamaica", "jamaican"],
+        "costa rica" => &["costa rica", "costa rican"],
+        "panama" => &["panama", "panamanian"],
+        "guatemala" => &["guatemala", "guatemalan"],
+        "honduras" => &["honduras", "honduran"],
+        "nicaragua" => &["nicaragua", "nicaraguan"],
+        _ => &[],
+    };
+
+    for &extra in extras {
+        if !terms.iter().any(|t| t == extra) {
+            terms.push(extra.to_string());
+        }
+    }
+
+    // Generic demonym fallback for countries not in the explicit table (e.g., "Mauritania" -> "mauritanian")
+    if extras.is_empty() && raw.len() >= 4 && raw.ends_with('a') {
+        let demonym = format!("{raw}n");
+        if !terms.iter().any(|t| t == &demonym) {
+            terms.push(demonym);
+        }
+    }
+
+    terms
+}
+
+/// Checks whether `needle` appears in `haystack` on ASCII alphanumeric word boundaries.
+/// Prevents false positives like "niger" matching "nigeria" or "oman" matching "romania".
+fn contains_word_boundary(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return false;
+    }
+    let h_bytes = haystack.as_bytes();
+    let n_len = needle.len();
+    let mut start = 0;
+    while let Some(pos) = haystack[start..].find(needle) {
+        let abs = start + pos;
+        let left_ok = abs == 0 || !h_bytes[abs - 1].is_ascii_alphanumeric();
+        let right_idx = abs + n_len;
+        let right_ok = right_idx >= h_bytes.len() || !h_bytes[right_idx].is_ascii_alphanumeric();
+        if left_ok && right_ok {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
+}
+
+fn record_matches_country(record: &IndexRecord, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return false;
+    }
+    let mut combined = String::new();
+    if let Some(common) = record.common_name.as_deref() {
+        combined.push_str(common);
+        combined.push(' ');
+    }
+    if !record.aliases.is_empty() {
+        combined.push_str(&record.aliases.join(" "));
+        combined.push(' ');
+    }
+    if let Some(summary) = record.summary.as_deref() {
+        combined.push_str(summary);
+    }
+    if combined.is_empty() {
+        return false;
+    }
+    let norm = normalize(&combined);
+    terms.iter().any(|term| contains_word_boundary(&norm, term))
+}
+
 fn local_fts_search(
     connection: &Connection,
     query: &str,
@@ -2381,8 +2565,158 @@ fn local_fts_search(
     filters: Option<&SearchFilters>,
 ) -> Result<(Vec<SpeciesSearchHit>, usize)> {
     let clamped_limit = limit.clamp(1, 200);
+    let country_terms: Vec<String> = filters
+        .and_then(|f| f.country.as_deref())
+        .map(country_search_terms)
+        .unwrap_or_default();
 
     if query.trim().is_empty() {
+        let order_sql = match filters.and_then(|f| f.sort_by.as_deref()) {
+            Some("name-asc") => "coalesce(common_name, canonical_name) ASC, canonical_name ASC",
+            Some("class") => "coalesce(class_name, 'ZZZ') ASC, popularity_score DESC",
+            Some("largest") => "length_cm IS NULL, length_cm DESC, popularity_score DESC",
+            Some("heaviest") => "weight_kg IS NULL, weight_kg DESC, popularity_score DESC",
+            Some("longest-lived") => "lifespan_years IS NULL, lifespan_years DESC, popularity_score DESC",
+            Some("fastest") => "top_speed_kmh IS NULL, top_speed_kmh DESC, popularity_score DESC",
+            _ => "popularity_score DESC, common_name IS NULL, common_name ASC, canonical_name ASC",
+        };
+
+        // Country-priority browse: species known in the selected country float to the top,
+        // followed by the rest of the selected continent (or full catalog if no continent).
+        if !country_terms.is_empty() {
+            // 1. Fetch country candidates honoring all non-continent filters (habitat, realm, etc.)
+            let mut non_continent_filters = filters.cloned().unwrap_or_default();
+            non_continent_filters.continent = None;
+            let (base_where, mut country_binds) =
+                build_filter_sql_clauses("", Some(&non_continent_filters));
+
+            let like_or = country_terms
+                .iter()
+                .map(|_| {
+                    "lower(coalesce(common_name,'') || ' ' || coalesce(aliases,'') || ' ' || coalesce(summary,'')) LIKE ?"
+                })
+                .collect::<Vec<_>>()
+                .join(" OR ");
+            for term in &country_terms {
+                country_binds.push(format!("%{term}%"));
+            }
+
+            let country_where = if base_where.is_empty() {
+                format!("WHERE ({like_or})")
+            } else {
+                format!("WHERE {base_where} AND ({like_or})")
+            };
+
+            let country_sql = format!(
+                "SELECT {SELECT_SPECIES_COLUMNS}
+                 FROM species_index
+                 {country_where}
+                 ORDER BY {order_sql}"
+            );
+            let mut country_stmt = connection.prepare(&country_sql)?;
+            let country_rows = country_stmt.query_map(
+                rusqlite::params_from_iter(country_binds.iter()),
+                row_to_record,
+            )?;
+
+            let mut country_hits: Vec<SpeciesSearchHit> = Vec::new();
+            let mut country_keys: HashSet<i64> = HashSet::new();
+            let mut extra_outside_continent = 0usize;
+            let continent_filter = filters
+                .and_then(|f| f.continent.as_deref())
+                .map(|c| c.trim().to_ascii_lowercase())
+                .filter(|c| !c.is_empty());
+
+            for row in country_rows {
+                let record = row?;
+                if !record_matches_country(&record, &country_terms) {
+                    continue;
+                }
+                if let Some(ref cont) = continent_filter {
+                    let in_continent = record
+                        .continents
+                        .as_deref()
+                        .map(|v| v.to_ascii_lowercase().contains(cont))
+                        .unwrap_or(false);
+                    if !in_continent {
+                        extra_outside_continent += 1;
+                    }
+                }
+                country_keys.insert(record.gbif_taxon_key);
+                let score = 500.0 + record.popularity_score * 100.0;
+                country_hits.push(to_search_hit(record, score, "country".into(), false));
+            }
+
+            // 2. Count & page the continent (or full) pool, excluding already-promoted country IDs
+            let (where_clause, filter_binds) = build_filter_sql_clauses("", filters);
+            let where_sql = if where_clause.is_empty() {
+                String::new()
+            } else {
+                format!("WHERE {where_clause}")
+            };
+
+            let count_sql = format!("SELECT COUNT(*) FROM species_index {where_sql}");
+            let base_total: usize = connection
+                .query_row(
+                    &count_sql,
+                    rusqlite::params_from_iter(filter_binds.iter()),
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            let total_count = base_total + extra_outside_continent;
+
+            let country_count = country_hits.len();
+            let mut hits: Vec<SpeciesSearchHit> = if offset < country_count {
+                country_hits
+                    .into_iter()
+                    .skip(offset)
+                    .take(clamped_limit)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+
+            let remaining = clamped_limit.saturating_sub(hits.len());
+            if remaining > 0 {
+                let skip_in_rest = offset.saturating_sub(country_count);
+                let fetch_limit = skip_in_rest + remaining + country_count;
+                let browse_sql = format!(
+                    "SELECT {SELECT_SPECIES_COLUMNS}
+                     FROM species_index
+                     {where_sql}
+                     ORDER BY {order_sql}
+                     LIMIT ?"
+                );
+                let mut rest_params: Vec<rusqlite::types::Value> = filter_binds
+                    .into_iter()
+                    .map(rusqlite::types::Value::Text)
+                    .collect();
+                rest_params.push(rusqlite::types::Value::Integer(fetch_limit as i64));
+
+                let mut stmt = connection.prepare(&browse_sql)?;
+                let rows =
+                    stmt.query_map(rusqlite::params_from_iter(rest_params), row_to_record)?;
+                let mut skipped = 0usize;
+                for row in rows {
+                    let record = row?;
+                    if country_keys.contains(&record.gbif_taxon_key) {
+                        continue;
+                    }
+                    if skipped < skip_in_rest {
+                        skipped += 1;
+                        continue;
+                    }
+                    let score = record.popularity_score * 100.0;
+                    hits.push(to_search_hit(record, score, "browse".into(), false));
+                    if hits.len() >= clamped_limit {
+                        break;
+                    }
+                }
+            }
+
+            return Ok((hits, total_count));
+        }
+
         let (where_clause, filter_binds) = build_filter_sql_clauses("", filters);
         let where_sql = if where_clause.is_empty() {
             String::new()
@@ -2399,15 +2733,6 @@ fn local_fts_search(
             )
             .unwrap_or(0);
 
-        let order_sql = match filters.and_then(|f| f.sort_by.as_deref()) {
-            Some("name-asc") => "coalesce(common_name, canonical_name) ASC, canonical_name ASC",
-            Some("class") => "coalesce(class_name, 'ZZZ') ASC, popularity_score DESC",
-            Some("largest") => "length_cm IS NULL, length_cm DESC, popularity_score DESC",
-            Some("heaviest") => "weight_kg IS NULL, weight_kg DESC, popularity_score DESC",
-            Some("longest-lived") => "lifespan_years IS NULL, lifespan_years DESC, popularity_score DESC",
-            Some("fastest") => "top_speed_kmh IS NULL, top_speed_kmh DESC, popularity_score DESC",
-            _ => "popularity_score DESC, common_name IS NULL, common_name ASC, canonical_name ASC",
-        };
         let browse_sql = format!(
             "SELECT {SELECT_SPECIES_COLUMNS}
              FROM species_index
@@ -2465,7 +2790,11 @@ fn local_fts_search(
 
         for row in rows {
             let (record, rank_score) = row?;
-            let (score, match_reason) = score_local_hit(&record, query, -rank_score);
+            let (mut score, mut match_reason) = score_local_hit(&record, query, -rank_score);
+            if !country_terms.is_empty() && record_matches_country(&record, &country_terms) {
+                score += 500.0;
+                match_reason = "country".into();
+            }
             results.push(to_search_hit(record, score, match_reason, false));
         }
     }
@@ -4400,5 +4729,113 @@ mod tests {
                 "Expected top hit for '{q}' to contain '{expected}', got '{first}'"
             );
         }
+    }
+
+    #[test]
+    fn country_priority_ranks_country_species_first_with_word_boundaries() {
+        assert!(contains_word_boundary("native to niger and mali", "niger"));
+        assert!(!contains_word_boundary("native to nigeria and ghana", "niger"));
+        assert!(!contains_word_boundary("found across romania", "oman"));
+        assert!(contains_word_boundary("endemic to oman", "oman"));
+
+        let path = temp_db_path("country_priority");
+        let conn = open_connection(&path).unwrap();
+
+        let make_rec = |key: i64, name: &str, pop: f64, continents: &str, summary: &str| {
+            IndexRecord {
+                gbif_taxon_key: key,
+                scientific_name: name.into(),
+                canonical_name: name.into(),
+                common_name: Some(name.into()),
+                aliases: vec![],
+                inat_taxon_id: None,
+                observations_count: 100,
+                popularity_score: pop,
+                rank: "SPECIES".into(),
+                realm: Some("Animals".into()),
+                kingdom: Some("Animalia".into()),
+                phylum: Some("Chordata".into()),
+                class_name: Some("Mammalia".into()),
+                order_name: Some("Carnivora".into()),
+                family: Some("Testidae".into()),
+                genus: Some("Testus".into()),
+                habitat: Some("Desert".into()),
+                diet: Some("Omnivore".into()),
+                activity_pattern: Some("Nocturnal".into()),
+                conservation_status: Some("Least Concern".into()),
+                continents: Some(continents.into()),
+                is_extinct: false,
+                depth_zone: None,
+                geological_era: None,
+                wikidata_id: None,
+                weight_kg: None,
+                length_cm: None,
+                wingspan_cm: None,
+                lifespan_years: None,
+                top_speed_kmh: None,
+                summary: Some(summary.into()),
+                wikipedia_url: None,
+                image_url: None,
+                image_license: None,
+                image_credit: None,
+                image_source: None,
+                image_commercial_ok: false,
+                source: "test".into(),
+                updated_at: Utc::now().to_rfc3339(),
+            }
+        };
+
+        // High-popularity general African species
+        upsert_species_index(
+            &conn,
+            &make_rec(1, "African Lion", 0.99, "Africa", "Iconic savannah felid of sub-Saharan Africa."),
+        )
+        .unwrap();
+        // Lower-popularity Algerian species
+        upsert_species_index(
+            &conn,
+            &make_rec(2, "North African Hedgehog", 0.30, "Africa", "Native to Morocco, Algeria, and Tunisia."),
+        )
+        .unwrap();
+        // Species with Algerian in common name even if continent column missed Africa
+        upsert_species_index(
+            &conn,
+            &make_rec(3, "Algerian Mouse", 0.45, "Europe", "Western Mediterranean mouse."),
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE species_index SET summary = 'Iconic savannah felid of sub-Saharan Africa.' WHERE gbif_taxon_key = 1",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE species_index SET summary = 'Native to Morocco, Algeria, and Tunisia.' WHERE gbif_taxon_key = 2",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE species_index SET summary = 'Western Mediterranean mouse.' WHERE gbif_taxon_key = 3",
+            [],
+        )
+        .unwrap();
+
+        let filters = SearchFilters {
+            continent: Some("Africa".into()),
+            country: Some("Algeria".into()),
+            ..Default::default()
+        };
+        let (hits, total) = local_fts_search(&conn, "", 10, 0, Some(&filters)).unwrap();
+        assert_eq!(total, 3);
+        assert_eq!(hits.len(), 3);
+        // Country-matched species must come first (ordered by popularity among themselves)
+        assert_eq!(hits[0].id, "gbif-3");
+        assert_eq!(hits[0].match_reason, "country");
+        assert_eq!(hits[1].id, "gbif-2");
+        assert_eq!(hits[1].match_reason, "country");
+        // General Africa species follows
+        assert_eq!(hits[2].id, "gbif-1");
+        assert_eq!(hits[2].match_reason, "browse");
+
+        let _ = fs::remove_file(&path);
     }
 }

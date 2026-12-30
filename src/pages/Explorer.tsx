@@ -20,12 +20,28 @@ export default function Explorer() {
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = MODES.find(({ id }) => id === searchParams.get("mode"))?.id ?? "geography";
   const continent = (searchParams.get("continent") as Continent | null) ?? "Africa";
+  const country = searchParams.get("country") || null;
 
   const setParam = (key: string, value: string) =>
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
         next.set(key, value);
+        return next;
+      },
+      { preventScrollReset: true },
+    );
+
+  const setLocation = (nextContinent: Continent, nextCountry: string | null) =>
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("continent", nextContinent);
+        if (nextCountry) {
+          next.set("country", nextCountry);
+        } else {
+          next.delete("country");
+        }
         return next;
       },
       { preventScrollReset: true },
@@ -45,7 +61,14 @@ export default function Explorer() {
           ))}
         </div>
       </header>
-      {mode === "geography" && <GeographyExplorer continent={continent} onContinent={(next) => setParam("continent", next)} />}
+      {mode === "geography" && (
+        <GeographyExplorer
+          continent={continent}
+          country={country}
+          onContinent={(next) => setLocation(next, null)}
+          onCountry={(nextCountry, nextContinent) => setLocation(nextContinent, nextCountry)}
+        />
+      )}
       {mode === "traits" && <TraitExplorer />}
       {mode === "deeptime" && (
         <div className="mt-4">

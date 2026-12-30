@@ -100,6 +100,7 @@ export default function Species() {
         | ""
         | (typeof animals)[number]["conservationStatus"],
       continent: (searchParams.get("continent") ?? "") as Continent | "",
+      country: searchParams.get("country") ?? "",
       era: searchParams.get("era") ?? "",
       size: searchParams.get("size") ?? "",
       weight: searchParams.get("weight") ?? "",
@@ -133,6 +134,7 @@ export default function Species() {
       activityPattern: filters.activityPattern || undefined,
       conservationStatus: filters.conservationStatus || undefined,
       continent: filters.continent || undefined,
+      country: filters.country || undefined,
       eraTokens: period?.matchTokens,
       minLengthCm: sizeBucket && "minLengthCm" in sizeBucket ? sizeBucket.minLengthCm : undefined,
       maxLengthCm: sizeBucket && "maxLengthCm" in sizeBucket ? sizeBucket.maxLengthCm : undefined,
@@ -326,6 +328,7 @@ export default function Species() {
     filters.habitat ? { key: "habitat", label: `${filters.habitat}` } : null,
     filters.diet ? { key: "diet", label: `${filters.diet}` } : null,
     filters.continent ? { key: "continent", label: `${filters.continent}` } : null,
+    filters.country ? { key: "country", label: `${filters.country} (priority)` } : null,
     filters.activityPattern ? { key: "activity", label: `${filters.activityPattern}` } : null,
     filters.size && filters.size in SIZE_BUCKETS
       ? { key: "size", label: SIZE_BUCKETS[filters.size as keyof typeof SIZE_BUCKETS].label }

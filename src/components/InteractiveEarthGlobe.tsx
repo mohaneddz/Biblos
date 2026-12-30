@@ -67,7 +67,9 @@ const CONTINENT_HOTSPOTS: GlobeHotspot[] = Object.entries(CONTINENT_LAT_LON).map
 
 type InteractiveEarthGlobeProps = {
   selectedContinent: Continent;
+  selectedCountry?: string | null;
   onSelectContinent: (continent: Continent) => void;
+  onSelectCountry?: (country: string | null, continent: Continent) => void;
 };
 
 /**
@@ -76,7 +78,9 @@ type InteractiveEarthGlobeProps = {
  */
 export function InteractiveEarthGlobe({
   selectedContinent,
+  selectedCountry = null,
   onSelectContinent,
+  onSelectCountry,
 }: InteractiveEarthGlobeProps) {
   const [viewProjection, setViewProjection] = useState<"satellite" | "globe" | "flat">("satellite");
   const [rotation, setRotation] = useState<[number, number]>(
@@ -84,6 +88,7 @@ export function InteractiveEarthGlobe({
   );
   const [scale, setScale] = useState(235);
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
+  const [hoveredContinent, setHoveredContinent] = useState<Continent | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const dragRef = useRef<{
@@ -232,35 +237,81 @@ export function InteractiveEarthGlobe({
           }) =>
             geographies.map((geo) => {
               const geoContinent = continentOfGeography(geo);
-              const isHighlighted =
+              const countryName = geo.properties?.name || null;
+              const isSelectedContinent =
                 selectedContinent !== "Oceans" && geoContinent === selectedContinent;
+              const isSelectedCountry =
+                Boolean(selectedCountry && countryName) &&
+                countryName?.toLowerCase() === selectedCountry?.toLowerCase();
+              const isHoveredContinent =
+                Boolean(hoveredContinent && geoContinent) && geoContinent === hoveredContinent;
+              const isHoveredCountry =
+                Boolean(hoveredCountry && countryName) && countryName === hoveredCountry;
+
+              let defaultFill = "#2D4739";
+              let defaultStroke = "#0D1A17";
+              let defaultStrokeWidth = 0.55;
+
+              if (isSelectedCountry) {
+                defaultFill = "#EE8368";
+                defaultStroke = "#F2F0E6";
+                defaultStrokeWidth = 1.0;
+              } else if (isSelectedContinent) {
+                defaultFill = isHoveredContinent
+                  ? "#D86A52"
+                  : selectedCountry
+                    ? "#B04E3A"
+                    : "#CB5A42";
+              } else if (isHoveredContinent) {
+                defaultFill = "#3D624E";
+              }
+
+              const hoverFill = isSelectedCountry
+                ? "#F5957D"
+                : isSelectedContinent
+                  ? "#E67961"
+                  : "#557D63";
+
               return (
                 <Geography
                   key={geo.rsmKey}
                   geography={geo}
-                  onMouseEnter={() => setHoveredCountry(geo.properties?.name || null)}
-                  onMouseLeave={() => setHoveredCountry(null)}
+                  onMouseEnter={() => {
+                    setHoveredCountry(countryName);
+                    setHoveredContinent(geoContinent);
+                  }}
+                  onMouseLeave={() => {
+                    setHoveredCountry(null);
+                    setHoveredContinent(null);
+                  }}
                   onClick={() => {
                     if (dragRef.current?.moved) return;
-                    if (geoContinent) onSelectContinent(geoContinent);
+                    if (!geoContinent) return;
+                    if (onSelectCountry && countryName) {
+                      const nextCountry = isSelectedCountry ? null : countryName;
+                      onSelectCountry(nextCountry, geoContinent);
+                    } else {
+                      onSelectContinent(geoContinent);
+                    }
                   }}
                   style={{
                     default: {
-                      fill: isHighlighted ? "#CB5A42" : "#2D4739",
-                      stroke: "#0D1A17",
-                      strokeWidth: 0.55,
+                      fill: defaultFill,
+                      stroke: isHoveredCountry ? "#F2F0E6" : defaultStroke,
+                      strokeWidth: isHoveredCountry ? 0.85 : defaultStrokeWidth,
                       outline: "none",
                       cursor: "pointer",
+                      transition: "fill 140ms ease, stroke 140ms ease",
                     },
                     hover: {
-                      fill: isHighlighted ? "#E0715A" : "#4E7259",
+                      fill: hoverFill,
                       stroke: "#F2F0E6",
-                      strokeWidth: 0.75,
+                      strokeWidth: isSelectedCountry ? 1.1 : 0.85,
                       outline: "none",
                       cursor: "pointer",
                     },
                     pressed: {
-                      fill: "#CB5A42",
+                      fill: "#EE8368",
                       outline: "none",
                     },
                   }}
@@ -342,7 +393,15 @@ export function InteractiveEarthGlobe({
       </div>
 
       <p className="pointer-events-none absolute bottom-4 right-5 z-20 text-right text-[0.82rem] text-[#F2F0E6]/65">
-        {hoveredCountry ?? (viewProjection === "satellite" ? "Drag to spin the Earth." : "Click a landmass to go there.")}
+        {hoveredCountry
+          ? hoveredContinent
+            ? `${hoveredCountry} · ${hoveredContinent}`
+            : hoveredCountry
+          : selectedCountry
+            ? `${selectedCountry} · ${selectedContinent} — click again for all of ${selectedContinent}`
+            : viewProjection === "satellite"
+              ? "Drag to spin the Earth."
+              : "Click a country to prioritize its fauna within the continent."}
       </p>
     </div>
   );
