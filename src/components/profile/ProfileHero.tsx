@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Bookmark, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
+import { ArrowLeft, FolderPlus, GitCompare, Heart, MapPin, Scissors, Sparkles } from "lucide-react";
 import { sceneFor } from "../../data/biomeScenes";
 import type { Ecosystem } from "../../data/ecosystems";
 import { assetUrl } from "../../services/assetPackLoader";
-import { toggleBookmark, toggleFavorite } from "../../services/cache";
+import { toggleFavorite } from "../../services/cache";
 import { toastService } from "../../services/toastService";
 import type { Animal } from "../../types/animal";
 import { binomialOf, displayNameOf, lineageOf } from "../../utils/lineage";
 import { knownList, knownText, measuresOf, TRAIT_ICONS, type TraitIcon } from "../../utils/measures";
 import { FloraBand } from "../living/FloraBand";
 import { LineageFrame } from "../living/LineageFrame";
+import { SaveFolderPopover } from "../SaveFolderPopover";
 import { SpeciesImage } from "../SpeciesImage";
 import { STATUS_LADDER } from "../../data/conservationStatus";
 
@@ -151,19 +152,12 @@ export function ProfileHero({ animal, habitat, habitatConfirmed, favorite, bookm
               >
                 <Heart className={`h-[1.15rem] w-[1.15rem] ${favorite ? "fill-current text-[var(--accent-primary)]" : ""}`} />
               </button>
-              <button
-                type="button"
-                aria-pressed={bookmarked}
-                aria-label="Bookmark"
-                title={bookmarked ? "Remove bookmark" : "Bookmark"}
-                className="quiet-button"
-                onClick={() => {
-                  toggleBookmark(animal.id);
-                  toastService.success(bookmarked ? "Removed bookmark" : "Bookmarked");
-                }}
-              >
-                <Bookmark className={`h-[1.15rem] w-[1.15rem] ${bookmarked ? "fill-current text-[var(--accent-primary)]" : ""}`} />
-              </button>
+              <SaveFolderPopover
+                animalId={animal.id}
+                animalName={name}
+                bookmarked={bookmarked}
+                onOpenFolderModal={onAddToFolder}
+              />
               <button type="button" aria-label="Add to a folder" title="Add to a folder" className="quiet-button" onClick={onAddToFolder}>
                 <FolderPlus className="h-[1.15rem] w-[1.15rem]" />
               </button>

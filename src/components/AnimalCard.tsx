@@ -17,6 +17,7 @@ import { confirmService } from "../services/confirmService";
 import { hydrateSpeciesWithAI } from "../services/speciesStore";
 import { reportError } from "../services/errorReporter";
 import { AddToFolderModal } from "./AddToFolderModal";
+import { SaveFolderPopover } from "./SaveFolderPopover";
 import { getSpeciesMedia } from "../services/speciesMedia";
 import { isLatinText } from "../services/gbifService";
 import { assetUrl } from "../services/assetPackLoader";
@@ -206,16 +207,20 @@ export function AnimalCard({ animal, selected = false, onSelect, compact = false
           >
             {isFavorite ? <HeartSolidIcon className="h-4 w-4" /> : <HeartIcon className="h-4 w-4" />}
           </button>
-          <button
-            type="button"
-            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:text-[var(--accent-primary)] ${isBookmarked ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}
-            onClick={handleToggleBookmark}
-            title={isBookmarked ? "Remove bookmark" : "Bookmark species"}
-            aria-pressed={isBookmarked}
-            aria-label={`Bookmark ${displayName}`}
-          >
-            {isBookmarked ? <BookmarkSolidIcon className="h-4 w-4" /> : <BookmarkIcon className="h-4 w-4" />}
-          </button>
+          <SaveFolderPopover
+            animalId={animal.id}
+            animalName={displayName}
+            bookmarked={isBookmarked}
+            onOpenFolderModal={() => setIsFolderModalOpen(true)}
+            buttonClassName={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:text-[var(--accent-primary)] ${isBookmarked ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"}`}
+            renderIcon={(active) =>
+              active ? (
+                <BookmarkSolidIcon className="h-4 w-4 text-[var(--accent-primary)]" />
+              ) : (
+                <BookmarkIcon className="h-4 w-4" />
+              )
+            }
+          />
         </div>
       </div>
 

@@ -91,18 +91,18 @@ async function openSplats(file: Blob, renderer: THREE.WebGLRenderer): Promise<Op
   };
 }
 
-/** Creates a soft radial contact shadow texture that grounds the animal onto its plinth. */
+/** Creates a crisp radial contact shadow texture that grounds the animal onto its plinth. */
 function makeContactShadowTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.05, size / 2, size / 2, size * 0.48);
-  grad.addColorStop(0, "rgba(10, 12, 10, 0.46)");
-  grad.addColorStop(0.45, "rgba(10, 12, 10, 0.24)");
-  grad.addColorStop(0.8, "rgba(10, 12, 10, 0.05)");
-  grad.addColorStop(1, "rgba(10, 12, 10, 0)");
+  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.04, size / 2, size / 2, size * 0.48);
+  grad.addColorStop(0, "rgba(8, 10, 8, 0.64)");
+  grad.addColorStop(0.42, "rgba(8, 10, 8, 0.36)");
+  grad.addColorStop(0.75, "rgba(8, 10, 8, 0.1)");
+  grad.addColorStop(1, "rgba(8, 10, 8, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const texture = new THREE.CanvasTexture(canvas);
@@ -110,7 +110,7 @@ function makeContactShadowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-/** Creates an organic, biome-tinted circular terrain surface texture with subtle grain and soft faded edge. */
+/** Creates an organic, biome-tinted circular terrain surface texture with subtle grain. */
 function makeGroundDiscTexture(env: ModelEnvironment): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement("canvas");
@@ -119,21 +119,13 @@ function makeGroundDiscTexture(env: ModelEnvironment): THREE.CanvasTexture {
   const ctx = canvas.getContext("2d")!;
   const half = size / 2;
 
-  const grad = ctx.createRadialGradient(half, half, size * 0.04, half, half, half);
-  if (env.isAquatic) {
-    grad.addColorStop(0, `${env.groundColor}66`);
-    grad.addColorStop(0.55, `${env.groundEdgeColor}38`);
-    grad.addColorStop(1, `${env.groundEdgeColor}00`);
-  } else {
-    grad.addColorStop(0, env.groundColor);
-    grad.addColorStop(0.68, env.groundEdgeColor);
-    grad.addColorStop(0.92, `${env.groundEdgeColor}cc`);
-    grad.addColorStop(1, `${env.groundEdgeColor}00`);
-  }
+  const grad = ctx.createRadialGradient(half, half, size * 0.05, half, half, half);
+  grad.addColorStop(0, env.groundColor);
+  grad.addColorStop(0.78, env.groundEdgeColor);
+  grad.addColorStop(1, env.groundEdgeColor);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle deterministic soil/sand/snow grain speckles so the ground feels tactile instead of plastic.
   if (!env.isAquatic) {
     ctx.fillStyle = env.groundGrainColor;
     let seed = 1337;
@@ -141,13 +133,13 @@ function makeGroundDiscTexture(env: ModelEnvironment): THREE.CanvasTexture {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 0xffffffff;
     };
-    for (let i = 0; i < 900; i += 1) {
+    for (let i = 0; i < 1100; i += 1) {
       const angle = nextRand() * Math.PI * 2;
-      const dist = Math.sqrt(nextRand()) * (half * 0.88);
+      const dist = Math.sqrt(nextRand()) * (half * 0.96);
       const x = half + Math.cos(angle) * dist;
       const y = half + Math.sin(angle) * dist;
-      const r = 0.8 + nextRand() * 2.4;
-      ctx.globalAlpha = 0.08 + nextRand() * 0.14;
+      const r = 0.9 + nextRand() * 2.6;
+      ctx.globalAlpha = 0.1 + nextRand() * 0.16;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -228,7 +220,8 @@ export function ModelViewer({
     const groundTextureCache = new Map<ModelEnvironmentId, THREE.CanvasTexture>();
     const shadowTexture = makeContactShadowTexture();
     let groundGroup: THREE.Group | null = null;
-    let groundDiscMaterial: THREE.MeshBasicMaterial | null = null;
+    let groundTopMaterial: THREE.MeshStandardMaterial | null = null;
+    let groundRimMaterial: THREE.MeshStandardMaterial | null = null;
     let groundShadowMaterial: THREE.MeshBasicMaterial | null = null;
     let envRequestId = 0;
 
@@ -257,18 +250,25 @@ export function ModelViewer({
       sun.intensity = env.sunIntensity;
       scene.environmentIntensity = env.envIntensity;
 
-      if (groundDiscMaterial) {
+      if (groundTopMaterial && groundRimMaterial) {
         let tex = groundTextureCache.get(env.id);
         if (!tex) {
           tex = makeGroundDiscTexture(env);
           groundTextureCache.set(env.id, tex);
         }
-        groundDiscMaterial.map = tex;
-        groundDiscMaterial.opacity = env.isAquatic ? 0.55 : 0.94;
-        groundDiscMaterial.needsUpdate = true;
+        groundTopMaterial.map = tex;
+        groundTopMaterial.transparent = Boolean(env.isAquatic);
+        groundTopMaterial.opacity = env.isAquatic ? 0.35 : 1;
+        groundTopMaterial.depthWrite = !env.isAquatic;
+        groundTopMaterial.needsUpdate = true;
+        groundRimMaterial.color.set(env.groundEdgeColor);
+        groundRimMaterial.transparent = Boolean(env.isAquatic);
+        groundRimMaterial.opacity = env.isAquatic ? 0.25 : 1;
+        groundRimMaterial.depthWrite = !env.isAquatic;
+        groundRimMaterial.needsUpdate = true;
       }
       if (groundShadowMaterial) {
-        groundShadowMaterial.opacity = env.isAquatic ? 0.35 : 0.92;
+        groundShadowMaterial.opacity = env.isAquatic ? 0.32 : 0.95;
         groundShadowMaterial.needsUpdate = true;
       }
 
@@ -340,8 +340,10 @@ export function ModelViewer({
         stand.scale.setScalar(scale);
         scene.add(stand);
 
-        // Ground the animal on a subtle biome-matched terrain disc + soft contact shadow right at its lowest point.
-        const footprint = Math.max(size.x * scale, size.z * scale, 0.45);
+        // Ground the animal on a real lit diorama plinth + crisp contact shadow directly on top of the surface.
+        const footprint = Math.max(size.x * scale, size.z * scale, 0.48);
+        const plinthRadius = footprint * 0.58;
+        const plinthHeight = 0.036;
         const groundY = -(size.y * scale) / 2;
         const initialEnv = getModelEnvironment(envId);
         let initialTex = groundTextureCache.get(initialEnv.id);
@@ -349,38 +351,49 @@ export function ModelViewer({
           initialTex = makeGroundDiscTexture(initialEnv);
           groundTextureCache.set(initialEnv.id, initialTex);
         }
-        groundDiscMaterial = new THREE.MeshBasicMaterial({
+        groundTopMaterial = new THREE.MeshStandardMaterial({
           map: initialTex,
-          transparent: true,
-          opacity: initialEnv.isAquatic ? 0.55 : 0.94,
-          depthWrite: false,
+          roughness: 0.95,
+          metalness: 0,
+          transparent: Boolean(initialEnv.isAquatic),
+          opacity: initialEnv.isAquatic ? 0.35 : 1,
+          depthWrite: !initialEnv.isAquatic,
         });
-        const discGeo = new THREE.CircleGeometry(footprint * 0.95, 48);
-        discGeo.rotateX(-Math.PI / 2);
-        const discMesh = new THREE.Mesh(discGeo, groundDiscMaterial);
-        discMesh.position.y = groundY - 0.004;
+        groundRimMaterial = new THREE.MeshStandardMaterial({
+          color: initialEnv.groundEdgeColor,
+          roughness: 0.98,
+          metalness: 0,
+          transparent: Boolean(initialEnv.isAquatic),
+          opacity: initialEnv.isAquatic ? 0.25 : 1,
+          depthWrite: !initialEnv.isAquatic,
+        });
+        // CylinderGeometry material groups: [0] side rim, [1] top cap, [2] bottom cap.
+        const plinthGeo = new THREE.CylinderGeometry(plinthRadius * 0.96, plinthRadius, plinthHeight, 56);
+        const plinthMesh = new THREE.Mesh(plinthGeo, [groundRimMaterial, groundTopMaterial, groundRimMaterial]);
+        plinthMesh.position.y = groundY - plinthHeight / 2;
 
         groundShadowMaterial = new THREE.MeshBasicMaterial({
           map: shadowTexture,
           transparent: true,
-          opacity: initialEnv.isAquatic ? 0.35 : 0.92,
+          opacity: initialEnv.isAquatic ? 0.32 : 0.95,
           depthWrite: false,
         });
-        const shadowGeo = new THREE.PlaneGeometry(footprint * 1.15, footprint * 1.15);
+        const shadowGeo = new THREE.PlaneGeometry(plinthRadius * 1.45, plinthRadius * 1.45);
         shadowGeo.rotateX(-Math.PI / 2);
         const shadowMesh = new THREE.Mesh(shadowGeo, groundShadowMaterial);
-        shadowMesh.position.y = groundY - 0.001;
+        shadowMesh.position.y = groundY + 0.002;
+        shadowMesh.renderOrder = 2;
 
         groundGroup = new THREE.Group();
-        groundGroup.add(discMesh, shadowMesh);
+        groundGroup.add(plinthMesh, shadowMesh);
         scene.add(groundGroup);
 
         const radius = (size.length() * scale) / 2;
         const reset = () => {
           const narrow = Math.min(1, camera.aspect);
           const distance = (radius * BREATHING_SPACE) / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / narrow;
-          camera.position.set(0, 0.25, 1).normalize().multiplyScalar(distance).applyAxisAngle(UP, THREE.MathUtils.degToRad(front ?? SIDE_STEP));
-          controls.target.set(0, 0, 0);
+          camera.position.set(0, 0.32, 1).normalize().multiplyScalar(distance).applyAxisAngle(UP, THREE.MathUtils.degToRad(front ?? SIDE_STEP));
+          controls.target.set(0, -plinthHeight * 0.35, 0);
           controls.minDistance = radius * 0.4;
           controls.maxDistance = distance * 3;
           controls.update();
