@@ -5,7 +5,14 @@ import { useCutout } from "../../hooks/useCutout";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
 import { reportError } from "../../services/errorReporter";
 import { reasonOf, type ModelFailure } from "../../services/models/modelError";
-import { DEFAULT_LOCAL_CHOICES, localModellerStatus, type LocalModeller } from "../../services/models/localModeller";
+import {
+  DEFAULT_LOCAL_CHOICES,
+  DEFAULT_TRELLIS_CHOICES,
+  localModellerStatus,
+  localTrellisStatus,
+  type LocalModeller,
+  type LocalTrellis,
+} from "../../services/models/localModeller";
 import { ENGINES, makeModel, type EngineId, type MadeModel, type MakingStep } from "../../services/models/modelMaker";
 import { saveModel, savedModelId } from "../../services/models/modelStore";
 import { creditLine, CutoutError, cutOutBitmap, editablePhotos, loadPhoto, type CutoutPhoto, type MadeCutout } from "../../services/specimenCutoutService";
@@ -16,6 +23,7 @@ import { FULL_FRAME, framePixels, type CropFrame } from "../../utils/cropFrame";
 import { displayNameOf } from "../../utils/lineage";
 import { Dialog } from "../Dialog";
 import { LocalModellerPanel } from "./LocalModellerPanel";
+import { LocalTrellisPanel } from "./LocalTrellisPanel";
 import { ModelViewer } from "./ModelViewer";
 import { MODEL_FAILURES, stepWords } from "./modelWords";
 import { PhotoCrop } from "./PhotoCrop";
@@ -48,7 +56,9 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
   const [work, setWork] = useState<Work>({ at: "framing" });
   const [failure, setFailure] = useState<ModelFailure | null>(null);
   const [modeller, setModeller] = useState<LocalModeller | null>(null);
+  const [trellis, setTrellis] = useState<LocalTrellis | null>(null);
   const [choices, setChoices] = useState(DEFAULT_LOCAL_CHOICES);
+  const [trellisChoices, setTrellisChoices] = useState(DEFAULT_TRELLIS_CHOICES);
   const running = useRef<AbortController | null>(null);
   const cutoutUrl = useRef("");
   const initializedFromSaved = useRef(false);
@@ -90,11 +100,24 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
     localModellerStatus()
       .then((status) => {
         setModeller(status);
-        if (status?.installed && status.graphicsCard) setEngine("local");
+        if (status?.installed && status.graphicsCard) {
+          setEngine((prev) => (prev === "localTrellis" ? prev : "local"));
+        }
       })
       .catch((error) => reportError("Could not look for the local modeller", error));
 
-  useEffect(() => void checkModeller(), []);
+  const checkTrellis = () =>
+    localTrellisStatus()
+      .then((status) => {
+        setTrellis(status);
+        if (status?.installed && status.graphicsCard) setEngine("localTrellis");
+      })
+      .catch((error) => reportError("Could not look for local TRELLIS.2", error));
+
+  useEffect(() => {
+    void checkTrellis();
+    void checkModeller();
+  }, []);
 
   const begin = () => {
     running.current?.abort();
@@ -137,7 +160,14 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
     const signal = begin();
     setWork({ at: "making", cutout, url, step: { stage: "sending" }, fromSaved });
     try {
-      const model = await makeModel(engine, cutout.png, (step) => !signal.aborted && setWork({ at: "making", cutout, url, step, fromSaved }), signal, choices);
+      const model = await makeModel(
+        engine,
+        cutout.png,
+        (step) => !signal.aborted && setWork({ at: "making", cutout, url, step, fromSaved }),
+        signal,
+        choices,
+        trellisChoices,
+      );
       if (!signal.aborted) setWork({ at: "made", cutout, url, model, fromSaved });
     } catch (error) {
       if (signal.aborted) return;
@@ -174,10 +204,19 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
   /** The choices below the picture need the room. */
   const choosing = work.at === "cut";
   const method = ENGINES.find(({ id }) => id === engine)!;
-  const methods = modeller ? ENGINES : ENGINES.filter(({ id }) => id !== "local");
-  const ready = engine !== "local" || Boolean(modeller?.installed && modeller.graphicsCard);
+  const methods = ENGINES.filter(({ id }) => {
+    if (id === "local") return Boolean(modeller);
+    if (id === "localTrellis") return Boolean(trellis);
+    return true;
+  });
+  const ready =
+    engine === "local"
+      ? Boolean(modeller?.installed && modeller.graphicsCard)
+      : engine === "localTrellis"
+        ? Boolean(trellis?.installed && trellis.graphicsCard)
+        : true;
   const keyFor = engine === "tripo" ? "tripo" : "huggingFace";
-  const askForKey = engine !== "local" && (failure === "needsToken" || failure === "badToken" || failure === "quota") && work.at === "cut";
+  const askForKey = engine !== "local" && engine !== "localTrellis" && (failure === "needsToken" || failure === "badToken" || failure === "quota") && work.at === "cut";
 
   return (
     <Dialog
@@ -205,7 +244,7 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
           {work.at === "made" && (
             <>
               <button type="button" className="ghost-button" onClick={() => setWork({ at: "cut", cutout: work.cutout, url: work.url, fromSaved: work.fromSaved })}>
-                {engine === "local" ? "Change the detail or method" : "Try another method"}
+                {engine === "local" || engine === "localTrellis" ? "Change the detail or method" : "Try another method"}
               </button>
               <button type="button" className="primary-button" onClick={() => void keep(work.model)}>
                 Keep it
@@ -292,7 +331,7 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
       )}
 
       {work.at === "cut" && (
-        <fieldset className={`mt-5 grid gap-3 ${methods.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
+        <fieldset className={`mt-5 grid gap-3 ${methods.length >= 4 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-3"}`}>
           <legend className="sr-only">Method</legend>
           {methods.map((option) => (
             <label
@@ -316,6 +355,12 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
         </fieldset>
       )}
 
+      {work.at === "cut" && engine === "localTrellis" && trellis && (
+        <div className="mt-5">
+          <LocalTrellisPanel trellis={trellis} choices={trellisChoices} onChoose={setTrellisChoices} onInstalled={() => void checkTrellis()} />
+        </div>
+      )}
+
       {work.at === "cut" && engine === "local" && modeller && (
         <div className="mt-5">
           <LocalModellerPanel modeller={modeller} choices={choices} onChoose={setChoices} onInstalled={() => void checkModeller()} />
@@ -330,8 +375,9 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
 
       <p className="mt-4 text-[0.8rem] leading-relaxed text-[var(--ink-muted)]">
         {work.at === "framing" && "Three-quarter views showing both the front and side work best. Draw the frame around one animal. "}
+        {work.at === "cut" && engine === "localTrellis" && "The photo stays on this computer. TRELLIS.2 builds a real watertight PBR mesh (.glb) offline on your GPU. "}
         {work.at === "cut" && engine === "local" && "The photo stays on this computer. The result is made of splats, which look like the photo but cannot be 3D printed. "}
-        {work.at === "cut" && engine !== "local" && `The cut-out is sent to ${method.maker} over the internet. The cutting itself happens on this computer. `}
+        {work.at === "cut" && engine !== "local" && engine !== "localTrellis" && `The cut-out is sent to ${method.maker} over the internet. The cutting itself happens on this computer. `}
         {work.at === "made" && "Everything the photo does not show is the model's guess, the far side most of all. "}
         {photo && `Photo: ${creditLine(photo)}. `}
         {work.at === "framing" && withheld > 0 && `${withheld} ${withheld === 1 ? "photo is" : "photos are"} left out because the licence forbids edited versions or is not recorded.`}

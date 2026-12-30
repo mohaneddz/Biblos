@@ -450,6 +450,9 @@ pub fn run() {
             local_modeller::local_modeller_status,
             local_modeller::install_local_modeller,
             local_modeller::make_local_model,
+            local_modeller::local_trellis_status,
+            local_modeller::install_local_trellis,
+            local_modeller::make_local_trellis_model,
             local_modeller::local_modeller_progress,
             local_modeller::stop_local_modeller,
         ])

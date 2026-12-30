@@ -2,11 +2,11 @@
 //! installed on request, and this side starts that program and passes on what it reports.
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
-use tauri::ipc::{Channel, InvokeBody, Request, Response};
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
@@ -20,9 +20,29 @@ const MOST_SPLATS: u32 = 1_048_576;
 /// Lines of Python's own output kept for an error message.
 const TAIL_LINES: usize = 12;
 
-/// Stops the running program. Only one runs at a time, because the graphics card has room for one.
+/// Minimum Q8 GGUF weights required to run local TRELLIS.2 (`512` resolution).
+const TRELLIS_REQUIRED_WEIGHTS: &[&str] = &[
+    "dinov3.gguf",
+    "ss_dec.gguf",
+    "ss_flow.gguf",
+    "shape_dec.gguf",
+    "shape_flow_512.gguf",
+    "tex_dec.gguf",
+    "tex_flow_512.gguf",
+];
+
+const TRELLIS_HI_RES_WEIGHTS: &[&str] = &[
+    "shape_flow_1024.gguf",
+    "tex_flow_1024.gguf",
+];
+
+/// The program at work. Only one runs at a time, because the graphics card has room for one.
 #[derive(Default)]
-pub struct Running(Mutex<Option<oneshot::Sender<()>>>);
+pub struct Running {
+    stop: Mutex<Option<oneshot::Sender<()>>>,
+    /// The last thing it reported, for the page to ask after.
+    latest: Mutex<Option<Value>>,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +51,14 @@ pub struct LocalModeller {
     /// Missing when there is no NVIDIA card, or its driver does not answer.
     graphics_card: Option<GraphicsCard>,
     installer_found: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalTrellis {
+    installed: bool,
+    high_res_ready: bool,
+    graphics_card: Option<GraphicsCard>,
 }
 
 #[derive(Serialize)]
@@ -56,6 +84,9 @@ fn home(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn scripts(app: &AppHandle) -> Result<PathBuf, String> {
+    if cfg!(debug_assertions) {
+        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPTS));
+    }
     let bundled = app
         .path()
         .resource_dir()
@@ -134,21 +165,19 @@ fn stage_in(line: &str) -> Option<Value> {
         .filter(|message| message["stage"].is_string())
 }
 
-/// Follows a program to its end or until it is stopped. `report` finds the messages in its output.
-/// The error is "cancelled", or the last things the program said.
+/// Follows a program to its end or until it is stopped, noting what it reports. The error is "cancelled", or the last things the program said.
 async fn follow(
     mut command: Command,
     running: &Running,
-    progress: &Channel<Value>,
-    report: impl Fn(&str) -> Option<Value>,
-) -> Result<Option<Value>, String> {
+) -> Result<(), String> {
     let (stop, stopped) = oneshot::channel();
     {
-        let mut current = running.0.lock().map_err(|error| error.to_string())?;
+        let mut current = running.stop.lock().map_err(|error| error.to_string())?;
         if current.as_ref().is_some_and(|stop| !stop.is_closed()) {
             return Err("busy".to_string());
         }
         *current = Some(stop);
+        *running.latest.lock().map_err(|error| error.to_string())? = None;
     }
 
     let mut child: Child = command
@@ -157,12 +186,10 @@ async fn follow(
         .spawn()
         .map_err(|error| error.to_string())?;
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    let last_message = Mutex::new(None);
     let tail = Mutex::new(std::collections::VecDeque::new());
     let hear = |line: &str| {
-        if let Some(message) = report(line) {
-            let _ = progress.send(message.clone());
-            *last_message.lock().unwrap() = Some(message);
+        if let Some(message) = stage_in(line) {
+            *running.latest.lock().unwrap() = Some(message);
         } else if !line.trim().is_empty() {
             let mut tail = tail.lock().unwrap();
             if tail.len() == TAIL_LINES {
@@ -184,11 +211,11 @@ async fn follow(
         _ = stopped => return Err("cancelled".to_string()),
     };
 
-    let message = last_message.into_inner().unwrap_or(None);
     if status.success() {
-        return Ok(message);
+        return Ok(());
     }
-    let reason = message
+    let latest = running.latest.lock().map_err(|error| error.to_string())?;
+    let reason = latest
         .as_ref()
         .and_then(|message| message["reason"].as_str())
         .filter(|reason| *reason != "failed");
@@ -203,7 +230,6 @@ async fn follow(
 pub async fn install_local_modeller(
     app: AppHandle,
     running: State<'_, Running>,
-    progress: Channel<Value>,
 ) -> Result<(), String> {
     let (home, scripts) = (home(&app)?, scripts(&app)?);
     let mut environment = quiet_command("uv");
@@ -212,8 +238,7 @@ pub async fn install_local_modeller(
         .arg(&scripts)
         .env("UV_PROJECT_ENVIRONMENT", home.join("environment"))
         .env("UV_HTTP_TIMEOUT", "300");
-    let _ = progress.send(json!({ "stage": "environment" }));
-    follow(environment, &running, &progress, stage_in).await?;
+    follow(environment, &running).await?;
 
     let mut weights = quiet_command(python_in(&home));
     weights
@@ -221,7 +246,7 @@ pub async fn install_local_modeller(
         .arg(scripts.join("weights.py"))
         .arg(home.join("weights"))
         .env("PYTHONDONTWRITEBYTECODE", "1");
-    follow(weights, &running, &progress, stage_in).await?;
+    follow(weights, &running).await?;
     std::fs::write(home.join("version"), VERSION).map_err(|error| error.to_string())
 }
 
@@ -229,12 +254,11 @@ fn number_in(request: &Request<'_>, name: &str) -> Option<u32> {
     request.headers().get(name)?.to_str().ok()?.parse().ok()
 }
 
-/// Builds a model from the cut-out in the request body. Progress arrives on the channel named in the headers.
+/// Builds a model from the cut-out in the request body.
 #[tauri::command]
 pub async fn make_local_model(
     app: AppHandle,
     running: State<'_, Running>,
-    webview: tauri::Webview,
     request: Request<'_>,
 ) -> Result<Response, String> {
     let InvokeBody::Raw(picture) = request.body() else {
@@ -242,13 +266,6 @@ pub async fn make_local_model(
     };
     let splats = number_in(&request, "x-splats").unwrap_or(262_144).clamp(LEAST_SPLATS, MOST_SPLATS);
     let steps = number_in(&request, "x-steps").unwrap_or(50).clamp(8, 100);
-    let progress: Channel<Value> = request
-        .headers()
-        .get("x-progress")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<tauri::ipc::JavaScriptChannelId>().ok())
-        .ok_or_else(|| "There is nowhere to report progress.".to_string())?
-        .channel_on(webview);
 
     let (home, scripts) = (home(&app)?, scripts(&app)?);
     if !is_installed(&home) {
@@ -273,7 +290,7 @@ pub async fn make_local_model(
         .args(["--splats", &splats.to_string(), "--steps", &steps.to_string()])
         .env("HF_HUB_OFFLINE", "1")
         .env("PYTHONDONTWRITEBYTECODE", "1");
-    follow(command, &running, &progress, stage_in).await?;
+    follow(command, &running).await?;
 
     let model = std::fs::read(&result).map_err(|error| error.to_string())?;
     let _ = std::fs::remove_file(&image);
@@ -281,9 +298,213 @@ pub async fn make_local_model(
     Ok(Response::new(model))
 }
 
+fn trellis_home(app: &AppHandle) -> Result<PathBuf, String> {
+    let folder = match std::env::var_os("BIBLOS_TRELLIS_DIR") {
+        Some(folder) => PathBuf::from(folder),
+        None => app
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?
+            .join(".biblos")
+            .join("trellis"),
+    };
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    Ok(folder)
+}
+
+fn trellis_cli_in(home: &Path) -> PathBuf {
+    let bin = if cfg!(windows) { "trellis-cli.exe" } else { "trellis-cli" };
+    home.join("runtime").join(bin)
+}
+
+fn is_trellis_installed(home: &Path) -> bool {
+    let models = home.join("models");
+    trellis_cli_in(home).exists()
+        && TRELLIS_REQUIRED_WEIGHTS
+            .iter()
+            .all(|file| models.join(file).exists())
+}
+
+fn is_trellis_high_res_ready(home: &Path) -> bool {
+    let models = home.join("models");
+    TRELLIS_HI_RES_WEIGHTS
+        .iter()
+        .all(|file| models.join(file).exists())
+}
+
+#[tauri::command]
+pub async fn local_trellis_status(app: AppHandle) -> Result<LocalTrellis, String> {
+    let dir = trellis_home(&app)?;
+    Ok(LocalTrellis {
+        installed: is_trellis_installed(&dir),
+        high_res_ready: is_trellis_high_res_ready(&dir),
+        graphics_card: graphics_card().await,
+    })
+}
+
+/// Maps verbose lines from `trellis-cli` into the same stage JSON protocol used by the frontend.
+fn trellis_stage_in(line: &str) -> Option<Value> {
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("dinov3") || lower.contains("condition") || lower.contains("birefnet") {
+        return Some(serde_json::json!({ "stage": "looking", "share": 0.5 }));
+    }
+    if lower.contains("ss_flow") || lower.contains("sparse structure") || lower.contains("ss_dec") {
+        return Some(serde_json::json!({ "stage": "shaping", "share": 0.25 }));
+    }
+    if lower.contains("shape_flow") || lower.contains("shape slat") {
+        return Some(serde_json::json!({ "stage": "shaping", "share": 0.6 }));
+    }
+    if lower.contains("shape_dec") || lower.contains("marching") || lower.contains("remesh") {
+        return Some(serde_json::json!({ "stage": "shaping", "share": 0.9 }));
+    }
+    if lower.contains("tex_flow") || lower.contains("texture") {
+        return Some(serde_json::json!({ "stage": "detailing", "share": 0.45 }));
+    }
+    if lower.contains("tex_dec") || lower.contains("xatlas") || lower.contains("bake") || lower.contains("glb") {
+        return Some(serde_json::json!({ "stage": "detailing", "share": 0.85 }));
+    }
+    None
+}
+
+/// Follows `trellis-cli`, translating its verbose log lines into live frontend progress stages.
+async fn follow_trellis(mut command: Command, running: &Running) -> Result<(), String> {
+    let (stop, stopped) = oneshot::channel();
+    {
+        let mut current = running.stop.lock().map_err(|error| error.to_string())?;
+        if current.as_ref().is_some_and(|stop| !stop.is_closed()) {
+            return Err("busy".to_string());
+        }
+        *current = Some(stop);
+        *running.latest.lock().map_err(|error| error.to_string())? =
+            Some(serde_json::json!({ "stage": "looking", "share": 0.1 }));
+    }
+
+    let mut child: Child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let tail = Mutex::new(std::collections::VecDeque::new());
+    let hear = |line: &str| {
+        if let Some(message) = trellis_stage_in(line) {
+            *running.latest.lock().unwrap() = Some(message);
+        }
+        if !line.trim().is_empty() {
+            let mut tail = tail.lock().unwrap();
+            if tail.len() == TAIL_LINES {
+                tail.pop_front();
+            }
+            tail.push_back(line.to_string());
+        }
+    };
+
+    let finished = async {
+        tokio::join!(
+            async { if let Some(stream) = stdout { each_line(stream, &hear).await } },
+            async { if let Some(stream) = stderr { each_line(stream, &hear).await } },
+        );
+        child.wait().await
+    };
+    let status = tokio::select! {
+        status = finished => status.map_err(|error| error.to_string())?,
+        _ = stopped => return Err("cancelled".to_string()),
+    };
+
+    if status.success() {
+        return Ok(());
+    }
+    let text = Vec::from(tail.into_inner().unwrap_or_default()).join("\n");
+    if text.to_ascii_lowercase().contains("out of memory") {
+        return Err("outOfMemory".to_string());
+    }
+    Err(text)
+}
+
+#[tauri::command]
+pub async fn install_local_trellis(
+    app: AppHandle,
+    running: State<'_, Running>,
+) -> Result<(), String> {
+    let (dir, scripts) = (trellis_home(&app)?, scripts(&app)?);
+    let idol_home = home(&app)?;
+    let python = if python_in(&idol_home).exists() {
+        python_in(&idol_home)
+    } else {
+        PathBuf::from("python")
+    };
+    let mut cmd = quiet_command(python);
+    cmd.arg("-u")
+        .arg(scripts.join("trellis_weights.py"))
+        .arg(&dir)
+        .env("PYTHONDONTWRITEBYTECODE", "1");
+    follow(cmd, &running).await
+}
+
+#[tauri::command]
+pub async fn make_local_trellis_model(
+    app: AppHandle,
+    running: State<'_, Running>,
+    request: Request<'_>,
+) -> Result<Response, String> {
+    let InvokeBody::Raw(picture) = request.body() else {
+        return Err("The cut-out did not arrive as a file.".to_string());
+    };
+    let res = match number_in(&request, "x-res").unwrap_or(512) {
+        1024 => 1024,
+        _ => 512,
+    };
+    let steps = number_in(&request, "x-steps").unwrap_or(12).clamp(4, 30);
+
+    let dir = trellis_home(&app)?;
+    if !is_trellis_installed(&dir) {
+        return Err("notInstalled".to_string());
+    }
+    let effective_res = if res == 1024 && !is_trellis_high_res_ready(&dir) {
+        512
+    } else {
+        res
+    };
+
+    let (image, result) = (dir.join("picture.png"), dir.join("model.glb"));
+    std::fs::write(&image, picture).map_err(|error| error.to_string())?;
+    let _ = std::fs::remove_file(&result);
+
+    let mut command = quiet_command(trellis_cli_in(&dir));
+    command
+        .arg("--image")
+        .arg(&image)
+        .arg("--output")
+        .arg(&result)
+        .arg("--models")
+        .arg(dir.join("models"))
+        .args([
+            "--res",
+            &effective_res.to_string(),
+            "--steps",
+            &steps.to_string(),
+            "--webp",
+            "off",
+            "--require-gpu",
+            "-v",
+        ]);
+    follow_trellis(command, &running).await?;
+
+    let model = std::fs::read(&result).map_err(|error| error.to_string())?;
+    let _ = std::fs::remove_file(&image);
+    let _ = std::fs::remove_file(&result);
+    Ok(Response::new(model))
+}
+
+/// Null until the running program has said something.
+#[tauri::command]
+pub fn local_modeller_progress(running: State<'_, Running>) -> Option<Value> {
+    running.latest.lock().ok()?.clone()
+}
+
 #[tauri::command]
 pub fn stop_local_modeller(running: State<'_, Running>) {
-    if let Ok(mut current) = running.0.lock() {
+    if let Ok(mut current) = running.stop.lock() {
         if let Some(stop) = current.take() {
             let _ = stop.send(());
         }
