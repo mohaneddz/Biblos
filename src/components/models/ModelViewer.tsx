@@ -250,6 +250,9 @@ export function ModelViewer({
       sun.intensity = env.sunIntensity;
       scene.environmentIntensity = env.envIntensity;
 
+      if (groundGroup) {
+        groundGroup.visible = !env.isAquatic;
+      }
       if (groundTopMaterial && groundRimMaterial) {
         let tex = groundTextureCache.get(env.id);
         if (!tex) {
@@ -257,18 +260,12 @@ export function ModelViewer({
           groundTextureCache.set(env.id, tex);
         }
         groundTopMaterial.map = tex;
-        groundTopMaterial.transparent = Boolean(env.isAquatic);
-        groundTopMaterial.opacity = env.isAquatic ? 0.35 : 1;
-        groundTopMaterial.depthWrite = !env.isAquatic;
         groundTopMaterial.needsUpdate = true;
         groundRimMaterial.color.set(env.groundEdgeColor);
-        groundRimMaterial.transparent = Boolean(env.isAquatic);
-        groundRimMaterial.opacity = env.isAquatic ? 0.25 : 1;
-        groundRimMaterial.depthWrite = !env.isAquatic;
         groundRimMaterial.needsUpdate = true;
       }
       if (groundShadowMaterial) {
-        groundShadowMaterial.opacity = env.isAquatic ? 0.32 : 0.95;
+        groundShadowMaterial.opacity = 0.95;
         groundShadowMaterial.needsUpdate = true;
       }
 
@@ -386,6 +383,7 @@ export function ModelViewer({
 
         groundGroup = new THREE.Group();
         groundGroup.add(plinthMesh, shadowMesh);
+        groundGroup.visible = !initialEnv.isAquatic;
         scene.add(groundGroup);
 
         const radius = (size.length() * scale) / 2;

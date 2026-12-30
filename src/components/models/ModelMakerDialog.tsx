@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Box, Scissors } from "lucide-react";
+import { defaultEnvironmentForAnimal } from "../../data/modelEnvironments";
 import { useCutout } from "../../hooks/useCutout";
 import { useSpeciesMedia } from "../../hooks/useSpeciesMedia";
 import { reportError } from "../../services/errorReporter";
@@ -244,7 +245,16 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
             </div>
           );
         })()}
-        {work.at === "made" && <ModelViewer file={work.model.file} label={name} front={work.model.front} matte className="h-full w-full" />}
+        {work.at === "made" && (
+          <ModelViewer
+            file={work.model.file}
+            label={name}
+            front={work.model.front}
+            matte
+            defaultEnvironment={defaultEnvironmentForAnimal(animal)}
+            className="h-full w-full"
+          />
+        )}
         {busy && (
           <p role="status" className="absolute rounded-full bg-[var(--bg-surface)] px-4 py-2 text-[0.9rem] font-medium shadow-md">
             {work.at === "making" ? stepWords(work.step) : "Cutting out"}

@@ -105,7 +105,7 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     groundEdgeColor: "#143d52",
     groundGrainColor: "#63b2d1",
     isAquatic: true,
-    sourceLabel: "Spiaggia di Mondello · Poly Haven (CC0)",
+    sourceLabel: "Deep Pelagic Underwater (Biblos HDR)",
   },
   {
     id: "mountain",
@@ -150,7 +150,7 @@ export const MODEL_ENVIRONMENTS: ModelEnvironment[] = [
     groundColor: "#566a50",
     groundEdgeColor: "#384936",
     groundGrainColor: "#2d3b2b",
-    sourceLabel: "Delta 2 · Poly Haven (CC0)",
+    sourceLabel: "Lakeside · Poly Haven (CC0)",
   },
 ];
 
