@@ -446,15 +446,11 @@ export function TreeCanvas({
       </div>
 
       <div
-        className={`absolute bottom-3.5 right-5 z-20 flex items-center gap-0.5 rounded-full px-1 py-1 ${
-          upright
-            ? "bg-[#1D2A22]/92 text-[#F2F0E6] shadow-[var(--shadow-panel)] ring-1 ring-white/10 backdrop-blur-md"
-            : "bg-[var(--bg-surface)]/92 shadow-[var(--shadow-panel)] ring-1 ring-[var(--border-hairline)] backdrop-blur-md"
-        }`}
+        className="absolute bottom-3.5 right-5 z-20 flex items-center gap-0.5 rounded-full bg-[#1D2A22]/92 px-1 py-1 text-[#F2F0E6] shadow-[var(--shadow-panel)] ring-1 ring-white/10 backdrop-blur-md"
         onPointerDown={(event) => event.stopPropagation()}
       >
         {zoomButtons.map(({ label, Icon, run }) => (
-          <button key={label} type="button" onClick={run} aria-label={label} title={label} className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ${upright ? "hover:bg-white/15" : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-hover)]"}`}>
+          <button key={label} type="button" onClick={run} aria-label={label} title={label} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full hover:bg-white/15">
             <Icon className="h-4 w-4" />
           </button>
         ))}

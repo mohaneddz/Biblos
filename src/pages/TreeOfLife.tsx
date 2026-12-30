@@ -388,13 +388,7 @@ export default function TreeOfLife() {
         </div>
       )}
 
-      <div
-        className={`absolute z-20 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.86rem] ${
-          view === "cladogram"
-            ? "bottom-3.5 right-[11.25rem] rounded-full bg-[#1D2A22]/92 px-4 py-1.5 text-[#F2F0E6] shadow-[var(--shadow-panel)] ring-1 ring-white/10 backdrop-blur-md"
-            : "bottom-3.5 left-6 rounded-full bg-[var(--bg-surface)]/92 px-4 py-1.5 shadow-[var(--shadow-panel)] ring-1 ring-[var(--border-hairline)] backdrop-blur-md sm:left-10 lg:left-12"
-        }`}
-      >
+      <div className="absolute bottom-3.5 right-[11.25rem] z-20 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-full bg-[#1D2A22]/92 px-4 py-1.5 text-[0.86rem] text-[#F2F0E6] shadow-[var(--shadow-panel)] ring-1 ring-white/10 backdrop-blur-md">
         <div role="group" aria-label="View" className="flex gap-x-4">
           {VIEWS.map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={view === id} onClick={() => changeView(id)} className={`cursor-pointer border-b-2 pb-0.5 ${view === id ? "border-[var(--accent-primary)] font-bold" : "border-transparent opacity-70 hover:opacity-100"}`}>
