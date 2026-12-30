@@ -345,23 +345,23 @@ pub async fn local_trellis_status(app: AppHandle) -> Result<LocalTrellis, String
 /// Maps verbose lines from `trellis-cli` into the same stage JSON protocol used by the frontend.
 fn trellis_stage_in(line: &str) -> Option<Value> {
     let lower = line.to_ascii_lowercase();
-    if lower.contains("dinov3") || lower.contains("condition") || lower.contains("birefnet") {
-        return Some(serde_json::json!({ "stage": "looking", "share": 0.5 }));
+    if lower.contains("[1/") || lower.contains("[2/") || lower.contains("dinov3") || lower.contains("birefnet") {
+        return Some(serde_json::json!({ "stage": "looking", "share": 0.6 }));
     }
-    if lower.contains("ss_flow") || lower.contains("sparse structure") || lower.contains("ss_dec") {
+    if lower.contains("[3/") || lower.contains("ss_flow") || lower.contains("sparse-structure") {
         return Some(serde_json::json!({ "stage": "shaping", "share": 0.25 }));
     }
-    if lower.contains("shape_flow") || lower.contains("shape slat") {
+    if lower.contains("[4/") || lower.contains("shape_flow") {
         return Some(serde_json::json!({ "stage": "shaping", "share": 0.6 }));
     }
-    if lower.contains("shape_dec") || lower.contains("marching") || lower.contains("remesh") {
-        return Some(serde_json::json!({ "stage": "shaping", "share": 0.9 }));
+    if lower.contains("[5/") || lower.contains("shape_dec") || lower.contains("remesh_dc") {
+        return Some(serde_json::json!({ "stage": "shaping", "share": 0.85 }));
     }
-    if lower.contains("tex_flow") || lower.contains("texture") {
-        return Some(serde_json::json!({ "stage": "detailing", "share": 0.45 }));
+    if lower.contains("[6/") || lower.contains("tex_flow") || lower.contains("tex_dec") {
+        return Some(serde_json::json!({ "stage": "detailing", "share": 0.5 }));
     }
-    if lower.contains("tex_dec") || lower.contains("xatlas") || lower.contains("bake") || lower.contains("glb") {
-        return Some(serde_json::json!({ "stage": "detailing", "share": 0.85 }));
+    if lower.contains("[7/") || lower.contains("uv_bake") || lower.contains("textured glb") {
+        return Some(serde_json::json!({ "stage": "detailing", "share": 0.9 }));
     }
     None
 }
@@ -493,6 +493,8 @@ pub async fn make_local_trellis_model(
     let model = std::fs::read(&result).map_err(|error| error.to_string())?;
     let _ = std::fs::remove_file(&image);
     let _ = std::fs::remove_file(&result);
+    let _ = std::fs::remove_file(dir.join("model_base.png"));
+    let _ = std::fs::remove_file(dir.join("model.ply"));
     Ok(Response::new(model))
 }
 
