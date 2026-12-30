@@ -109,12 +109,10 @@ export function ProfileHero({
                 type="button"
                 onClick={onSwapImage}
                 aria-label="Swap main photograph"
-                title={swapLabel ? `Swap main photo (${swapLabel})` : "Swap main photo"}
-                className="group/swap absolute bottom-6 right-8 z-20 inline-flex translate-y-1.5 scale-95 cursor-pointer items-center gap-1.5 rounded-full bg-black/72 px-3.5 py-1.5 text-[0.78rem] font-medium text-white opacity-0 shadow-lg backdrop-blur-sm transition-all duration-200 ease-out hover:bg-[var(--accent-primary)] focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100 active:scale-95 group-hover/hero:translate-y-0 group-hover/hero:scale-100 group-hover/hero:opacity-100 motion-reduce:transition-none [@media(hover:none)]:translate-y-0 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100"
+                title={swapLabel ? `Swap photo (${swapLabel})` : "Swap photo"}
+                className="group/swap absolute left-8 top-6 z-20 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/35 text-white/85 opacity-0 backdrop-blur-sm transition-all duration-200 ease-out hover:bg-black/60 hover:text-white focus-visible:opacity-100 active:scale-95 group-hover/hero:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-75"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/swap:rotate-180 motion-reduce:transition-none" />
-                Swap image
-                {swapLabel && <span className="ml-0.5 text-[0.72rem] opacity-75 tabular-nums">{swapLabel}</span>}
               </button>
             )}
           </div>
