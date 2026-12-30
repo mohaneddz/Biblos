@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Box, Download, Search, Trash2 } from "lucide-react";
+import { defaultEnvironmentForHabitats } from "../../data/modelEnvironments";
 import { useSavedModels } from "../../hooks/useSavedModels";
 import { assetUrl } from "../../services/assetPackLoader";
 import { confirmService } from "../../services/confirmService";
@@ -84,7 +85,18 @@ export default function ScanTab({ animal }: { animal: Animal }) {
     <div className="mx-auto max-w-[64rem]">
       {shown && (
         <>
-          <div className="h-[min(38rem,64vh)] rounded-lg bg-[var(--bg-surface-muted)]">{file && <ModelViewer file={file} label={shown.title} front={shown.front} matte={shown.origin === "photo"} className="h-full w-full rounded-lg" />}</div>
+          <div className="h-[min(38rem,64vh)] rounded-lg bg-[var(--bg-surface-muted)]">
+            {file && (
+              <ModelViewer
+                file={file}
+                label={shown.title}
+                front={shown.front}
+                matte={shown.origin === "photo"}
+                defaultEnvironment={defaultEnvironmentForHabitats(animal.habitat)}
+                className="h-full w-full rounded-lg"
+              />
+            )}
+          </div>
           <div className="mt-4 flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
             <p className="max-w-[40rem] text-[0.88rem] leading-relaxed text-[var(--ink-muted)]">
               {creditOf(shown)}{" "}

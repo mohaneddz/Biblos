@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { ChevronUp, Pause, Play, RotateCcw } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
+import {
+  getModelEnvironment,
+  MODEL_ENVIRONMENTS,
+  type ModelEnvironmentId,
+} from "../../data/modelEnvironments";
 import { useOnScreen, useReducedMotion } from "../../hooks/useAmbientMotion";
 import { reportError } from "../../services/errorReporter";
 import { SPLATS_TYPE } from "../../services/models/localModeller";
@@ -23,6 +29,7 @@ type Stage = {
   clips: THREE.AnimationClip[];
   run: (running: boolean) => void;
   reset: () => void;
+  applyEnvironment: (envId: ModelEnvironmentId) => void;
 };
 
 function disposeOf(root: THREE.Object3D) {
@@ -83,8 +90,22 @@ async function openSplats(file: Blob, renderer: THREE.WebGLRenderer): Promise<Op
   };
 }
 
-/** Shows a mesh or a cloud of splats that can be turned, zoomed and, when it has them, played through its movements. */
-export function ModelViewer({ file, label, front, matte = false, className = "" }: { file: Blob; label: string; front?: number; matte?: boolean; className?: string }) {
+/** Shows a mesh or a cloud of splats that can be turned, zoomed, placed in a 360° HDR biome, and animated. */
+export function ModelViewer({
+  file,
+  label,
+  front,
+  matte = false,
+  defaultEnvironment = "studio",
+  className = "",
+}: {
+  file: Blob;
+  label: string;
+  front?: number;
+  matte?: boolean;
+  defaultEnvironment?: ModelEnvironmentId;
+  className?: string;
+}) {
   const holderRef = useRef<HTMLDivElement>(null);
   const [frameRef, onScreen] = useOnScreen<HTMLDivElement>();
   const reducedMotion = useReducedMotion();
@@ -92,6 +113,13 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
   const [failed, setFailed] = useState(false);
   const [spinning, setSpinning] = useState(!reducedMotion);
   const [clip, setClip] = useState(0);
+  const [envId, setEnvId] = useState<ModelEnvironmentId>(defaultEnvironment);
+  const [envMenuOpen, setEnvMenuOpen] = useState(false);
+  const [envLoading, setEnvLoading] = useState(false);
+
+  useEffect(() => {
+    setEnvId(defaultEnvironment);
+  }, [defaultEnvironment, file]);
 
   useEffect(() => {
     const holder = holderRef.current;
@@ -116,12 +144,17 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
     renderer.toneMapping = splats ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     const scene = new THREE.Scene();
     const generator = new THREE.PMREMGenerator(renderer);
-    const surroundings = generator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = surroundings.texture;
+    generator.compileEquirectangularShader();
+    const studioTarget = generator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = studioTarget.texture;
     scene.environmentIntensity = 0.7;
     const sun = new THREE.DirectionalLight(0xfff3dd, 1.1);
     sun.position.set(2, 4, 3);
     scene.add(sun);
+
+    const rgbeLoader = new RGBELoader();
+    const hdrCache = new Map<string, { equirect: THREE.DataTexture; pmrem: THREE.WebGLRenderTarget }>();
+    let envRequestId = 0;
 
     const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
     const controls = new OrbitControls(camera, canvas);
@@ -139,6 +172,64 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
     };
     const resizing = new ResizeObserver(fit);
     resizing.observe(frame);
+
+    const applyEnvironment = (nextId: ModelEnvironmentId) => {
+      const env = getModelEnvironment(nextId);
+      const token = ++envRequestId;
+      sun.color.setHex(env.sunColor);
+      sun.intensity = env.sunIntensity;
+      scene.environmentIntensity = env.envIntensity;
+
+      if (!env.hdrUrl) {
+        setEnvLoading(false);
+        scene.background = null;
+        scene.backgroundBlurriness = 0;
+        scene.backgroundIntensity = 1;
+        scene.environment = studioTarget.texture;
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const cached = hdrCache.get(env.hdrUrl);
+      if (cached) {
+        setEnvLoading(false);
+        scene.background = cached.equirect;
+        scene.backgroundBlurriness = env.bgBlur;
+        scene.backgroundIntensity = env.bgIntensity;
+        scene.environment = cached.pmrem.texture;
+        renderer.render(scene, camera);
+        return;
+      }
+
+      setEnvLoading(true);
+      rgbeLoader.load(
+        env.hdrUrl,
+        (texture) => {
+          if (!active) {
+            texture.dispose();
+            return;
+          }
+          texture.mapping = THREE.EquirectangularReflectionMapping;
+          const pmrem = generator.fromEquirectangular(texture);
+          hdrCache.set(env.hdrUrl!, { equirect: texture, pmrem });
+          if (token !== envRequestId) return;
+          setEnvLoading(false);
+          scene.background = texture;
+          scene.backgroundBlurriness = env.bgBlur;
+          scene.backgroundIntensity = env.bgIntensity;
+          scene.environment = pmrem.texture;
+          renderer.render(scene, camera);
+        },
+        undefined,
+        () => {
+          if (!active || token !== envRequestId) return;
+          setEnvLoading(false);
+          scene.background = null;
+          scene.environment = studioTarget.texture;
+          renderer.render(scene, camera);
+        },
+      );
+    };
 
     (splats ? openSplats(file, renderer) : openMesh(file, matte))
       .then((found) => {
@@ -178,7 +269,7 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
           renderer.render(scene, camera);
         };
         draw();
-        setStage({ controls, mixer, clips, reset, run: (running) => renderer.setAnimationLoop(running ? draw : null) });
+        setStage({ controls, mixer, clips, reset, applyEnvironment, run: (running) => renderer.setAnimationLoop(running ? draw : null) });
       })
       .catch((error) => {
         if (!active) return;
@@ -191,7 +282,12 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
       renderer.setAnimationLoop(null);
       resizing.disconnect();
       controls.dispose();
-      surroundings.dispose();
+      studioTarget.dispose();
+      for (const entry of hdrCache.values()) {
+        entry.equirect.dispose();
+        entry.pmrem.dispose();
+      }
+      hdrCache.clear();
       generator.dispose();
       opened?.close();
       renderer.dispose();
@@ -208,12 +304,18 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
   }, [stage, spinning]);
 
   useEffect(() => {
+    if (stage) stage.applyEnvironment(envId);
+  }, [stage, envId]);
+
+  useEffect(() => {
     const chosen = stage?.clips[clip];
     if (!stage || !chosen) return;
     const action = stage.mixer.clipAction(chosen);
     action.reset().fadeIn(0.3).play();
     return () => void action.fadeOut(0.3);
   }, [stage, clip]);
+
+  const activeEnv = getModelEnvironment(envId);
 
   return (
     <div ref={frameRef} className={`relative overflow-hidden ${className}`} aria-busy={!stage && !failed}>
@@ -224,23 +326,73 @@ export function ModelViewer({ file, label, front, matte = false, className = "" 
         </p>
       )}
       {stage && (
-        <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-[var(--bg-surface)] px-1.5 py-1 shadow-[var(--shadow-panel)]">
-          {stage.clips.length > 1 && (
-            <select aria-label="Movement" value={clip} onChange={(event) => setClip(Number(event.target.value))} className="max-w-[10rem] cursor-pointer bg-transparent px-2 text-[0.84rem]">
-              {stage.clips.map((option, i) => (
-                <option key={option.uuid} value={i}>
-                  {option.name || `Movement ${i + 1}`}
-                </option>
-              ))}
-            </select>
-          )}
-          <button type="button" onClick={() => setSpinning((on) => !on)} aria-label={spinning ? "Stop turning" : "Turn slowly"} title={spinning ? "Stop turning" : "Turn slowly"} className="quiet-button">
-            {spinning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          </button>
-          <button type="button" onClick={() => stage.reset()} aria-label="Back to the first view" title="Back to the first view" className="quiet-button">
-            <RotateCcw className="h-4 w-4" />
-          </button>
-        </div>
+        <>
+          <div className="absolute bottom-3 left-3 z-10">
+            {envMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="3D HDR environment"
+                className="mb-2 grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-1.5 shadow-[var(--shadow-panel)] backdrop-blur-md"
+              >
+                {MODEL_ENVIRONMENTS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="option"
+                    aria-selected={option.id === envId}
+                    onClick={() => {
+                      setEnvId(option.id);
+                      setEnvMenuOpen(false);
+                    }}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[0.82rem] font-medium transition ${
+                      option.id === envId
+                        ? "bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]"
+                        : "text-[var(--ink-primary)] hover:bg-[var(--bg-surface-muted)]"
+                    }`}
+                  >
+                    <span
+                      className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+                      style={{ background: option.swatch }}
+                    />
+                    <span>{option.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setEnvMenuOpen((open) => !open)}
+              aria-expanded={envMenuOpen}
+              title={activeEnv.sourceLabel ?? "Clean studio lighting"}
+              className="flex cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-surface)]/92 px-3 py-1.5 text-[0.82rem] font-medium text-[var(--ink-primary)] shadow-[var(--shadow-panel)] backdrop-blur-md transition hover:bg-[var(--bg-surface)]"
+            >
+              <span
+                className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+                style={{ background: activeEnv.swatch }}
+              />
+              <span>{envLoading ? "Loading…" : activeEnv.label}</span>
+              <ChevronUp className={`h-3.5 w-3.5 opacity-60 transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
+            </button>
+          </div>
+
+          <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-full bg-[var(--bg-surface)]/92 px-1.5 py-1 shadow-[var(--shadow-panel)] backdrop-blur-md">
+            {stage.clips.length > 1 && (
+              <select aria-label="Movement" value={clip} onChange={(event) => setClip(Number(event.target.value))} className="max-w-[10rem] cursor-pointer bg-transparent px-2 text-[0.84rem]">
+                {stage.clips.map((option, i) => (
+                  <option key={option.uuid} value={i}>
+                    {option.name || `Movement ${i + 1}`}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button type="button" onClick={() => setSpinning((on) => !on)} aria-label={spinning ? "Stop turning" : "Turn slowly"} title={spinning ? "Stop turning" : "Turn slowly"} className="quiet-button">
+              {spinning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={() => stage.reset()} aria-label="Back to the first view" title="Back to the first view" className="quiet-button">
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          </div>
+        </>
       )}
     </div>
   );
