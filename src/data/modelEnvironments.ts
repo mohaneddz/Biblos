@@ -158,46 +158,58 @@ export function getModelEnvironment(id: ModelEnvironmentId): ModelEnvironment {
   return MODEL_ENVIRONMENTS.find((env) => env.id === id) ?? MODEL_ENVIRONMENTS[0];
 }
 
+/**
+ * Terrestrial "coastal *" land phrases (e.g. "coastal plain", "coastal forest", "coastal dunes")
+ * should NEVER trigger the submerged Deep Pelagic underwater environment.
+ */
+const TERRESTRIAL_COASTAL_RE = /\bcoastal\s+(plain|plains|forest|forests|woodland|woodlands|grassland|grasslands|shrubland|scrub|dune|dunes|desert|cliff|cliffs|mountain|mountains|hill|hills|valley|lowland|lowlands|meadow|heath|savanna|savannah)\b/gi;
+
 const BIOME_PATTERNS: Record<Exclude<ModelEnvironmentId, "studio">, RegExp> = {
-  ocean: /\b(ocean|marine|sea|reef|coral|pelagic|abyss|abyssal|deep sea|coast|coastal|beach|kelp|estuar|intertidal|open water)\b/i,
-  savannah: /\b(savanna|savannah|grassland|steppe|prairie|plain|plains|bushveld|veldt|meadow|meadows|pampas)\b/i,
-  desert: /\b(desert|arid|dune|dunes|canyon|scrub|scrubland|semi-arid|xeric|badlands|oasis)\b/i,
-  tundra: /\b(tundra|arctic|antarctic|polar|glacier|ice|snow|taiga|boreal|subarctic)\b/i,
-  wetland: /\b(wetland|wetlands|marsh|swamp|bog|fen|mangrove|river|rivers|lake|lakes|pond|ponds|freshwater|riparian|stream|bayou)\b/i,
-  mountain: /\b(mountain|mountains|alpine|montane|highland|highlands|cliff|cliffs|peak|crag|rocky|scree)\b/i,
-  rainforest: /\b(rainforest|jungle|forest|forests|woodland|woodlands|canopy|tropical|temperate forest|deciduous|coniferous|grove|orchard|park|parks|garden|gardens)\b/i,
+  rainforest: /\b(rainforests?|jungles?|forests?|forested|woodlands?|wooded|canopy|deciduous|coniferous|broadleaf|groves?|orchards?|parks?|gardens?|bushland|timberland)\b/i,
+  savannah: /\b(savannah?s?|grasslands?|steppes?|prairies?|plains?|bushveld|veldt|meadows?|pampas|cerrado|outback|pastures?|farmland|shrublands?|chaparral)\b/i,
+  wetland: /\b(wetlands?|floodplains?|marshes?|swamps?|bogs?|fens?|mangroves?|rivers?|riverbanks?|lakes?|ponds?|freshwater|riparian|streams?|creeks?|bayous?|deltas?|estuar(?:y|ies|ine)|lagoons?)\b/i,
+  desert: /\b(deserts?|arid|dunes?|canyons?|scrub|scrublands?|semi-arid|xeric|badlands|oases|oasis)\b/i,
+  mountain: /\b(mountains?|alpine|montane|highlands?|cliffs?|peaks?|crags?|rocky|scree)\b/i,
+  tundra: /\b(tundra|arctic|antarctic|polar|glaciers?|ice\s+sheets?|sea\s+ice|snow|taiga|boreal|subarctic)\b/i,
+  ocean: /\b(oceans?|oceanic|marine|pelagic|abyss(?:al)?|deep\s+sea|coral\s+reefs?|reefs?|kelp\s+forests?|open\s+water|open\s+sea|shallow\s+sea|epicontinental\s+sea|coastal\s+waters?|seagrass|benthic|bathyal|hadal|neritic|epipelagic|mesopelagic|subtidal|seafloor|intertidal|hydrothermal)\b/i,
 };
 
 /**
  * Automatically detects the best 360° HDR biome for an animal using its realm, primary habitats,
- * descriptions, continents, and taxonomy (so woodland birds pick Forest, not Wetland!).
+ * descriptions, continents, and taxonomy (so woodland birds pick Forest and dinosaurs on
+ * coastal plains never end up underwater in Ocean!).
  */
 export function defaultEnvironmentForAnimal(animal: Animal): ModelEnvironmentId {
   if (animal.realm === "Deep Sea" || Boolean(animal.depthZone)) return "ocean";
 
+  // Put terrestrial biomes ahead of "ocean" so any tie keeps land animals on solid ground.
   const scores: Record<Exclude<ModelEnvironmentId, "studio">, number> = {
-    ocean: 0,
-    savannah: 0,
-    desert: 0,
-    tundra: 0,
-    wetland: 0,
-    mountain: 0,
     rainforest: 0,
+    savannah: 0,
+    wetland: 0,
+    desert: 0,
+    mountain: 0,
+    tundra: 0,
+    ocean: 0,
   };
 
   const habitats = (animal.habitat ?? []).filter((h) => h && h.toLowerCase() !== "unknown");
   habitats.forEach((entry, index) => {
     // Primary (first-listed) habitat carries the highest weight so secondary habitats don't hijack the scene.
     const weight = index === 0 ? 6 : 3;
+    const strippedForOcean = entry.replace(TERRESTRIAL_COASTAL_RE, "");
     for (const [id, pattern] of Object.entries(BIOME_PATTERNS) as [Exclude<ModelEnvironmentId, "studio">, RegExp][]) {
-      if (pattern.test(entry)) scores[id] += weight;
+      const target = id === "ocean" ? strippedForOcean : entry;
+      if (pattern.test(target)) scores[id] += weight;
     }
   });
 
   const desc = `${animal.shortDescription ?? ""} ${animal.detailedDescription ?? ""}`;
   if (desc.trim()) {
+    const strippedDesc = desc.replace(TERRESTRIAL_COASTAL_RE, "");
     for (const [id, pattern] of Object.entries(BIOME_PATTERNS) as [Exclude<ModelEnvironmentId, "studio">, RegExp][]) {
-      if (pattern.test(desc)) scores[id] += 2;
+      const target = id === "ocean" ? strippedDesc : desc;
+      if (pattern.test(target)) scores[id] += 2;
     }
   }
 
@@ -211,8 +223,8 @@ export function defaultEnvironmentForAnimal(animal: Animal): ModelEnvironmentId 
   const family = (animal.classification?.family ?? "").toLowerCase();
   if (
     /(chondrichthyes|cephalopoda|anthozoa|scyphozoa|hydrozoa|actinopterygii|elasmobranchii|echinoidea|asteroidea)/.test(cls) ||
-    /(cetacea|sirenia|teuthida|octopoda)/.test(order) ||
-    /(delphinidae|balaenopteridae|cheloniidae|carcharhinidae)/.test(family)
+    /(cetacea|sirenia|teuthida|octopoda|ichthyosauria|plesiosauria)/.test(order) ||
+    /(delphinidae|balaenopteridae|cheloniidae|carcharhinidae|mosasauridae)/.test(family)
   ) {
     scores.ocean += 5;
   } else if (cls === "amphibia") {

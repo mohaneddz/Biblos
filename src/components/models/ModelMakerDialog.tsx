@@ -329,7 +329,7 @@ export function ModelMakerDialog({ animal, onClose, onSaved }: { animal: Animal;
       )}
 
       <p className="mt-4 text-[0.8rem] leading-relaxed text-[var(--ink-muted)]">
-        {work.at === "framing" && "Side views with every limb in sight work best. Draw the frame around one animal. "}
+        {work.at === "framing" && "Three-quarter views showing both the front and side work best. Draw the frame around one animal. "}
         {work.at === "cut" && engine === "local" && "The photo stays on this computer. The result is made of splats, which look like the photo but cannot be 3D printed. "}
         {work.at === "cut" && engine !== "local" && `The cut-out is sent to ${method.maker} over the internet. The cutting itself happens on this computer. `}
         {work.at === "made" && "Everything the photo does not show is the model's guess, the far side most of all. "}
